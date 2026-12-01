@@ -1,11 +1,13 @@
 # Public repository governance
 
-Status: M0 design. Repository is local only; publication is blocked until the checks below pass
-and the owner authorizes it (PUB-03).
+Status: M0 design, updated in M1. Repository is local only (intended public name
+`audiophreak/safe`); publication is blocked until the checks below pass and the owner authorizes
+it (PUB-03).
 
 ## 1. Licence recommendation
 
-**Recommended: Apache License 2.0** (text in `LICENSE`, pending owner approval — decision D2).
+**Decided: Apache License 2.0** (owner decision D2, 2026-12-01; ADR-0010). Dependency licences are
+reviewed in [third-party-licensing.md](third-party-licensing.md).
 
 | Option | Pros | Cons |
 |---|---|---|
@@ -27,7 +29,11 @@ targets (`examples/`, `fixtures/`).
 
 ## 3. Public-release validation procedure
 
-`tools/public_release_check.py` (stdlib only; delivered in M0) checks the working tree and,
+`tools/public_release_check.py` (stdlib only; delivered in M0, extended in M1 to SAFE runtime
+artifacts — state databases, WAL/SHM, service records, CLI/launch tokens, runner/service logs,
+coverage data, snapshot manifests —, SAFE-minted token formats, e-mail addresses outside reserved
+domains, absolute paths in packaging metadata/lockfiles, commit-metadata identities and built
+artifacts via `--artifacts DIR`) checks the working tree and,
 with `--history`, every blob in Git history:
 
 1. Personal identifiers: home-directory paths for real users (`/Users/<name>/`, `/home/<name>/`)

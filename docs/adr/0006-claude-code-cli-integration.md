@@ -1,6 +1,6 @@
 # ADR-0006: Integrate Claude Code through the unmodified CLI in safe mode
 
-- **Status:** Accepted (M0), verification in M4
+- **Status:** Candidate design (M0); **amended by ADR-0016** — integration policy unresolved (owner decision D5, decided at the M4 gate)
 - **Date:** 2026-12-01
 
 ## Context
@@ -13,7 +13,7 @@ Run the user's installed `claude` binary as a supervised subprocess with `--safe
 
 ## Consequences
 
-- Subscription use stays inside Anthropic's documented end-user path; SAFE handles no credentials.
+- Intended to stay inside the end-user path described in Anthropic's documentation, with SAFE handling no credentials. **This is not a claim that Anthropic has approved SAFE's integration**; permitted usage must be verified before any subscription-backed adapter is enabled (D5, M4).
 - `--bare` is unusable with subscription auth; isolation relies on `--safe-mode` + `--strict-mcp-config` + tool restriction + AI-view cwd + env allowlist, verified by contract tests (AC-M4-04).
 - Fable models may bill usage credits in `-p` mode without prompting (Pro: always; Max: beyond 50 % weekly) → spend-class gating (AI-06).
 - Claude Code writes session transcripts to the user's Claude config dir; SAFE tracks and can purge its sessions.

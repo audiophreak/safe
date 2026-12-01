@@ -1,6 +1,6 @@
 # Requirements
 
-Status: M0 baseline, 2026-12-01. Requirement IDs are stable and referenced by
+Status: M0 baseline, 2026-12-01; M1 additions (BILL, INT) 2026-12-01 from owner decisions D3/D5. Requirement IDs are stable and referenced by
 [requirements-traceability.md](requirements-traceability.md) and
 [acceptance-criteria.md](acceptance-criteria.md). Keywords: **MUST** (mandatory for v1.0.0),
 **SHOULD** (recommended for v1.0.0, deviation documented), **MAY** (optional/future).
@@ -106,6 +106,28 @@ No credentials, local environment files, private instruction files or runtime st
 | AI-06 | No paid API billing or usage-credit spend without explicit owner authorization recorded in configuration | MUST |
 | AI-07 | Record requested and effective model; pause phase (WAITING_FOR_APPROVAL) if unavailable; never silently substitute | MUST |
 | AI-08 | Context isolation: scoped, minimized, redacted context; untrusted-content handling; no target hooks/MCP/agent settings; process- and filesystem-level enforcement | MUST |
+
+### 3.5a Model usage billing (BILL) — owner decision D3
+
+| ID | Requirement | Level |
+|---|---|---|
+| BILL-01 | Paid model usage requires explicit owner authorization recorded in configuration (who, when); off by default | MUST |
+| BILL-02 | Billing facts are recorded per provider (none, subscription, usage credits, API metered, unknown) | MUST |
+| BILL-03 | Paid usage requires configured spend limits (USD; optional turn/usage limits) | MUST |
+| BILL-04 | Subscription usage and metered charges are kept distinct in configuration, ledgers and reports | MUST |
+| BILL-05 | No silent model substitution: the effective model must equal the requested model or the phase pauses | MUST |
+| BILL-06 | No automatic paid fallback (configuration invariant; `--fallback-model` never passed) | MUST |
+| BILL-07 | Fail closed: when billing authorization or attribution cannot be established, no model call is made | MUST |
+| BILL-08 | Reports state honestly whether a spending limit is provider-enforced or only a SAFE estimate, and when provider-side enforcement or attribution cannot be verified; an estimated token budget is never presented as a provider-enforced cap | MUST |
+
+### 3.5b Provider integration (INT) — owner decision D5
+
+| ID | Requirement | Level |
+|---|---|---|
+| INT-01 | Provider-independent architecture supporting manual Claude Code workflows, a locally installed unmodified Claude Code adapter (only if permitted usage is verified), an explicitly configured API-provider adapter, and deterministic offline operation without any provider | MUST |
+| INT-02 | SAFE never collects, extracts, stores or intermediates Claude subscription credentials | MUST |
+| INT-03 | SAFE makes no claim of provider approval for its integration; the supported integration and authentication design is decided at the M4 gate | MUST |
+| INT-04 | Tests run without any model provider (deterministic fake adapter, synthetic responses) | MUST |
 
 ### 3.6 Dynamic testing (DYN)
 

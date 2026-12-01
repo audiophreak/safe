@@ -32,6 +32,8 @@ flowchart LR
 
 ## M1 — Core assessment engine
 
+*Status 2026-12-01: implemented and locally validated; at the M1 acceptance gate (see PROJECT-STATUS.md).*
+
 - **Scope:** Python package skeleton (uv, pinned deps, ruff, mypy, pytest); configuration loading
   (YAML → Pydantic); SQLite store + migrations; assessment/phase/worker state machines; event log;
   idempotent create/start; runner process with process-group supervision, PID+start-time
@@ -138,9 +140,9 @@ flowchart LR
 
 | ID | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| D1 | Product/CLI name: **SAFE** / `safe` (from the owner's tagline) vs the brief's ASAF / `asaf`; repository name `application-security-framework` kept or renamed | M1 start | SAFE / `safe`; keep the repository name (descriptive; avoids collisions with generic "safe" names) |
-| D2 | Licence: Apache-2.0 vs MIT | M1 start (before first public commit) | Apache-2.0 |
-| D3 | Claude account/plan: the plan reported by the standalone CLI differs from the plan stated in the brief (details in the owner's private notes). Confirm which account SAFE should use; authorize (or not) Fable usage-credit spend with a cap | M4 real-model tests; M10 | Sign the CLI in to the Max account if that is intended; keep spend authorization off by default |
+| D1 | Naming | — | **Decided 2026-12-01:** SAFE / `safe` / SAFE Console; distribution `safe-assessment-framework`, import `safe_framework`; repository `audiophreak/safe`; workspace migration deferred (ADR-0001) |
+| D2 | Licence | — | **Decided 2026-12-01:** Apache-2.0 (ADR-0010); third-party licences reviewed separately |
+| D3 | Claude account/plan and paid-usage authorization | **Deferred to M4** | No billable model calls in M1; fail-closed billing requirements BILL-01…08 (ADR-0016) |
 | D4 | Scanner installation method and timing (Homebrew formulae listed in `packaging/Brewfile.scanners`) | M3 start | Owner installs mandatory tier at M3 start |
-| D5 | Accept documented policy risk of distributing a tool that drives the user's own `claude` login, with API-key provider as the documented alternative | M9 publication | Accept, with clear user-facing guidance |
+| D5 | Claude subscription integration policy | **Unresolved; decided at the M4 gate** | Provider-independent design (INT-01…04); no claim of provider approval; no credential handling (ADR-0016) |
 | D6 | Publication of the repository | M9 | After public-release checks pass |

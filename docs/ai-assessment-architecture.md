@@ -3,6 +3,14 @@
 Status: M0 design. Facts marked **[verified]** were checked on 2026-12-01 against the installed
 Claude Code CLI or Anthropic's official documentation; everything else is design.
 
+> **M1 update (owner decisions D3/D5, ADR-0016).** Account and billing configuration is deferred
+> to M4; SAFE makes no billable model calls in M1 and ships only a deterministic offline fake
+> provider. The Claude subscription integration below is a *candidate* design: SAFE does not claim
+> that Anthropic has approved it, and the supported integration and authentication design is
+> decided at the M4 gate. Fail-closed billing requirements: BILL-01…08 in
+> [requirements.md](requirements.md). The single M0 model probe recorded in §3.1 was made before
+> metered usage was authorized and is recorded as a process deviation in `PROJECT-STATUS.md`.
+
 ## 1. Role of AI in SAFE
 
 AI is used for reasoning tasks deterministic tools cannot do well: architecture understanding,
