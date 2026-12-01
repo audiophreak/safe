@@ -1,0 +1,107 @@
+[project]
+name = "safe-assessment-framework"
+version = "0.1.0.dev1"
+description = "SAFE — Security Assessment Framework for Everyone: a locally hosted application security assessment platform."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+authors = [{ name = "SAFE contributors" }]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Security",
+]
+# Exact pins (Developer Platform convention). Upgrade deliberately together with
+# [tool.uv] exclude-newer.
+dependencies = [
+  "fastapi==0.163.1",
+  "uvicorn==0.54.0",
+  "pydantic==2.14.3",
+  "typer==0.29.1",
+  "pyyaml==6.0.3",
+  "httpx==0.28.1",
+]
+
+[project.scripts]
+safe = "safe_framework.cli.main:main"
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.5",
+  "mypy==2.4.1",
+  "types-PyYAML==6.0.12.20261113",
+]
+
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/safe_framework"]
+
+[tool.uv]
+# Only resolve packages published before this date (two-week supply-chain buffer).
+# Raise it deliberately when upgrading dependencies.
+exclude-newer = "2026-11-17T00:00:00Z"
+python-downloads = "never"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+tmp_path_retention_policy = "failed"
+markers = [
+  "slow: multi-second process lifecycle tests",
+  "macos: requires macOS",
+]
+filterwarnings = [
+  "error::pytest.PytestUnraisableExceptionWarning",
+  "error::ResourceWarning",
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+
+[tool.coverage.run]
+source = ["safe_framework"]
+branch = true
+# Runner, worker and service subprocesses also record coverage (see tests/conftest.py).
+parallel = true
+concurrency = ["thread"]
+sigterm = true
+patch = ["subprocess", "_exit"]
+
+[tool.coverage.report]
+show_missing = false
+skip_covered = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "A", "C4", "PT", "SIM", "RUF", "PL"]
+ignore = [
+  "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "PLC0415",
+  "S603",   # subprocess with argument lists is the project rule; shell=True is banned (S602/S604)
+  "S607",   # partial executable paths are resolved via shutil.which before use
+  "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "S104", "PLR2004", "S311", "PT011", "PT012", "PT018", "BLE001",
+              "PLW0603", "PLC1901", "RUF059"]
+"tools/**" = ["S", "BLE001", "PLW1510"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+mypy_path = "src"
+packages = ["safe_framework"]
+warn_unreachable = true

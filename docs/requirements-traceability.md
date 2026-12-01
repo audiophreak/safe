@@ -1,55 +1,73 @@
 # Requirements traceability matrix
 
 Maps each requirement in [requirements.md](requirements.md) to design documents, delivering
-milestone(s) and acceptance tests in [acceptance-criteria.md](acceptance-criteria.md).
-Status values: Designed (M0), Implemented, Verified. All entries are **Designed** at M0.
+milestone(s), acceptance tests in [acceptance-criteria.md](acceptance-criteria.md) and its status.
 
-| Req | Design reference | Milestone | Acceptance tests |
-|---|---|---|---|
-| ARC-01 | architecture §2 | M1–M7 | AC-M1-10, AC-M8-05 |
-| ARC-02 | architecture §1, cli-design §1, ADR-0003 | M1, M6 | AC-M6-01, AC-M6-06 |
-| ARC-03 | architecture §2 (profiles) | M1–M3 | AC-M3-01 |
-| ARC-04 | scanner-strategy §4, ai §2, dynamic §2 | M3–M5 | AC-M3-01, AC-M4-01 |
-| ARC-05 | architecture §1, ADR-0005 | M1 | AC-M1-10 |
-| ARC-06 | architecture §3 (headless) | M1, M9 | AC-M1-10 (Linux CI) |
-| ARC-07 | ADR-0003, local-hosting §4 | M6, M9 | AC-M9-02 |
-| HOST-01 | local-hosting §1 | M1 | AC-M1-08 |
-| HOST-02/03 | local-hosting §1 | M1 | AC-M1-08 |
-| HOST-04 | local-hosting §3 | M1 | AC-M1-07 |
-| HOST-05/06/07 | local-hosting §2, threat-model T1–T3 | M1 | AC-M1-07 |
-| HOST-08 | local-hosting §5 | M1 | AC-M9-02 |
-| HOST-09/10 | process-supervision §5, lifecycle §5 | M1, M6 | AC-M1-06, AC-M6-02 |
-| HOST-11 | local-hosting §4 | M9 | AC-M9-05 |
-| HOST-12 | local-hosting §5 | M6 | AC-M9-05 |
-| HOST-13 | cli-design §3 | M1 | AC-M1-10 |
-| UI-01…UI-10 | web-console-design | M6 (foundation M1) | AC-M6-01…07 |
-| LC-01/02 | assessment-lifecycle §1–2 | M1 | AC-M1-01 |
-| LC-03 | assessment-lifecycle §4 | M1 | AC-M1-02 |
-| LC-04 | assessment-lifecycle §4–5 | M1 | AC-M1-05 |
-| LC-05 | process-supervision §4 | M1 | AC-M6-05 |
-| LC-06 | process-supervision §2 | M1 | AC-M1-04 |
-| LC-07/08 | process-supervision §3 | M1, M4 | AC-M1-03, AC-M4-07 |
-| LC-09/10 | process-supervision §5, lifecycle §6 | M1 | AC-M1-05 |
-| LC-11 | process-supervision §6 | M1 | AC-M1-10 |
-| LC-12 | process-supervision §3 | M4 | AC-M4-07 |
-| AI-01/02 | ai §2, §5, §6 | M4 | AC-M4-01 |
-| AI-03 | ai §4, §7 | M4, M7 | AC-M4-04, AC-M7-06 |
-| AI-04/05 | ai §3.2–3.3, ADR-0006 | M4 | AC-M4-01, AC-M4-04 |
-| AI-06 | ai §3.5 | M4 | AC-M4-06 |
-| AI-07 | ai §3.4 | M4 | AC-M4-02, AC-M4-03 |
-| AI-08 | ai §4, threat-model T7/T9/T21 | M4 | AC-M4-04, AC-M4-05 |
-| DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 |
-| PROF-01…05 | macos-assessment-profile, scanner-strategy §5 | M3–M5, M10 | AC-M3-02, AC-M5-04, AC-M10-04 |
-| STD-01…04 | standards-strategy | M2 | AC-M2-01…06 |
-| DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 |
-| TOOL-01…03 | scanner-strategy | M3 | AC-M3-01…05 |
-| EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04 |
-| GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 |
-| DATA-01…05 | evidence-and-data-model §7, local-hosting §6 | M1, M7 | AC-M1-09, AC-M7-04 |
-| PUB-01…03 | public-repository-governance | M0 (tool), M1 (CI), M9 | AC-M0-05, AC-M9-03, AC-M9-06 |
-| RES-01…03 | resource-management | M1, M5 | AC-M5-03, AC-M5-06 |
-| CLI-01/02 | cli-design | M1–M7 | AC-M1-10 |
-| CI-01 | public-repository-governance §5 | M1 | AC-M1-10 |
-| VAL-01…03 | validation-strategy | M1–M8 | AC-M8-01…04 |
-| DOC-01 | milestone-roadmap M9 | M9 | AC-M9-01 |
-| NFR-01…05 | requirements §4 | M1, M3, M8 | AC-M3-03, AC-M8-03 |
+Status values: **Designed** (documented only) · **Partial** (some of it implemented; the rest
+named) · **Implemented** (code exists; not yet independently verified) · **Verified (local)**
+(implemented and covered by passing local tests, 2026-12-01). Nothing is "Verified (CI)" yet:
+hosted CI has not run.
+
+| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-01) |
+|---|---|---|---|---|
+| ARC-01 | architecture §2, m1-implementation §2 | M1–M7 | AC-M1-10, AC-M8-05 | Partial — engine components separated (CLI, service, controller, runner, store, policy, supervision, adapters); standards/findings/reporting/governance later |
+| ARC-02 | architecture §1, ADR-0003, ADR-0014 | M1, M6 | AC-M6-01, AC-M6-06 | Verified (local) — one controller for CLI and API |
+| ARC-03 | architecture §2 (profiles) | M1–M3 | AC-M3-01 | Partial — planner/adapters are technology-agnostic; profiles M3 |
+| ARC-04 | scanner-strategy §4, ai §2, dynamic §2 | M3–M5 | AC-M3-01, AC-M4-01 | Partial — typed contracts + simulated adapters verified; real adapters M3–M5 |
+| ARC-05 | architecture §1, ADR-0005 | M1 | AC-M1-10 | Verified (local) |
+| ARC-06 | architecture §3 (headless) | M1, M9 | AC-M1-10 (Linux CI) | Implemented — Linux procfs/XDG paths present; **not executed** (CI pending) |
+| ARC-07 | ADR-0003, local-hosting §4 | M6, M9 | AC-M9-02 | Partial — M1 page served by FastAPI, no Node at runtime |
+| HOST-01 | local-hosting §1 | M1 | AC-M1-08 | Verified (local) |
+| HOST-02/03 | local-hosting §1 | M1 | AC-M1-08 | Verified (local) — port configurable, conflicts reported (exit 6) |
+| HOST-04 | local-hosting §3, local-api | M1 | AC-M1-07 | Verified (local) |
+| HOST-05/06/07 | local-hosting §2, threat-model T1–T3 | M1 | AC-M1-07 | Verified (local) |
+| HOST-08 | local-hosting §5 | M1 | AC-M9-02 | Implemented — no privileged code paths |
+| HOST-09/10 | process-supervision §5, lifecycle §5 | M1, M6 | AC-M1-06, AC-M6-02 | Verified (local) — SSE replay, disconnects, service kill/restart |
+| HOST-11 | local-hosting §4 | M9 | AC-M9-05 | Partial — start/stop/restart implemented; upgrade/uninstall M9 |
+| HOST-12 | local-hosting §5 | M6 | AC-M9-05 | Designed |
+| HOST-13 | cli-reference | M1 | AC-M1-10 | Verified (local) |
+| UI-01…UI-10 | web-console-design | M6 (foundation M1) | AC-M6-01…07 | Designed — status/event foundation and no-percentage activity indicator implemented |
+| LC-01/02 | assessment-lifecycle §1–2, ADR-0013 | M1 | AC-M1-01 | Verified (local) |
+| LC-03 | assessment-lifecycle §4 | M1 | AC-M1-02 | Verified (local) |
+| LC-04 | assessment-lifecycle §4–5 | M1 | AC-M1-05 | Verified (local) |
+| LC-05 | process-supervision §4 | M1 | AC-M6-05 | Verified (local) — heartbeats, progress timestamps, stall indicator |
+| LC-06 | process-supervision §2 | M1 | AC-M1-04 | Verified (local) |
+| LC-07/08 | process-supervision §3 | M1, M4 | AC-M1-03, AC-M4-07 | Verified (local) for M1 workers; model processes M4 |
+| LC-09/10 | process-supervision §5, lifecycle §6 | M1 | AC-M1-05 | Verified (local) |
+| LC-11 | process-supervision §6 | M1 | AC-M1-10 | Verified (local) — Deep lock, capacity, bounded worker pool |
+| LC-12 | process-supervision §3 | M4 | AC-M4-07 | Designed (no provider in M1) |
+| AI-01/02 | ai §2, §5, §6 | M4 | AC-M4-01 | Designed — model adapter contract implemented |
+| AI-03 | ai §4, §7 | M4, M7 | AC-M4-04, AC-M7-06 | Designed |
+| AI-04/05 | ai §3.2–3.3, ADR-0006, ADR-0016 | M4 | AC-M4-01, AC-M4-04 | Designed — integration decided at M4 (D5) |
+| AI-06 | ai §3.5, ADR-0016 | M4 | AC-M4-06, AC-M1-11 | Partial — authorization rules enforced in code; ledger M4 |
+| AI-07 | ai §3.4 | M4 | AC-M4-02, AC-M4-03, AC-M1-11 | Partial — effective-model verification function; pause flow M4 |
+| AI-08 | ai §4, threat-model T7/T9/T21 | M4 | AC-M4-04, AC-M4-05 | Designed |
+| BILL-01…04, 07 | requirements §3.5a, ADR-0016 | M1 (rules), M4 (providers) | AC-M1-11, AC-M4-06 | Verified (local) with synthetic configurations |
+| BILL-05/06 | requirements §3.5a | M1, M4 | AC-M1-11, AC-M4-02/03 | Verified (local) — substitution detection; fallback is a schema invariant |
+| BILL-08 | requirements §3.5a | M1, M4, M7 | AC-M1-11 | Partial — honest enforcement note in decisions; report rendering M7 |
+| INT-01 | requirements §3.5b | M1, M4 | AC-M1-11 | Partial — offline mode implemented; other modes M4 |
+| INT-02 | requirements §3.5b | M1+ | AC-M1-11 | Verified (local) — no credential code; doctor never runs `claude` |
+| INT-03 | requirements §3.5b, ADR-0016 | M4 | — | Implemented (documentation) |
+| INT-04 | requirements §3.5b | M1 | AC-M1-11 | Verified (local) |
+| DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 | Designed — manifest validation/expiry and runtime contract stand-in in M1 |
+| PROF-01…05 | macos-assessment-profile, scanner-strategy §5 | M3–M5, M10 | AC-M3-02, AC-M5-04, AC-M10-04 | Designed |
+| STD-01…04 | standards-strategy | M2 | AC-M2-01…06 | Designed |
+| DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 | Partial — depth phase sets implemented (simulated) |
+| TOOL-01…03 | scanner-strategy | M3 | AC-M3-01…05 | Partial — "failure ≠ clean" in the adapter contract (TOOL-02) |
+| EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04 | Partial — evidence metadata, hashing, content addressing |
+| GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 | Designed — outcome verdict fixed to NOT_ASSESSED in M1 |
+| DATA-01/02 | evidence-and-data-model §7, local-hosting §6 | M1 | AC-M1-09 | Verified (local) |
+| DATA-03 | evidence-and-data-model §7 | M1, M7 | AC-M7-04 | Partial — redaction implemented; retention/backup/export M7/M9 |
+| DATA-04 | threat-model T16 | M6/M7 | AC-M6-04 | Partial — CSP and text-only rendering on the M1 page |
+| DATA-05 | — | M4 | — | Designed |
+| PUB-01…03 | public-repository-governance | M0 (tool), M1 (CI), M9 | AC-M0-05, AC-M1-13, AC-M9-03, AC-M9-06 | Partial — check tool extended; CI defined; publication not authorized |
+| RES-01 | resource-management | M1, M5 | AC-M1-12 | Partial — disk/concurrency/output; CPU/memory M3 |
+| RES-02/03 | resource-management §4–5 | M5 | AC-M5-06 | Designed |
+| CLI-01 | cli-design | M1–M7 | AC-M1-10 | Partial — M1 commands |
+| CLI-02 | cli-reference | M1–M7 | AC-M1-10 | Verified (local) for M1 commands |
+| CI-01 | public-repository-governance §5, development | M1 | AC-M1-10 | Partial — local validation verified; workflow not yet run |
+| VAL-01…03 | validation-strategy | M1–M8 | AC-M8-01…04 | Partial — engine test categories (unit, integration, security regression, failure injection) |
+| DOC-01 | milestone-roadmap M9 | M9 | AC-M9-01 | Designed |
+| NFR-03 | requirements §4 | M1 | AC-M8-03 | Implemented — startup reconciliation verified functionally; 10 s bound not timed |
+| NFR-05 | requirements §4 | M1 | AC-M1-12 | Verified (local) |
+| NFR-01/02/04 | requirements §4 | M1, M3, M8 | AC-M3-03, AC-M8-03 | Designed (not measured) |

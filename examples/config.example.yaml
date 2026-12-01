@@ -1,0 +1,31 @@
+# Example SAFE configuration (validated by tests/test_examples.py). Copy to
+# "<state dir>/config.yaml" (mode 0600). Unknown keys are rejected.
+schema_version: 1
+service:
+  host: 127.0.0.1                 # loopback only: 127.0.0.1 or ::1
+  port: 48765
+  session_idle_hours: 12
+storage:
+  assessment_quota_bytes: 10737418240     # 10 GiB per assessment
+  preflight_free_multiplier: 2.0          # start only when free >= 2 x quota
+  free_space_reserve_bytes: 5368709120    # pause new work below 5 GiB free
+concurrency:
+  max_concurrent_assessments: 2
+  max_deep_assessments: 1
+  workers_per_runner: 2
+supervision:
+  grace_seconds: 30
+  term_grace_seconds: 10
+ai:
+  enabled_providers: [fake]       # M1: deterministic offline provider only
+  # Paid usage stays off until the owner records an authorization with a spend limit (M4+):
+  # billing:
+  #   example-provider:
+  #     billing_kind: api_metered
+  #     paid_usage_authorized: true
+  #     spend_limit_usd: "5"
+  #     limit_enforcement: safe_ledger_estimate   # an estimate, not a provider-enforced cap
+  #     authorized_by: owner
+  #     authorized_at: "2026-12-01"
+targets:
+  api_registration_roots: []      # API registration disabled; use `safe target add`

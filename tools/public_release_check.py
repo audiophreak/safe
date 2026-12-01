@@ -4,6 +4,12 @@
 Scans the working tree (default) and optionally every blob in Git history (--history) for
 personal identifiers, secret-like strings and forbidden files, and runs Gitleaks when present.
 
+M1 additions: SAFE runtime artifacts (state databases, WAL/SHM files, service records, CLI/launch
+tokens, runner/service logs, coverage data, private configuration), SAFE-minted token formats,
+e-mail addresses outside reserved example domains, absolute local paths in packaging metadata and
+lockfiles, commit-metadata identity classes (``--history``), and built release artifacts
+(``--artifacts DIR``: wheels and sdists are unpacked in memory and scanned).
+
 Exit codes: 0 = every check ran and passed; 1 = findings; 2 = a mandatory check could not run
 (a skipped check is never reported as a pass).
 
@@ -15,6 +21,7 @@ as file:line with the identifier class, not the value.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import os
 import re
@@ -39,12 +46,18 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("slack-token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
     ("npm-token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
     ("pypi-token", re.compile(r"\bpypi-[A-Za-z0-9_\-]{50,}")),
+    ("safe-minted-token", re.compile(r"\bsafe[lsxc]_[A-Za-z0-9_\-]{40,}")),
     ("generic-secret-assignment", re.compile(
         r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*"
         r"['\"]([A-Za-z0-9+/_\-]{16,})['\"]")),
 ]
 
 HOME_PATH = re.compile(r"(?:/Users|/home)/([A-Za-z0-9._-]+)(?=/|\b)")
+EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
+# Reserved/placeholder domains (RFC 2606/6761) and non-personal service addresses.
+ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org", "example.net", "example.invalid", "example.test",
+                         "users.noreply.github.com", "anthropic.com")
+LOCKFILE_ABSOLUTE_SOURCE = re.compile(r"(?:path|directory|editable)\s*=\s*\"/")
 
 FORBIDDEN_NAME_PATTERNS = [
     re.compile(r"(^|/)\.env(\.(?!example$)[^/]+)?$"),
@@ -52,6 +65,15 @@ FORBIDDEN_NAME_PATTERNS = [
     re.compile(r"(^|/)CLAUDE\.local\.md$"),
     re.compile(r"(^|/)\.claude/settings\.local\.json$"),
     re.compile(r"(^|/)(assessments|evidence|snapshots|reports-private|SecurityAssessments)/"),
+    # SAFE runtime state (M1): never part of the repository or of release artifacts.
+    re.compile(r"(^|/)state\.db(-wal|-shm)?$"),
+    re.compile(r"(^|/)(service\.json|service\.lock|cli-token|launch-token)$"),
+    re.compile(r"(^|/)runner-asm_[A-Za-z0-9]+-e\d+\.log$"),
+    re.compile(r"(^|/)service\.log$"),
+    re.compile(r"(^|/)snapshot-manifest\.json$"),
+    re.compile(r"(^|/)\.coverage(\..*)?$"),
+    re.compile(r"(^|/)(\.venv|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|htmlcov)/"),
+    re.compile(r"(^|/)Library/Application Support/SAFE/"),
 ]
 
 TEXT_SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".woff", ".woff2"}
@@ -67,10 +89,8 @@ class Finding:
 
 def local_identifiers() -> dict[str, str]:
     ids: dict[str, str] = {}
-    try:
+    with contextlib.suppress(Exception):
         ids["username"] = getpass.getuser()
-    except Exception:  # noqa: BLE001 - best effort
-        pass
     host = socket.gethostname().split(".")[0]
     if host and host.lower() not in {"localhost"}:
         ids["hostname"] = host
@@ -95,11 +115,18 @@ def identifier_patterns(ids: dict[str, str]) -> list[tuple[str, re.Pattern[str]]
 
 def scan_text(name: str, text: str, id_pats: list[tuple[str, re.Pattern[str]]]) -> list[Finding]:
     out: list[Finding] = []
+    lockfile = Path(name).name in ("uv.lock", "pyproject.toml", "package-lock.json")
     for lineno, line in enumerate(text.splitlines(), 1):
         where = f"{name}:{lineno}"
         for m in HOME_PATH.finditer(line):
             if m.group(1) not in ALLOWED_HOME_NAMES:
                 out.append(Finding(where, "home-directory-path"))
+        for m in EMAIL.finditer(line):
+            domain = m.group(1).lower()
+            if not any(domain == d or domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS):
+                out.append(Finding(where, "email-address"))
+        if lockfile and LOCKFILE_ABSOLUTE_SOURCE.search(line):
+            out.append(Finding(where, "absolute-local-path-in-packaging-metadata"))
         for label, pat in id_pats:
             if pat.search(line):
                 out.append(Finding(where, f"local-identifier:{label}"))
@@ -180,7 +207,56 @@ def check_history(id_pats) -> list[Finding]:
         text = read_text(data)
         if text is not None:
             findings.extend(scan_text(f"history:{sha[:10]}:{name}", text, id_pats))
-    # Commit metadata: author/committer identities are expected to be the public identity.
+    findings.extend(check_commit_metadata(id_pats))
+    return findings
+
+
+def check_commit_metadata(id_pats) -> list[Finding]:
+    """Author/committer e-mail addresses must be public (noreply or reserved) identities."""
+    findings: list[Finding] = []
+    res = subprocess.run(["git", "log", "--all", "--format=%H%x09%ae%x09%ce"], capture_output=True, text=True,
+                         check=True, cwd=ROOT)
+    for line in res.stdout.splitlines():
+        sha, author, committer = line.split("\t")
+        for role, email in (("author", author), ("committer", committer)):
+            domain = email.rpartition("@")[2].lower()
+            if not any(domain == d or domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS):
+                findings.append(Finding(f"commit:{sha[:10]}", f"commit-{role}-email-not-public"))
+    return findings
+
+
+def check_artifacts(directory: Path, id_pats) -> list[Finding]:
+    """Scan built wheels/sdists (and loose files) in ``directory`` without extracting to disk."""
+    import tarfile
+    import zipfile
+
+    findings: list[Finding] = []
+    if not directory.is_dir():
+        return [Finding(str(directory), "artifact-directory-missing")]
+    for art in sorted(directory.iterdir()):
+        members: list[tuple[str, bytes]] = []
+        if art.suffix in {".whl", ".zip"}:
+            with zipfile.ZipFile(art) as z:
+                members = [(i.filename, z.read(i)) for i in z.infolist() if not i.is_dir()]
+        elif art.name.endswith((".tar.gz", ".tgz")):
+            with tarfile.open(art) as t:
+                for m in t.getmembers():
+                    if m.issym() or m.islnk():
+                        findings.append(Finding(f"{art.name}:{m.name}", "link-in-artifact"))
+                    elif m.isfile():
+                        f = t.extractfile(m)
+                        members.append((m.name, f.read() if f else b""))
+        elif art.is_file():
+            members = [(art.name, art.read_bytes())]
+        for name, data in members:
+            where = f"{art.name}:{name}"
+            if forbidden_name(name):
+                findings.append(Finding(where, "forbidden-file"))
+            if Path(name).name in SKIP_FILES or Path(name).suffix.lower() in TEXT_SKIP_SUFFIXES:
+                continue
+            text = read_text(data)
+            if text is not None:
+                findings.extend(scan_text(where, text, id_pats))
     return findings
 
 
@@ -227,6 +303,7 @@ def run_gitleaks(history: bool) -> tuple[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--history", action="store_true", help="also scan every blob in Git history")
+    ap.add_argument("--artifacts", type=Path, help="also scan built release artifacts in this directory")
     args = ap.parse_args()
 
     id_pats = identifier_patterns(local_identifiers())
@@ -237,6 +314,8 @@ def main() -> int:
             findings += check_history(id_pats)
         else:
             incomplete.append("history scan requested but this is not a Git repository")
+    if args.artifacts is not None:
+        findings += check_artifacts(args.artifacts, id_pats)
 
     status, msg = run_gitleaks(args.history)
     ran = status != "not-run"
@@ -257,7 +336,9 @@ def main() -> int:
     if incomplete:
         print("RESULT   INCOMPLETE (a mandatory check did not run; this is not a pass)")
         return 2
-    print("RESULT   PASS (tree" + (" + history" if args.history else "") + ", workflows, gitleaks)")
+    scope = "tree" + (" + history + commit metadata" if args.history else "") + (
+        " + artifacts" if args.artifacts else "")
+    print(f"RESULT   PASS ({scope}, workflows, gitleaks)")
     return 0
 
 

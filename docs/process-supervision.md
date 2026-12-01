@@ -1,6 +1,7 @@
 # Process supervision
 
-Status: M0 design; implemented in M1 with dedicated tests.
+Status: implemented in M1 with dedicated tests (2026-12-01). Implementation notes in
+[m1-implementation.md](m1-implementation.md) §5; M1 refinements in ADR-0013.
 
 ## 1. Ownership model
 
@@ -28,10 +29,15 @@ validate(record):
   process with record.pid exists                                         else → EXITED
   current start time == record.start_time                                else → PID reused → never signal
   current pgid == record.pgid                                            else → refuse, log
-  executable path == record.exe (best effort)                            else → refuse, log
+  (executable path is recorded for audit only — exec() keeps the start time; ADR-0013)
 signal_group(record, sig):
   validate(record) → os.killpg(record.pgid, sig)
 ```
+
+Descendants that leave their worker's process group (e.g. via `setsid`) are detected by ancestry
+scans (every 200 ms), recorded with their identity and terminated individually after validation;
+a descendant that escapes *and* is re-parented between two scans cannot be attributed (documented
+limitation; see known-limitations.md).
 
 Never: `pkill`, `killall`, signalling by executable name, signalling PIDs not in
 `owned_processes`, signalling process group 0/1, or the service's or user's shell group.

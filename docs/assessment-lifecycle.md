@@ -1,6 +1,6 @@
 # Assessment lifecycle
 
-Status: M0 design; implemented and tested in M1.
+Status: implemented and tested in M1 (2026-12-01). M1 refinements are recorded in ADR-0013.
 
 ## 1. Assessment states
 
@@ -9,6 +9,8 @@ stateDiagram-v2
     [*] --> CREATED
     CREATED --> QUEUED: start (idempotency key)
     QUEUED --> PREPARING: runner spawned
+    QUEUED --> FAILED: runner could not be spawned (M1)
+    QUEUED --> INTERRUPTED: runner vanished before claiming (M1)
     PREPARING --> RUNNING: snapshot + plan ready
     PREPARING --> FAILED: snapshot/plan error
     RUNNING --> WAITING_FOR_APPROVAL: action/model/permission needs owner
@@ -37,6 +39,10 @@ stateDiagram-v2
     COMPLETED_WITH_LIMITATIONS --> [*]
 ```
 
+Each start and resume increments the assessment's **run epoch**; the runner carries it and every
+state change or commit it makes is fenced by it (stale or duplicate runners cannot write).
+A stop whose cleanup cannot be verified stays in `STOPPING` (`cleanup_status = unverified`).
+
 Terminal states: `COMPLETED`, `COMPLETED_WITH_LIMITATIONS`. Resumable states: `STOPPED`,
 `INTERRUPTED`, `FAILED`. Any transition not in this diagram is rejected by the store
 (transition table enforced in one function, tested exhaustively).
@@ -44,7 +50,8 @@ Terminal states: `COMPLETED`, `COMPLETED_WITH_LIMITATIONS`. Resumable states: `S
 ## 2. Phase and worker states
 
 Phase execution states: `PENDING → READY → RUNNING → (SUCCEEDED | SUCCEEDED_WITH_GAPS | FAILED |
-SKIPPED | CANCELLED)`, plus `BLOCKED_APPROVAL`, `BLOCKED_DEPENDENCY`. Each attempt has its own
+SKIPPED | CANCELLED | INTERRUPTED)`, plus `BLOCKED_APPROVAL`, `BLOCKED_DEPENDENCY`. `INTERRUPTED`
+(M1) marks an execution ended by runner loss. Each attempt has its own
 **phase execution ID**; retries create new executions referencing the previous one.
 
 Worker states: `STARTING → ACTIVE → (EXITED_OK | EXITED_ERROR | TIMED_OUT | TERMINATED | KILLED |

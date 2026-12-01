@@ -4,9 +4,11 @@
 deterministic security tooling, advanced AI reasoning, adaptive dynamic testing, threat modeling,
 and standards-based security verification through a unified web console and CLI.**
 
-> **Status: M0 (architecture and requirements).** This repository currently contains design
-> documentation only. No assessment capability is implemented yet. Nothing described below should
-> be read as working software until the milestone that delivers it is accepted
+> **Status: M1 (core assessment engine) — at the owner acceptance gate.** The engine, CLI, local
+> service, state store, process supervision and security gateway are implemented and tested.
+> **SAFE does not assess security yet:** there are no scanners (M3) or AI providers (M4); M1 runs
+> *simulated* phases only, labelled as such, with the verdict `NOT_ASSESSED`. Nothing in "What SAFE
+> will do" is operational until the milestone that delivers it is accepted
 > (see [docs/milestone-roadmap.md](docs/milestone-roadmap.md)).
 
 ## What SAFE will do
@@ -35,23 +37,40 @@ and standards-based security verification through a unified web console and CLI.
 6. **Provider-neutral AI.** Model adapters; requested and effective models are recorded; no silent
    substitution.
 
-## Planned interfaces
+## Try the M1 engine (local checkout)
+
+Requires Python ≥ 3.13, [uv](https://docs.astral.sh/uv/) and git. Everything stays on this machine.
 
 ```bash
-safe doctor          # read-only environment and prerequisite check
-safe serve           # start the local service (loopback) ; safe open — open the console
-safe assess TARGET --depth standard
-safe status ASSESSMENT_ID ; safe stop ASSESSMENT_ID ; safe resume ASSESSMENT_ID
-safe report ASSESSMENT_ID --format sarif
-safe gate ASSESSMENT_ID   # release recommendation; never deploys anything
+uv sync --locked
+uv run safe doctor                                   # read-only environment check
+uv run safe init                                     # private state + evidence directories
+uv run safe target add ~/Projects/example-app --name example-app --attest
+uv run safe assess example-app --simulate --wait     # engine validation; NO security analysis
+uv run safe serve --detach && uv run safe open       # local service + console monitor page
+uv run safe self-test                                # installation self-test (temporary SAFE home)
 ```
 
-See [docs/cli-design.md](docs/cli-design.md) for the full command reference (design).
+M1 commands: `doctor`, `init`, `target add|list|show|remove`, `assess`, `status`, `stop`, `resume`,
+`logs`, `serve`, `shutdown`, `open`, `self-test`, `version` — see
+[docs/cli-reference.md](docs/cli-reference.md) and [docs/local-api.md](docs/local-api.md). The full
+planned command set (`report`, `gate`, `verify`, …) is design only: [docs/cli-design.md](docs/cli-design.md).
+
+Naming: product **SAFE**, command `safe`, web interface **SAFE Console**, Python distribution
+`safe-assessment-framework`, import package `safe_framework` (ADR-0001).
 
 ## Documentation
 
 | Topic | Document |
 |---|---|
+| M1 implementation | [docs/m1-implementation.md](docs/m1-implementation.md) |
+| CLI reference (M1) | [docs/cli-reference.md](docs/cli-reference.md) |
+| Local API (M1) | [docs/local-api.md](docs/local-api.md) |
+| Configuration | [docs/configuration.md](docs/configuration.md) |
+| Known limitations | [docs/known-limitations.md](docs/known-limitations.md) |
+| Development & local validation | [docs/development.md](docs/development.md) |
+| Naming and workspace migration | [docs/naming-and-migration.md](docs/naming-and-migration.md) |
+| Third-party licensing | [docs/third-party-licensing.md](docs/third-party-licensing.md) |
 | Requirements | [docs/requirements.md](docs/requirements.md) |
 | Architecture | [docs/architecture.md](docs/architecture.md) |
 | Threat model (of SAFE itself) | [docs/threat-model.md](docs/threat-model.md) |
@@ -85,7 +104,8 @@ See [docs/cli-design.md](docs/cli-design.md) for the full command reference (des
 - Progress: [PROJECT-STATUS.md](PROJECT-STATUS.md)
 - Reporting a vulnerability in SAFE: [SECURITY.md](SECURITY.md)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Licence: Apache License 2.0 (proposed, pending owner approval) — see [LICENSE](LICENSE).
+- Licence: Apache License 2.0 (owner decision D2) — see [LICENSE](LICENSE) and
+  [docs/third-party-licensing.md](docs/third-party-licensing.md).
   Third-party standards catalogs keep their own licences (e.g. OWASP ASVS is CC BY-SA 4.0) and
   are imported, attributed and stored separately; see [docs/standards-strategy.md](docs/standards-strategy.md).
 

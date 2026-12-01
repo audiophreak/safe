@@ -1,7 +1,8 @@
 # Threat model — SAFE itself
 
 Method: STRIDE per trust boundary, followed by abuse cases and mitigations mapped to
-requirements. Status: M0 design. Re-validated at M8 (independent self-assessment).
+requirements. Status: M0 design; M1 implementation status in §6. Re-validated at M8 (independent
+self-assessment).
 
 ## 1. Assets
 
@@ -58,6 +59,10 @@ flowchart LR
 | T18 | TB11 | Tampering | Malicious PR modifies workflows or dependencies | No secrets for fork PRs; no `pull_request_target` checkout; SHA-pinned actions; CODEOWNERS on workflows; dependency review; release provenance (PUB-01) |
 | T19 | TB12 | Tampering | Another process writes to SAFE's state dir or evidence | 0700 directories, 0600 files, ownership checks at startup; SQLite opened with `O_NOFOLLOW` path checks; evidence hashes re-verified on report (DATA-02, EVD-04) |
 | T20 | TB3/TB12 | DoS | Long assessment exhausts disk/memory; Mac sleeps; Claude Status Power Guard conflict | Resource budgets, disk preflight, assessment-scoped power assertion with watchdog; never touch Power Guard state (RES-01/02) |
+| T22 | TB12 | Elevation / disclosure | Malicious software running as the same macOS user reads the state DB/tokens, calls the loopback API or signals processes | **Out of scope by design**; documented trust boundary (local-api.md); 0700/0600 limit other users only |
+| T23 | TB3 | Tampering | A stale or duplicate runner (old epoch, second spawn) writes state or results concurrently | Run-epoch fencing in every transaction; runner claim refuses when a live runner exists (LC-03/LC-09) |
+| T24 | TB4 | Elevation | Target repository configuration makes Git execute code during snapshotting (filters, fsmonitor, hooks) | Snapshot from object database (`ls-tree` + `cat-file --batch`), hardened Git environment and `-c` overrides (ADR-0015) |
+| T25 | TB2 | Disclosure | Launch/session tokens leak via logs, history or `Referer` | Token only in URL fragment; single use, 120 s; `history.replaceState`; `Referrer-Policy: no-referrer`; hashes stored; redaction of `safe*_` tokens |
 | T21 | TB5 | Spoofing | Claude Code loads the owner's global hooks (e.g. Claude Status, export hooks) during assessments, leaking assessment metadata or altering behaviour | Run `claude` with `--safe-mode` (disables hooks, CLAUDE.md, plugins, MCP) or `--setting-sources` limited + `--strict-mcp-config`; verified in M4 contract tests (AI-08) |
 
 ## 4. Abuse cases used as security regression tests
@@ -83,3 +88,19 @@ flowchart LR
 - Visual GUI automation inherently has a broader blast radius; disabled by default.
 - Claude Code's internal tool behaviour is outside SAFE's code; SAFE constrains it by flags and
   isolated configuration and verifies by contract tests, but cannot formally prove it.
+
+## 6. M1 implementation status (2026-12-01)
+
+| Threat | Status in M1 | Evidence |
+|---|---|---|
+| T1 CSRF, T2 DNS rebinding, T3 cross-origin reads | Mitigated (gateway: Host 421, Origin/Sec-Fetch-Site 403, CSRF double-submit, SameSite=Strict, no CORS, nosniff/CORP) | tests/test_api.py, tests/test_service.py |
+| T4 other local users | Mitigated (authenticated API, 0700/0600 state) | tests/test_store.py, tests/test_api.py |
+| T5 path traversal / symlink escape | Mitigated (registered targets only; fd-relative `O_NOFOLLOW`; hard-link refusal; device/inode re-verification) | tests/test_fsutil.py, tests/test_targets_snapshot.py |
+| T6 signalling unrelated processes | Mitigated (identity validation; no name-based signalling; AST policy test) | tests/test_identity.py |
+| T13 scanner failure as clean | Mitigated in the adapter contract (simulated adapter) | tests/test_policy_adapters.py |
+| T19 tampering with SAFE files | Partially (permissions, ownership checks, snapshot re-verification, checksummed migrations); same-user tampering out of scope (T22) | tests/test_store.py, tests/test_targets_snapshot.py |
+| T20 disk exhaustion | Disk preflight, reserve pause, quota, bounded output implemented; CPU/memory watchdogs and sleep management not yet | tests/test_engine.py |
+| T23 stale/duplicate runners | Mitigated (epoch fencing, claim refusal) | tests/test_states.py, tests/test_engine.py |
+| T24 Git code execution during snapshot | Mitigated (ADR-0015) | tests/test_targets_snapshot.py |
+| T25 token leakage | Mitigated as designed; residual: history without JavaScript, process arguments of `open` (known-limitations 14) | tests/test_api.py, tests/test_service.py |
+| T7–T12, T14–T18, T21 | Not applicable yet (no models, scanners, dynamic tests or reports in M1) | — |

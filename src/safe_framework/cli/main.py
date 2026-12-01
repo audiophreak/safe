@@ -1,0 +1,657 @@
+"""``safe`` command-line interface (CLI-01/02).
+
+Every command supports ``--json`` (one JSON document on stdout; diagnostics on stderr). Exit codes
+are documented in docs/cli-reference.md. The CLI calls the same engine controller as the local API
+(ARC-02); ``serve``/``shutdown``/``open`` manage the local service.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from functools import wraps
+from pathlib import Path
+from typing import Annotated, Any, TypeVar
+
+import typer
+
+from safe_framework.engine import controller
+from safe_framework.engine.states import AssessmentState
+from safe_framework.errors import ExitCode, NotFound, PrerequisiteMissing, SafeError, ValidationFailed
+from safe_framework.redaction import redact, redact_text
+from safe_framework.version import __version__, version_info
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    pretty_exceptions_enable=False,
+    help="SAFE — Security Assessment Framework for Everyone (M1: engine, simulated phases only).",
+)
+target_app = typer.Typer(no_args_is_help=True, help="Register and manage authorized target repositories.")
+app.add_typer(target_app, name="target")
+
+JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output on stdout.")]
+F = TypeVar("F", bound=Callable[..., Any])
+FINAL = {"COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "INTERRUPTED", "STOPPED"}
+
+
+class Ctx:
+    state_dir: str | None = None
+    evidence_dir: str | None = None
+
+
+CTX = Ctx()
+
+
+def out(data: Any, as_json: bool, human: Callable[[Any], None] | None = None) -> None:
+    if as_json:
+        typer.echo(json.dumps(redact(data), indent=2, sort_keys=True, default=str))
+    elif human is not None:
+        human(data)
+    else:
+        typer.echo(json.dumps(redact(data), indent=2, sort_keys=True, default=str))
+
+
+def handle[F: Callable[..., Any]](fn: F) -> F:
+    """Map SafeError to documented exit codes; never print stack traces or secrets."""
+
+    @wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        as_json = bool(kwargs.get("as_json", False))
+        try:
+            return fn(*args, **kwargs)
+        except SafeError as exc:
+            err = redact(exc.to_dict())
+            if as_json:
+                typer.echo(json.dumps({"error": err}, indent=2))
+            else:
+                typer.echo(f"error [{err['code']}]: {err['message']}", err=True)
+            raise typer.Exit(int(exc.exit_code)) from None
+        except KeyboardInterrupt:
+            typer.echo("interrupted (the assessment itself keeps running unless it was a foreground run)", err=True)
+            raise typer.Exit(int(ExitCode.INTERRUPTED)) from None
+
+    return wrapper  # type: ignore[return-value]
+
+
+def engine() -> controller.Engine:
+    return controller.open_engine(CTX.state_dir, CTX.evidence_dir)
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"safe {__version__}")
+        raise typer.Exit(0)
+
+
+@app.callback()
+def main_callback(
+    state_dir: Annotated[
+        str | None, typer.Option("--state-dir", envvar="SAFE_STATE_DIR", help="Private state directory.")
+    ] = None,
+    evidence_dir: Annotated[
+        str | None, typer.Option("--evidence-dir", envvar="SAFE_EVIDENCE_DIR", help="Private evidence directory.")
+    ] = None,
+    version: Annotated[
+        bool, typer.Option("--version", callback=_version_callback, is_eager=True, help="Print the version and exit.")
+    ] = False,
+) -> None:
+    os.umask(0o077)
+    CTX.state_dir, CTX.evidence_dir = state_dir, evidence_dir
+
+
+@app.command("version")
+@handle
+def version_cmd(as_json: JsonOpt = False) -> None:
+    """Show version information."""
+    info = version_info()
+    out(info, as_json, lambda d: typer.echo("\n".join(f"{k}: {v}" for k, v in d.items())))
+
+
+# ----------------------------------------------------------------------------- doctor / init
+
+
+@app.command()
+@handle
+def doctor(as_json: JsonOpt = False) -> None:
+    """Read-only environment and prerequisite check (exit 5 if a mandatory check fails)."""
+    from safe_framework.cli.doctor import run_doctor
+
+    report = run_doctor(CTX.state_dir, CTX.evidence_dir)
+
+    def human(r: dict[str, Any]) -> None:
+        for c in r["checks"]:
+            typer.echo(f"[{c['status'].upper():4}] {c['name']}: {c['detail']}")
+        typer.echo(f"overall: {r['overall']}")
+
+    out(report, as_json, human)
+    if report["overall"] == "fail":
+        raise typer.Exit(int(ExitCode.PREREQUISITE))
+
+
+@app.command()
+@handle
+def init(as_json: JsonOpt = False) -> None:
+    """Create the private state/evidence directories, default configuration and database (repeatable)."""
+    eng, report = controller.initialize(CTX.state_dir, CTX.evidence_dir)
+    report = {**report, "state_dir": str(eng.layout.state_dir), "evidence_dir": str(eng.layout.evidence_dir)}
+
+    def human(r: dict[str, Any]) -> None:
+        typer.echo(f"state directory:    {r['state_dir']}")
+        typer.echo(f"evidence directory: {r['evidence_dir']}")
+        typer.echo("created: " + (", ".join(Path(p).name for p in r["created"]) or "nothing (already initialized)"))
+        for w in r["warnings"]:
+            typer.echo(f"warning: {w}", err=True)
+
+    out(report, as_json, human)
+
+
+# ----------------------------------------------------------------------------- targets
+
+
+@target_app.command("add")
+@handle
+def target_add(
+    path: Annotated[str, typer.Argument(help="Path to the root of a Git repository you are authorized to assess.")],
+    name: Annotated[str, typer.Option("--name", help="Short unique name, e.g. example-app.")],
+    attest: Annotated[bool, typer.Option("--attest", help="Attest that you are authorized to assess it.")] = False,
+    ai_allowed: Annotated[
+        bool, typer.Option("--ai-allowed", help="Permit AI phases to see its content (M4+).")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Register an authorized repository (read-only use: SAFE snapshots committed content)."""
+    from safe_framework.policy.targets import register_target
+
+    eng = engine()
+    conn = eng.conn()
+    try:
+        t = register_target(conn, eng.layout, path, name, attested=attest, ai_allowed=ai_allowed)
+    finally:
+        conn.close()
+    out(t.public_dict(), as_json, lambda d: typer.echo(f"registered {d['name']} ({d['id']})"))
+
+
+@target_app.command("list")
+@handle
+def target_list(as_json: JsonOpt = False) -> None:
+    """List registered targets."""
+    from safe_framework.policy.targets import list_targets
+
+    conn = engine().conn()
+    try:
+        data = [t.public_dict() for t in list_targets(conn)]
+    finally:
+        conn.close()
+    out(
+        {"targets": data},
+        as_json,
+        _print_targets,
+    )
+
+
+@target_app.command("show")
+@handle
+def target_show(ref: Annotated[str, typer.Argument(help="Target name or ID.")], as_json: JsonOpt = False) -> None:
+    """Show one registered target."""
+    from safe_framework.policy.targets import get_target
+
+    conn = engine().conn()
+    try:
+        out(get_target(conn, ref).public_dict(), as_json)
+    finally:
+        conn.close()
+
+
+@target_app.command("remove")
+@handle
+def target_remove(ref: Annotated[str, typer.Argument(help="Target name or ID.")], as_json: JsonOpt = False) -> None:
+    """Unregister a target (history is kept; the repository is never touched)."""
+    from safe_framework.policy.targets import remove_target
+
+    conn = engine().conn()
+    try:
+        t = remove_target(conn, ref)
+    finally:
+        conn.close()
+    out({"removed": t.id}, as_json, lambda d: typer.echo(f"removed {d['removed']}"))
+
+
+# ----------------------------------------------------------------------------- lifecycle
+
+
+def _print_targets(d: dict[str, Any]) -> None:
+    for t in d["targets"]:
+        typer.echo(f"{t['name']:24} {t['id']}  {t['path']}")
+    if not d["targets"]:
+        typer.echo("no targets registered")
+
+
+def _print_assessments(d: dict[str, Any]) -> None:
+    for a in d["assessments"]:
+        typer.echo(f"{a['id']}  {a['state']:28} {a['depth']:8} {a['target']} (simulated)")
+    if not d["assessments"]:
+        typer.echo("no assessments")
+
+
+def _load_manifest(path: str | None) -> Any:
+    if not path:
+        return None
+    from safe_framework.policy.manifest import load_manifest_file
+
+    return load_manifest_file(Path(path))
+
+
+def _print_status(st: dict[str, Any]) -> None:
+    typer.echo(
+        f"assessment {st['assessment_id']}  target={st['target']}  depth={st['depth']}  "
+        f"mode=SIMULATED (no security analysis)"
+    )
+    typer.echo(f"state: {st['state']} — {st['state_reason']}")
+    typer.echo(f"activity: {st['activity']['indicator']} ({st['activity']['detail']})")
+    wu = st["work_units"]
+    typer.echo(f"work units: {wu['completed']} of {wu['total']} completed (counted work, not an estimate)")
+    if st["runner"]:
+        r = st["runner"]
+        typer.echo(
+            f"runner: pid {r['pid']} alive={r['identity_verified_alive']} heartbeat_age={r['heartbeat_age_seconds']}s"
+        )
+    for p in st["phases"]:
+        units = p.get("work_units", {})
+        tag = " [simulated]" if p.get("simulated") else (" [NOT TESTED]" if p.get("state") == "SKIPPED" else "")
+        typer.echo(f"  {p['phase']:14} {p.get('state', ''):20}{tag} {units if units else ''}")
+    if st["cleanup_status"] not in ("not_applicable", "verified"):
+        typer.echo(f"cleanup: {st['cleanup_status']}")
+    if st["outcome"]:
+        typer.echo(f"security verdict: {st['outcome']['security_verdict']} (M1 performs no security analysis)")
+
+
+def _wait(eng: controller.Engine, aid: str, timeout: float | None) -> dict[str, Any]:
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while True:
+        st = controller.get_status(eng, aid)
+        if st["state"] in FINAL:
+            return st
+        if deadline is not None and time.monotonic() > deadline:
+            return st
+        time.sleep(0.5)
+
+
+def _final_exit(st: dict[str, Any], strict: bool) -> int:
+    s = st["state"]
+    if s == AssessmentState.COMPLETED.value:
+        return int(ExitCode.OK)
+    if s == AssessmentState.COMPLETED_WITH_LIMITATIONS.value:
+        return int(ExitCode.LIMITATIONS) if strict else int(ExitCode.OK)
+    if s in ("FAILED", "INTERRUPTED", "STOPPED"):
+        return int(ExitCode.ASSESSMENT_UNSUCCESSFUL)
+    return int(ExitCode.OK)
+
+
+@app.command()
+@handle
+def assess(
+    target: Annotated[str, typer.Argument(help="Registered target name or ID.")],
+    depth: Annotated[str, typer.Option("--depth", help="quick | standard | deep")] = "quick",
+    simulate: Annotated[
+        bool,
+        typer.Option(
+            "--simulate", help="Run the M1 engine-validation profile (simulated phases; NO security analysis)."
+        ),
+    ] = False,
+    ref: Annotated[str, typer.Option("--ref", help="Git ref to snapshot.")] = "HEAD",
+    authorization: Annotated[str | None, typer.Option("--authorization", help="Authorization manifest (YAML).")] = None,
+    idempotency_key: Annotated[str | None, typer.Option("--idempotency-key")] = None,
+    foreground: Annotated[bool, typer.Option("--foreground", help="Run in this process (headless/CI).")] = False,
+    wait: Annotated[bool, typer.Option("--wait", help="Wait for the final state.")] = False,
+    timeout: Annotated[float | None, typer.Option("--timeout", help="Seconds to wait with --wait.")] = None,
+    strict: Annotated[bool, typer.Option("--strict", help="Exit 8 when completed with limitations.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Create and start an assessment (idempotent)."""
+    if depth not in ("quick", "standard", "deep"):
+        raise ValidationFailed("depth must be quick, standard or deep")
+    eng = engine()
+    manifest = _load_manifest(authorization)
+    row, created = controller.create_assessment(
+        eng, target, depth, simulate=simulate, ref=ref, idempotency_key=idempotency_key, manifest=manifest
+    )
+    aid = row["id"]
+    _, spawned = controller.start_assessment(eng, aid, foreground=foreground)
+    if foreground and spawned:
+        controller.run_foreground(eng, aid)
+    if wait or foreground:
+        st = _wait(eng, aid, timeout)
+        out({"created": created, **st}, as_json, _print_status)
+        raise typer.Exit(_final_exit(st, strict))
+    st = controller.get_status(eng, aid, reconcile_first=False)
+    out(
+        {"created": created, **st},
+        as_json,
+        lambda d: typer.echo(
+            f"{'created' if d['created'] else 'existing'} assessment {d['assessment_id']} "
+            f"({d['state']}); SIMULATED phases only. Follow with `safe status {d['assessment_id']}`."
+        ),
+    )
+
+
+@app.command()
+@handle
+def status(
+    assessment_id: Annotated[str | None, typer.Argument(help="Assessment ID (omit to list).")] = None,
+    service: Annotated[bool, typer.Option("--service", help="Show the local service status.")] = False,
+    watch: Annotated[bool, typer.Option("--watch", help="Refresh until a final state is reached.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Show assessment or service status (reconciles runner liveness first)."""
+    eng = engine()
+    if service:
+        from safe_framework.service.server import read_service_info, service_running
+
+        info = service_running(eng.layout)
+        data = {
+            "running": info is not None,
+            "url": info["url"] if info else None,
+            "pid": info["pid"] if info else None,
+            "stale_record": info is None and read_service_info(eng.layout) is not None,
+        }
+        out(data, as_json, lambda d: typer.echo(f"service: {'running at ' + d['url'] if d['running'] else 'stopped'}"))
+        if not data["running"]:
+            raise typer.Exit(int(ExitCode.NOT_FOUND))
+        return
+    if assessment_id is None:
+        controller.reconcile(eng)
+        rows = controller.list_assessments(eng)
+        out(
+            {"assessments": rows},
+            as_json,
+            _print_assessments,
+        )
+        return
+    st = controller.get_status(eng, assessment_id)
+    if watch and not as_json:
+        last = None
+        while True:
+            key = (st["state"], st["work_units"]["completed"], st["activity"]["indicator"])
+            if key != last:
+                _print_status(st)
+                typer.echo("—")
+                last = key
+            if st["state"] in FINAL:
+                break
+            time.sleep(1.0)
+            st = controller.get_status(eng, assessment_id)
+        return
+    if watch:
+        st = _wait(eng, assessment_id, None)
+    out(st, as_json, _print_status)
+
+
+@app.command()
+@handle
+def stop(
+    assessment_id: Annotated[str, typer.Argument(help="Assessment ID.")],
+    force: Annotated[bool, typer.Option("--force", help="Kill owned processes immediately.")] = False,
+    confirm_force: Annotated[bool, typer.Option("--confirm-force", help="Required with --force.")] = False,
+    grace: Annotated[float | None, typer.Option("--grace", help="Seconds for graceful worker exit.")] = None,
+    no_wait: Annotated[bool, typer.Option("--no-wait", help="Return after requesting the stop.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Stop an assessment: no further work is dispatched; owned workers end gracefully, then forcibly."""
+    eng = engine()
+    st = controller.stop_assessment(
+        eng, assessment_id, force=force, confirm_force=confirm_force, grace=grace, wait=not no_wait
+    )
+    out(st, as_json, _print_status)
+    if no_wait:
+        return
+    if st["state"] != "STOPPED":
+        typer.echo("stop not confirmed: owned process cleanup could not be verified (see status/logs)", err=True)
+        raise typer.Exit(int(ExitCode.ERROR))
+
+
+@app.command()
+@handle
+def resume(
+    assessment_id: Annotated[str, typer.Argument(help="Assessment ID.")],
+    revalidate: Annotated[bool, typer.Option("--revalidate", help="Quarantine a changed snapshot and re-run.")] = False,
+    retry_failed: Annotated[bool, typer.Option("--retry-failed", help="Re-run failed work units.")] = False,
+    authorization: Annotated[str | None, typer.Option("--authorization", help="New authorization manifest.")] = None,
+    foreground: Annotated[bool, typer.Option("--foreground")] = False,
+    wait: Annotated[bool, typer.Option("--wait")] = False,
+    timeout: Annotated[float | None, typer.Option("--timeout")] = None,
+    strict: Annotated[bool, typer.Option("--strict")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Resume a STOPPED, INTERRUPTED or FAILED assessment from its last checkpoint."""
+    eng = engine()
+    _row, notes = controller.resume_assessment(
+        eng,
+        assessment_id,
+        revalidate=revalidate,
+        retry_failed=retry_failed,
+        foreground=foreground,
+        manifest=_load_manifest(authorization),
+    )
+    for n in notes:
+        typer.echo(f"note: {n}", err=True)
+    if foreground:
+        controller.run_foreground(eng, assessment_id)
+    if wait or foreground:
+        st = _wait(eng, assessment_id, timeout)
+        out({"notes": notes, **st}, as_json, _print_status)
+        raise typer.Exit(_final_exit(st, strict))
+    st = controller.get_status(eng, assessment_id, reconcile_first=False)
+    out({"notes": notes, **st}, as_json, lambda d: typer.echo(f"resumed {assessment_id} ({d['state']})"))
+
+
+@app.command()
+@handle
+def logs(
+    assessment_id: Annotated[str, typer.Argument(help="Assessment ID.")],
+    after: Annotated[int, typer.Option("--after", help="Only events after this sequence number.")] = 0,
+    limit: Annotated[int, typer.Option("--limit")] = 500,
+    follow: Annotated[bool, typer.Option("--follow", help="Keep printing new events until a final state.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Print the redacted event log (JSON lines with --json)."""
+    from safe_framework.store import repo
+
+    eng = engine()
+    conn = eng.conn()
+    try:
+        repo.get_assessment(conn, assessment_id)
+        cursor = after
+        while True:
+            batch = repo.list_events(conn, assessment_id, after=cursor, limit=limit)
+            for ev in batch:
+                cursor = ev["seq"]
+                if as_json:
+                    typer.echo(json.dumps(ev, sort_keys=True))
+                else:
+                    typer.echo(
+                        f"{ev['seq']:>6} {ev['created_at']} {ev['level']:7} {ev['type']:14} "
+                        f"{json.dumps(ev['payload'], sort_keys=True)}"
+                    )
+            if not follow:
+                break
+            if repo.get_assessment(conn, assessment_id)["state"] in FINAL and not batch:
+                break
+            time.sleep(0.5)
+    finally:
+        conn.close()
+
+
+# ----------------------------------------------------------------------------- service
+
+
+@app.command()
+@handle
+def serve(
+    port: Annotated[int | None, typer.Option("--port", help="Loopback port (default from config: 48765).")] = None,
+    detach: Annotated[bool, typer.Option("--detach", help="Start in the background and return.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Start the local service on 127.0.0.1 (never on other interfaces)."""
+    from safe_framework.service.server import check_port_available, service_running, service_url, wait_for_health
+    from safe_framework.service.server import serve as run_serve
+    from safe_framework.supervision.spawn import spawn_detached_service
+
+    eng = engine()
+    p = port or eng.config.service.port
+    if detach:
+        running = service_running(eng.layout)
+        if running:
+            out(
+                {"url": running["url"], "already_running": True},
+                as_json,
+                lambda d: typer.echo(f"already running at {d['url']}"),
+            )
+            return
+        check_port_available(eng.config.service.host, p)
+        proc = spawn_detached_service(eng.layout, p)
+        url = service_url(eng.config.service.host, p)
+        if not wait_for_health(url):
+            raise SafeError(f"service did not become healthy (pid {proc.pid}); see logs/service.log")
+        out(
+            {"url": url, "pid": proc.pid, "already_running": False},
+            as_json,
+            lambda d: typer.echo(f"SAFE service started at {d['url']}/ (pid {d['pid']}). Run `safe open`."),
+        )
+        return
+    raise typer.Exit(run_serve(eng, port=p))
+
+
+def _api(eng: controller.Engine) -> tuple[str, dict[str, str]]:
+    from safe_framework.service.server import read_cli_token, service_running
+
+    info = service_running(eng.layout)
+    if info is None:
+        raise NotFound("the SAFE service is not running (start it with `safe serve --detach`)")
+    token = read_cli_token(eng.layout)
+    if token is None:
+        raise PrerequisiteMissing("CLI token not found; restart the service")
+    return str(info["url"]), {"Authorization": f"Bearer {token}"}
+
+
+@app.command()
+@handle
+def shutdown(
+    stop_assessments: Annotated[
+        bool, typer.Option("--stop-assessments", help="Also request a graceful stop of active assessments.")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Stop the local service. Running assessments continue unless --stop-assessments is given."""
+    import httpx
+
+    from safe_framework.service.server import service_running, terminate_service
+
+    eng = engine()
+    url, headers = _api(eng)
+    try:
+        r = httpx.post(
+            f"{url}/api/v1/service/shutdown", json={"stop_assessments": stop_assessments}, headers=headers, timeout=10
+        )
+        result: dict[str, Any] = r.json() if r.status_code == 200 else {"error": r.status_code}
+        method = "api"
+    except httpx.HTTPError:
+        result = {}
+        method = "signal" if terminate_service(eng.layout) else "none"
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and service_running(eng.layout):
+        time.sleep(0.2)
+    stopped = service_running(eng.layout) is None
+    out(
+        {"stopped": stopped, "method": method, **result},
+        as_json,
+        lambda d: typer.echo("service stopped" if d["stopped"] else "service did not stop in time"),
+    )
+    if not stopped:
+        raise typer.Exit(int(ExitCode.ERROR))
+
+
+@app.command("open")
+@handle
+def open_cmd(
+    start: Annotated[bool, typer.Option("--start", help="Start the service first if it is not running.")] = False,
+    print_url: Annotated[
+        bool, typer.Option("--print-url", help="Print the one-time URL instead of opening it.")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Open the console with a fresh one-time launch token (single use, short-lived)."""
+    from safe_framework.service.security import create_launch_token
+    from safe_framework.service.server import service_running, service_url, wait_for_health
+    from safe_framework.supervision.spawn import spawn_detached_service
+
+    eng = engine()
+    info = service_running(eng.layout)
+    if info is None:
+        if not start:
+            raise NotFound("the SAFE service is not running; use `safe open --start` or `safe serve --detach`")
+        spawn_detached_service(eng.layout, eng.config.service.port)
+        url = service_url(eng.config.service.host, eng.config.service.port)
+        if not wait_for_health(url):
+            raise SafeError("service did not become healthy; see logs/service.log")
+        info = service_running(eng.layout)
+        if info is None:
+            raise SafeError("service did not record its identity")
+    conn = eng.conn()
+    try:
+        token = create_launch_token(conn, eng.config.service.launch_token_ttl_seconds)
+    finally:
+        conn.close()
+    url = f"{info['url']}/auth/launch#t={token}"
+    if print_url:
+        # Explicit request: the token is single use and expires quickly.
+        if as_json:
+            typer.echo(json.dumps({"url": url, "expires_in_seconds": eng.config.service.launch_token_ttl_seconds}))
+        else:
+            typer.echo(url)
+        return
+    opener = "/usr/bin/open" if sys.platform == "darwin" else shutil.which("xdg-open")
+    if not opener or not os.path.exists(opener):
+        raise PrerequisiteMissing("no browser opener available; use --print-url")
+    subprocess.run([opener, url], check=False, stdin=subprocess.DEVNULL, timeout=30)
+    out({"opened": info["url"]}, as_json, lambda d: typer.echo(f"opened the SAFE console at {d['opened']}/"))
+
+
+@app.command("self-test")
+@handle
+def self_test(
+    suite: Annotated[str, typer.Option("--suite", help="smoke (M1).")] = "smoke",
+    keep: Annotated[bool, typer.Option("--keep", help="Keep the temporary SAFE home for inspection.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Validate this installation's engine on synthetic fixtures in a temporary SAFE home.
+
+    Measures engine behaviour only; it does not measure security detection (no detectors exist in M1).
+    """
+    from safe_framework.cli.selftest import run_self_test
+
+    if suite != "smoke":
+        raise ValidationFailed("only the 'smoke' suite exists in M1 (the 'full' benchmark arrives in M8)")
+    report = run_self_test(keep=keep)
+
+    def human(r: dict[str, Any]) -> None:
+        for c in r["checks"]:
+            typer.echo(f"[{'PASS' if c['passed'] else 'FAIL'}] {c['name']}: {redact_text(c['detail'])}")
+        typer.echo(f"result: {'PASS' if r['passed'] else 'FAIL'} ({r['duration_s']}s); {r['note']}")
+
+    out(report, as_json, human)
+    if not report["passed"]:
+        raise typer.Exit(int(ExitCode.ERROR))
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

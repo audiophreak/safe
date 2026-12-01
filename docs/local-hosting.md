@@ -1,6 +1,7 @@
 # Local hosting
 
-Status: M0 design; foundation in M1 (`safe serve` skeleton with security gateway), complete in M6.
+Status: M1 implemented the service, gateway, sessions and SSE (see [local-api.md](local-api.md));
+console UI, LaunchAgent and upgrade/uninstall commands remain M6/M9.
 
 ## 1. Network binding
 
@@ -30,9 +31,10 @@ Status: M0 design; foundation in M1 (`safe serve` skeleton with security gateway
 
 ## 3. Session establishment
 
-1. `safe serve` creates a random 256-bit **launch token**, writes it to
-   `~/Library/Application Support/SAFE/run/launch-token` (0600, O_EXCL), and records the server PID.
-2. `safe open` reads the token and opens `http://127.0.0.1:48765/auth/launch#t=<token>`. The
+1. (M1, ADR-0014) `safe open` mints a random 256-bit **launch token** directly in the state
+   database (SHA-256 hash, 120 s, single use); no token file exists. `safe serve` records its PID
+   and start time in `run/service.json`.
+2. `safe open` opens `http://127.0.0.1:48765/auth/launch#t=<token>`. The
    fragment is not sent to the server; the page POSTs it once to `/auth/launch` (same-origin).
 3. Server validates (single use, 120 s lifetime), sets the session cookie, rotates the launch token.
 4. Sessions expire after 12 h idle (configurable); `safe open` can always mint a new one.
@@ -55,7 +57,7 @@ Status: M0 design; foundation in M1 (`safe serve` skeleton with security gateway
 ## 5. Optional LaunchAgent
 
 - `safe service install-agent` writes `~/Library/LaunchAgents/io.github.audiophreak.safe.plist`
-  (label final after naming decision) with `RunAtLoad=false` by default, `KeepAlive` on crash
+  (label final, ADR-0001) with `RunAtLoad=false` by default, `KeepAlive` on crash
   only, `ProcessType=Background`, absolute path to the installed `safe` executable, logs in the
   SAFE log directory. Loaded with `launchctl bootstrap gui/<uid>`; removed with `bootout`.
 - "Start at login" is a separate explicit setting that flips `RunAtLoad`.

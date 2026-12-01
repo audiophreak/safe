@@ -1,10 +1,13 @@
 # Architecture
 
-Status: M0 design (not implemented). Decisions are recorded in [adr/](adr/).
+Status: M0 design; the engine foundation (CLI, service, controller, runner, store, supervision,
+policy, adapter contracts) is implemented in M1 — see [m1-implementation.md](m1-implementation.md).
+Decisions are recorded in [adr/](adr/).
 
 ## 1. Overview
 
-SAFE is one Python distribution (`safe`) providing a CLI, a loopback API service and an
+SAFE is one Python distribution (`safe-assessment-framework`, import package `safe_framework`,
+command `safe`; ADR-0001) providing a CLI, a loopback API service and an
 assessment runner, plus a statically exported web console served by the API service. There is
 no Node.js server at runtime, no external database, and no network listener other than the
 loopback API.
@@ -139,9 +142,12 @@ sequenceDiagram
 
 ## 7. Repository structure (proposed)
 
+Planned layout (M1 implements `src/safe_framework/{cli,service,engine,store,policy,supervision,adapters}`,
+`tests/`, `tools/`, `examples/`, `.github/workflows/`; the rest arrives with later milestones):
+
 ```text
-application-security-framework/
-├── src/safe/                 # Python package (engine, CLI, service, adapters)
+safe/                         # repository (local workspace: ~/Developer/application-security-framework during M1)
+├── src/safe_framework/       # Python package (engine, CLI, service, adapters)
 │   ├── cli/                  # Typer commands
 │   ├── service/              # FastAPI app, security gateway, SSE, static console
 │   ├── engine/               # orchestration, state machine, checkpoints, planner

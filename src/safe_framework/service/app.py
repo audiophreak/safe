@@ -1,0 +1,394 @@
+"""FastAPI control plane: lifecycle operations backed by the engine controller (ARC-02).
+
+No assessment logic lives here; every route delegates to :mod:`safe_framework.engine.controller`.
+OpenAPI/docs endpoints are disabled to minimise surface. All request bodies are strict Pydantic
+models (unknown fields rejected); errors never echo input values or stack traces.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import threading
+import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from safe_framework.engine import controller
+from safe_framework.engine.controller import Engine
+from safe_framework.errors import AuthorizationDenied, SafeError, ValidationFailed
+from safe_framework.policy.manifest import parse_manifest
+from safe_framework.policy.targets import list_targets, register_target
+from safe_framework.redaction import redact, redact_text
+from safe_framework.service.security import (
+    SESSION_COOKIE,
+    GatewaySettings,
+    Principal,
+    SecurityGateway,
+    consume_launch_token,
+    create_session,
+    revoke_session,
+)
+from safe_framework.store import repo
+from safe_framework.version import version_info
+
+STATIC_DIR = Path(__file__).parent / "static"
+log = logging.getLogger("safe.service")
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class LaunchBody(_Body):
+    token: str = Field(min_length=10, max_length=100)
+
+
+class TargetBody(_Body):
+    path: str = Field(min_length=1, max_length=4096)
+    name: str = Field(min_length=1, max_length=63)
+    attest: bool
+    ai_allowed: bool = False
+
+
+class AssessmentBody(_Body):
+    target: str = Field(min_length=1, max_length=64)
+    depth: Literal["quick", "standard", "deep"] = "quick"
+    simulate: bool = False
+    ref: str = Field(default="HEAD", min_length=1, max_length=200)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+    authorization_manifest: dict[str, Any] | None = None
+
+
+class StopBody(_Body):
+    force: bool = False
+    confirm_force: bool = False
+    grace_seconds: float | None = Field(default=None, ge=0, le=300)
+
+
+class ResumeBody(_Body):
+    revalidate: bool = False
+    retry_failed: bool = False
+
+
+class ShutdownBody(_Body):
+    stop_assessments: bool = False
+
+
+def _principal(request: Request) -> Principal | None:
+    p: Principal | None = request.scope.get("state", {}).get("principal")
+    return p
+
+
+def _actor(request: Request) -> str:
+    p = _principal(request)
+    return f"api:{p.kind}" if p else "api"
+
+
+def create_app(
+    engine: Engine, settings: GatewaySettings, *, on_shutdown_request: Callable[[], None] | None = None
+) -> SecurityGateway:
+    sup_interval = engine.config.service.reconcile_interval_seconds
+    stop_flag = threading.Event()
+
+    def reconcile_loop() -> None:
+        while not stop_flag.wait(sup_interval):
+            try:
+                controller.reconcile(engine)
+            except Exception:
+                log.exception("reconciliation pass failed")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        await asyncio.to_thread(controller.reconcile, engine)  # startup reconciliation (HOST-10)
+        t = threading.Thread(target=reconcile_loop, name="reconcile", daemon=True)
+        t.start()
+        conn = engine.conn()
+        try:
+            repo.append_event(conn, None, "service", {"action": "service_started", "pid": os.getpid()})
+        finally:
+            conn.close()
+        yield
+        stop_flag.set()
+
+    app = FastAPI(title="SAFE local API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+    @app.exception_handler(SafeError)
+    async def _safe_error(_r: Request, exc: SafeError) -> JSONResponse:
+        return JSONResponse({"error": redact(exc.to_dict())}, status_code=exc.http_status)
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(_r: Request, exc: RequestValidationError) -> JSONResponse:
+        errs = [
+            {"loc": [str(x) for x in e.get("loc", ())], "msg": redact_text(str(e.get("msg", "")))} for e in exc.errors()
+        ][:20]
+        return JSONResponse(
+            {"error": {"code": "validation_error", "message": "invalid request", "details": errs}}, status_code=422
+        )
+
+    @app.exception_handler(Exception)
+    async def _internal(_r: Request, _exc: Exception) -> JSONResponse:
+        return JSONResponse({"error": {"code": "internal_error", "message": "internal error"}}, status_code=500)
+
+    # ------------------------------------------------------------------ static console (M1 foundation)
+    @app.get("/", include_in_schema=False)
+    @app.get("/index.html", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+
+    @app.get("/auth/launch", include_in_schema=False)
+    def launch_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "launch.html", media_type="text/html")
+
+    @app.get("/static/{name}", include_in_schema=False)
+    def static(name: str) -> Response:
+        allowed = {"console.js": "text/javascript", "launch.js": "text/javascript", "console.css": "text/css"}
+        if name not in allowed:
+            return JSONResponse({"error": {"code": "not_found", "message": "not found"}}, status_code=404)
+        return FileResponse(STATIC_DIR / name, media_type=allowed[name])
+
+    # ------------------------------------------------------------------ auth
+    @app.post("/auth/launch")
+    def launch(body: LaunchBody) -> JSONResponse:
+        conn = engine.conn()
+        try:
+            if not consume_launch_token(conn, body.token):
+                raise AuthorizationDenied("launch token is invalid, expired or already used", code="launch_rejected")
+            _sid, token, csrf = create_session(conn, engine.config.service.session_idle_hours)
+        finally:
+            conn.close()
+        resp = JSONResponse({"csrf_token": csrf, "session": "established"})
+        resp.set_cookie(
+            SESSION_COOKIE,
+            token,
+            httponly=True,
+            samesite="strict",
+            path="/",
+            max_age=int(engine.config.service.session_idle_hours * 3600),
+        )
+        return resp
+
+    @app.get("/auth/session")
+    def session_info(request: Request) -> dict[str, Any]:
+        p = _principal(request)
+        return {"principal": p.kind if p else None, "csrf_token": p.csrf_token if p else None}
+
+    @app.post("/auth/logout")
+    def logout(request: Request) -> JSONResponse:
+        p = _principal(request)
+        if p and p.kind == "session":
+            conn = engine.conn()
+            try:
+                revoke_session(conn, p.id)
+            finally:
+                conn.close()
+        resp = JSONResponse({"session": "revoked"})
+        resp.delete_cookie(SESSION_COOKIE, path="/")
+        return resp
+
+    # ------------------------------------------------------------------ service
+    @app.get("/api/v1/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok", "service": "safe"}
+
+    @app.get("/api/v1/service")
+    def service_info() -> dict[str, Any]:
+        from safe_framework.adapters.fake import adapter_capabilities
+
+        return {
+            "version": version_info(),
+            "pid": os.getpid(),
+            "capabilities": {
+                "assessment_mode": "simulated-only (M1)",
+                "adapters": [c.model_dump(mode="json") for c in adapter_capabilities(engine.config.ai)],
+                "dynamic_testing": "not available (M5)",
+                "real_scanners": "not available (M3)",
+                "ai_providers": "offline fake provider only (M4 decides real providers)",
+            },
+        }
+
+    @app.post("/api/v1/service/shutdown")
+    def shutdown(body: ShutdownBody, request: Request) -> dict[str, Any]:
+        stopped: list[str] = []
+        if body.stop_assessments:
+            for a in controller.list_assessments(engine, limit=500):
+                if a["state"] in ("QUEUED", "PREPARING", "RUNNING", "WAITING_FOR_APPROVAL", "WAITING_FOR_DEPENDENCY"):
+                    controller.stop_assessment(engine, a["id"], wait=False, actor=_actor(request))
+                    stopped.append(a["id"])
+        if on_shutdown_request is not None:
+            on_shutdown_request()
+        return {"shutdown": "requested", "stop_requested_for": stopped}
+
+    # ------------------------------------------------------------------ targets
+    @app.get("/api/v1/targets")
+    def targets() -> dict[str, Any]:
+        conn = engine.conn()
+        try:
+            return {"targets": [t.public_dict() for t in list_targets(conn)]}
+        finally:
+            conn.close()
+
+    @app.post("/api/v1/targets", status_code=201)
+    def add_target(body: TargetBody, request: Request) -> dict[str, Any]:
+        conn = engine.conn()
+        try:
+            t = register_target(
+                conn,
+                engine.layout,
+                body.path,
+                body.name,
+                attested=body.attest,
+                ai_allowed=body.ai_allowed,
+                allowed_roots=engine.config.targets.api_registration_roots,
+                actor=_actor(request),
+            )
+            return t.public_dict()
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------ assessments
+    @app.get("/api/v1/assessments")
+    def assessments() -> dict[str, Any]:
+        return {"assessments": controller.list_assessments(engine)}
+
+    @app.post("/api/v1/assessments", status_code=201)
+    def create(body: AssessmentBody, request: Request) -> JSONResponse:
+        manifest = parse_manifest(body.authorization_manifest) if body.authorization_manifest else None
+        row, created = controller.create_assessment(
+            engine,
+            body.target,
+            body.depth,
+            simulate=body.simulate,
+            ref=body.ref,
+            idempotency_key=body.idempotency_key,
+            manifest=manifest,
+            actor=_actor(request),
+        )
+        controller.start_assessment(engine, row["id"], actor=_actor(request))
+        st = controller.get_status(engine, row["id"], reconcile_first=False)
+        return JSONResponse({"created": created, **st}, status_code=201 if created else 200)
+
+    @app.get("/api/v1/assessments/{assessment_id}")
+    def status(assessment_id: str) -> dict[str, Any]:
+        _check_id(assessment_id)
+        return controller.get_status(engine, assessment_id)
+
+    @app.post("/api/v1/assessments/{assessment_id}/stop")
+    def stop(assessment_id: str, body: StopBody, request: Request) -> dict[str, Any]:
+        _check_id(assessment_id)
+        return controller.stop_assessment(
+            engine,
+            assessment_id,
+            force=body.force,
+            confirm_force=body.confirm_force,
+            grace=body.grace_seconds,
+            wait=False,
+            actor=_actor(request),
+        )
+
+    @app.post("/api/v1/assessments/{assessment_id}/resume")
+    def resume(assessment_id: str, body: ResumeBody, request: Request) -> dict[str, Any]:
+        _check_id(assessment_id)
+        _row, notes = controller.resume_assessment(
+            engine, assessment_id, revalidate=body.revalidate, retry_failed=body.retry_failed, actor=_actor(request)
+        )
+        return {"notes": notes, **controller.get_status(engine, assessment_id, reconcile_first=False)}
+
+    @app.get("/api/v1/assessments/{assessment_id}/events")
+    def events(assessment_id: str, after: int = 0, limit: int = 500) -> dict[str, Any]:
+        _check_id(assessment_id)
+        conn = engine.conn()
+        try:
+            repo.get_assessment(conn, assessment_id)
+            return {"events": repo.list_events(conn, assessment_id, after=max(0, after), limit=limit)}
+        finally:
+            conn.close()
+
+    @app.get("/api/v1/assessments/{assessment_id}/events/stream")
+    async def stream(assessment_id: str, request: Request, after: int = 0) -> StreamingResponse:
+        _check_id(assessment_id)
+        conn = engine.conn()
+        try:
+            repo.get_assessment(conn, assessment_id)
+        finally:
+            conn.close()
+        return _sse(engine, request, assessment_id, after)
+
+    @app.get("/api/v1/events/stream")
+    async def global_stream(request: Request, after: int = 0) -> StreamingResponse:
+        return _sse(engine, request, None, after)
+
+    return SecurityGateway(app, settings, engine.conn)
+
+
+def _check_id(assessment_id: str) -> None:
+    if not (assessment_id.startswith("asm_") and len(assessment_id) <= 40 and assessment_id[4:].isalnum()):
+        raise ValidationFailed("invalid assessment id")
+
+
+def _sse(engine: Engine, request: Request, assessment_id: str | None, after: int) -> StreamingResponse:
+    """Authenticated SSE with replay from the durable event log (``Last-Event-ID``)."""
+    last_id = request.headers.get("last-event-id")
+    start = after
+    if last_id is not None and last_id.isdigit():
+        start = max(start, int(last_id))
+    poll = engine.config.service.sse_poll_seconds
+    keepalive = engine.config.service.sse_keepalive_seconds
+    principal = _principal(request)
+    idle_hours = engine.config.service.session_idle_hours
+
+    async def gen() -> AsyncIterator[bytes]:
+        cursor = start
+        last_send = time.monotonic()
+        last_auth = time.monotonic()
+        yield b"retry: 2000\n\n"
+        while True:
+            if await request.is_disconnected():
+                return  # client went away; the assessment is unaffected (separate runner process)
+            if principal is not None and principal.kind == "session" and time.monotonic() - last_auth > 30:
+                last_auth = time.monotonic()
+                if not await asyncio.to_thread(_session_still_valid, engine, principal.id, idle_hours):
+                    yield b"event: session_expired\ndata: {}\n\n"
+                    return
+            batch = await asyncio.to_thread(_fetch, engine, assessment_id, cursor)
+            for ev in batch:
+                cursor = ev["seq"]
+                data = json.dumps(ev, separators=(",", ":"))
+                yield f"id: {ev['seq']}\nevent: {ev['type']}\ndata: {data}\n\n".encode()
+                last_send = time.monotonic()
+            if time.monotonic() - last_send > keepalive:
+                yield b": keepalive\n\n"
+                last_send = time.monotonic()
+            await asyncio.sleep(poll)
+
+    return StreamingResponse(
+        gen(), media_type="text/event-stream", headers={"cache-control": "no-store", "x-accel-buffering": "no"}
+    )
+
+
+def _fetch(engine: Engine, assessment_id: str | None, after: int) -> list[dict[str, Any]]:
+    conn = engine.conn()
+    try:
+        return repo.list_events(conn, assessment_id, after=after, limit=200)
+    finally:
+        conn.close()
+
+
+def _session_still_valid(engine: Engine, session_id: str, _idle_hours: float) -> bool:
+    from safe_framework.timeutil import parse_iso, utcnow
+
+    conn = engine.conn()
+    try:
+        row = conn.execute("SELECT expires_at, revoked FROM sessions WHERE id=?", (session_id,)).fetchone()
+        return row is not None and not row["revoked"] and parse_iso(row["expires_at"]) > utcnow()
+    finally:
+        conn.close()

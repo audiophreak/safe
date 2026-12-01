@@ -1,0 +1,351 @@
+"""Versioned, transactional schema migrations.
+
+* Each migration runs in its own ``BEGIN IMMEDIATE`` transaction together with its
+  ``schema_migrations`` row: it is applied completely or not at all.
+* Before migrating a database that already holds data, an online backup is written to
+  ``backups/state-v<from>-<timestamp>.db`` (0600).
+* Re-running is a no-op (repeatable). A recorded migration whose checksum differs from the code,
+  or a database newer than the code, is refused (no silent downgrade or drift).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from safe_framework.errors import StateCorruption
+from safe_framework.fsutil import create_private_file, ensure_private_dir
+from safe_framework.store.db import write_tx
+from safe_framework.timeutil import now_iso
+
+
+@dataclass(frozen=True)
+class Migration:
+    version: int
+    name: str
+    statements: tuple[str, ...]
+
+    @property
+    def checksum(self) -> str:
+        h = hashlib.sha256()
+        h.update(f"{self.version}:{self.name}\n".encode())
+        for s in self.statements:
+            h.update(s.strip().encode() + b"\n;\n")
+        return h.hexdigest()
+
+
+ASSESSMENT_STATES = (
+    "'CREATED','QUEUED','PREPARING','RUNNING','WAITING_FOR_APPROVAL','WAITING_FOR_DEPENDENCY',"
+    "'COMPLETED','COMPLETED_WITH_LIMITATIONS','FAILED','STOP_REQUESTED','STOPPING','STOPPED','INTERRUPTED'"
+)
+
+V1 = Migration(
+    version=1,
+    name="initial M1 schema",
+    statements=(
+        """CREATE TABLE targets (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            path TEXT NOT NULL,
+            st_dev INTEGER NOT NULL,
+            st_ino INTEGER NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('active','removed')),
+            ai_allowed INTEGER NOT NULL DEFAULT 0 CHECK (ai_allowed IN (0,1)),
+            attestation TEXT NOT NULL,
+            registered_at TEXT NOT NULL,
+            removed_at TEXT
+        )""",
+        "CREATE UNIQUE INDEX targets_active_name ON targets(name) WHERE status = 'active'",
+        "CREATE UNIQUE INDEX targets_active_path ON targets(path) WHERE status = 'active'",
+        f"""CREATE TABLE assessments (
+            id TEXT PRIMARY KEY,
+            target_id TEXT NOT NULL REFERENCES targets(id),
+            depth TEXT NOT NULL CHECK (depth IN ('quick','standard','deep')),
+            mode TEXT NOT NULL CHECK (mode IN ('simulated')),
+            state TEXT NOT NULL CHECK (state IN ({ASSESSMENT_STATES})),
+            state_reason TEXT,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            request_sha256 TEXT NOT NULL,
+            config_sha256 TEXT NOT NULL,
+            run_epoch INTEGER NOT NULL DEFAULT 0,
+            stop_mode TEXT CHECK (stop_mode IS NULL OR stop_mode IN ('graceful','force')),
+            stop_requested_at TEXT,
+            grace_seconds REAL,
+            snapshot_commit TEXT NOT NULL,
+            snapshot_sha256 TEXT,
+            manifest_sha256 TEXT,
+            cleanup_status TEXT NOT NULL DEFAULT 'not_applicable'
+                CHECK (cleanup_status IN ('not_applicable','pending','verified','unverified')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            started_at TEXT,
+            finished_at TEXT,
+            last_progress_at TEXT
+        )""",
+        "CREATE INDEX assessments_state ON assessments(state)",
+        """CREATE TABLE assessment_configs (
+            assessment_id TEXT PRIMARY KEY REFERENCES assessments(id),
+            config_json TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        f"""CREATE TABLE state_transitions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            from_state TEXT CHECK (from_state IS NULL OR from_state IN ({ASSESSMENT_STATES})),
+            to_state TEXT NOT NULL CHECK (to_state IN ({ASSESSMENT_STATES})),
+            reason TEXT,
+            actor TEXT NOT NULL,
+            run_epoch INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX state_transitions_assessment ON state_transitions(assessment_id, id)",
+        """CREATE TABLE phase_executions (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            phase_key TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            attempt INTEGER NOT NULL,
+            previous_execution_id TEXT REFERENCES phase_executions(id),
+            state TEXT NOT NULL,
+            required INTEGER NOT NULL CHECK (required IN (0,1)),
+            availability TEXT NOT NULL
+                CHECK (availability IN ('implemented','simulated','not_available','not_authorized')),
+            run_epoch INTEGER NOT NULL,
+            reason TEXT,
+            started_at TEXT,
+            finished_at TEXT,
+            UNIQUE (assessment_id, phase_key, attempt)
+        )""",
+        """CREATE TABLE work_units (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            phase_key TEXT NOT NULL,
+            unit_key TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            adapter TEXT NOT NULL,
+            state TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            simulated INTEGER NOT NULL CHECK (simulated IN (0,1)),
+            result_sha256 TEXT,
+            result_json TEXT,
+            error TEXT,
+            last_phase_execution_id TEXT REFERENCES phase_executions(id),
+            run_epoch INTEGER,
+            started_at TEXT,
+            finished_at TEXT,
+            UNIQUE (assessment_id, phase_key, unit_key)
+        )""",
+        "CREATE INDEX work_units_assessment ON work_units(assessment_id, phase_key, ordinal)",
+        """CREATE TABLE runners (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            run_epoch INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('starting','active','exited','lost','killed')),
+            pid INTEGER,
+            pgid INTEGER,
+            sid INTEGER,
+            start_time TEXT,
+            exe TEXT,
+            boot_id TEXT,
+            uid INTEGER,
+            started_at TEXT NOT NULL,
+            heartbeat_at TEXT,
+            ended_at TEXT,
+            exit_reason TEXT,
+            UNIQUE (assessment_id, run_epoch)
+        )""",
+        """CREATE TABLE workers (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            runner_id TEXT NOT NULL REFERENCES runners(id),
+            work_unit_id TEXT NOT NULL REFERENCES work_units(id),
+            adapter TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN
+                ('STARTING','ACTIVE','EXITED_OK','EXITED_ERROR','TIMED_OUT','TERMINATED','KILLED','LOST')),
+            started_at TEXT NOT NULL,
+            heartbeat_at TEXT,
+            last_progress_at TEXT,
+            ended_at TEXT,
+            exit_code INTEGER,
+            output_bytes INTEGER NOT NULL DEFAULT 0,
+            output_truncated INTEGER NOT NULL DEFAULT 0,
+            termination TEXT
+        )""",
+        "CREATE INDEX workers_assessment ON workers(assessment_id, state)",
+        """CREATE TABLE owned_processes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            runner_id TEXT REFERENCES runners(id),
+            worker_id TEXT REFERENCES workers(id),
+            kind TEXT NOT NULL CHECK (kind IN ('runner','worker','descendant')),
+            pid INTEGER NOT NULL,
+            pgid INTEGER NOT NULL,
+            sid INTEGER,
+            start_time TEXT NOT NULL,
+            exe TEXT,
+            boot_id TEXT NOT NULL,
+            uid INTEGER NOT NULL,
+            argv_sha256 TEXT,
+            state TEXT NOT NULL CHECK (state IN ('live','exited','terminated','killed','lost','unverified')),
+            created_at TEXT NOT NULL,
+            ended_at TEXT,
+            note TEXT
+        )""",
+        "CREATE INDEX owned_processes_assessment ON owned_processes(assessment_id, state)",
+        """CREATE TABLE events (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id TEXT REFERENCES assessments(id),
+            phase_execution_id TEXT,
+            worker_id TEXT,
+            type TEXT NOT NULL,
+            level TEXT NOT NULL CHECK (level IN ('debug','info','warning','error')),
+            created_at TEXT NOT NULL,
+            mono_ns INTEGER NOT NULL,
+            payload_json TEXT NOT NULL
+        )""",
+        "CREATE INDEX events_assessment_seq ON events(assessment_id, seq)",
+        """CREATE TABLE checkpoints (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            run_epoch INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            completed_units_json TEXT NOT NULL,
+            incomplete_units_json TEXT NOT NULL,
+            snapshot_sha256 TEXT,
+            manifest_sha256 TEXT,
+            config_sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX checkpoints_assessment ON checkpoints(assessment_id, id)",
+        """CREATE TABLE authorization_manifests (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            sha256 TEXT NOT NULL,
+            content_json TEXT NOT NULL,
+            valid_until TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE evidence (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            work_unit_id TEXT REFERENCES work_units(id),
+            kind TEXT NOT NULL,
+            relpath TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            sensitivity TEXT NOT NULL CHECK (sensitivity IN ('public','internal','confidential','secret')),
+            simulated INTEGER NOT NULL CHECK (simulated IN (0,1)),
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX evidence_assessment ON evidence(assessment_id)",
+        """CREATE TABLE assessment_outcomes (
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            run_epoch INTEGER NOT NULL,
+            final_state TEXT NOT NULL,
+            security_verdict TEXT NOT NULL CHECK (security_verdict IN ('NOT_ASSESSED')),
+            results_sha256 TEXT,
+            limitations_json TEXT NOT NULL,
+            statistics_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (assessment_id, run_epoch)
+        )""",
+        """CREATE TABLE sessions (
+            id TEXT PRIMARY KEY,
+            token_sha256 TEXT NOT NULL UNIQUE,
+            csrf_token TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0,1))
+        )""",
+        """CREATE TABLE launch_tokens (
+            id TEXT PRIMARY KEY,
+            token_sha256 TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            used_at TEXT
+        )""",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1,)
+LATEST_VERSION = MIGRATIONS[-1].version
+
+BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    checksum TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+)"""
+
+
+def applied_versions(conn: sqlite3.Connection) -> dict[int, str]:
+    conn.execute(BOOKKEEPING)
+    return {int(r[0]): str(r[1]) for r in conn.execute("SELECT version, checksum FROM schema_migrations")}
+
+
+def current_version(conn: sqlite3.Connection) -> int:
+    versions = applied_versions(conn)
+    return max(versions) if versions else 0
+
+
+def _has_user_tables(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT IN ('schema_migrations','sqlite_sequence')"
+    ).fetchone()
+    return int(row[0]) > 0
+
+
+def backup_database(conn: sqlite3.Connection, backups_dir: Path, label: str) -> Path:
+    ensure_private_dir(backups_dir)
+    stamp = now_iso().replace(":", "").replace("-", "").replace("+", "Z")
+    target = backups_dir / f"state-{label}-{stamp}.db"
+    create_private_file(target, b"")  # 0600, exclusive, before SQLite opens it
+    dest = sqlite3.connect(target)
+    try:
+        conn.backup(dest)
+    finally:
+        dest.close()
+    return target
+
+
+def migrate(
+    conn: sqlite3.Connection,
+    *,
+    backups_dir: Path | None,
+    migrations: tuple[Migration, ...] = MIGRATIONS,
+    before_commit: Callable[[Migration], None] | None = None,
+) -> list[int]:
+    """Apply pending migrations. Returns the versions applied (empty when up to date)."""
+    applied = applied_versions(conn)
+    known = {m.version: m for m in migrations}
+    for version, checksum in applied.items():
+        if version not in known:
+            raise StateCorruption(
+                f"state database schema v{version} is newer than this SAFE build supports "
+                f"(max v{migrations[-1].version}); upgrade SAFE instead of downgrading"
+            )
+        if known[version].checksum != checksum:
+            raise StateCorruption(f"recorded migration v{version} does not match this build (checksum drift)")
+    pending = [m for m in migrations if m.version not in applied]
+    if not pending:
+        return []
+    if backups_dir is not None and _has_user_tables(conn):
+        backup_database(conn, backups_dir, f"v{max(applied) if applied else 0}")
+    done: list[int] = []
+    for m in pending:
+        with write_tx(conn):
+            for stmt in m.statements:
+                conn.execute(stmt)
+            conn.execute(
+                "INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?,?,?,?)",
+                (m.version, m.name, m.checksum, now_iso()),
+            )
+            if before_commit is not None:
+                before_commit(m)
+        done.append(m.version)
+    return done

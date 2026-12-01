@@ -2,7 +2,12 @@
 
 SAFE (Security Assessment Framework for Everyone) is a public, open-source, locally hosted
 application security assessment platform. Python engine (uv, Typer, FastAPI, Pydantic, SQLite),
-Next.js static-export web console. Read `PROJECT-STATUS.md` first in every session.
+Next.js static-export web console (M6). Read `PROJECT-STATUS.md` first in every session.
+
+Naming (ADR-0001): command `safe`, distribution `safe-assessment-framework`, import package
+`safe_framework` (never `safe` — taken on PyPI), web UI "SAFE Console", intended repository
+`audiophreak/safe`. Licence Apache-2.0 (ADR-0010). The workspace keeps its current directory name
+until the owner approves the migration in `docs/naming-and-migration.md`.
 
 ## Milestone discipline
 
@@ -36,6 +41,31 @@ Next.js static-export web console. Read `PROJECT-STATUS.md` first in every sessi
   `claude` binary with the user's own login, or an explicitly configured API key provider.
 - Never run model calls that may bill usage credits or API spend without owner authorization
   recorded in configuration.
+
+## Model providers and billing (owner decisions D3/D5, ADR-0016)
+
+- No billable model calls and no external inference requests from SAFE until the owner records
+  authorization at M4. Tests use only the deterministic fake adapter.
+- Do not change the owner's Claude account, sign-in state, global settings or subscription.
+- Never claim Anthropic has approved SAFE's Claude integration; it is decided at the M4 gate.
+- Never collect, extract, store or intermediate Claude credentials.
+
+## Honesty rules for capabilities
+
+- Simulated adapters/phases must stay labelled simulated (`--simulate`, `security_verdict:
+  NOT_ASSESSED`); never present them as security capabilities.
+- Never report a skipped or unavailable test, phase or CI job as passed.
+- Keep `docs/known-limitations.md` and `docs/requirements-traceability.md` statuses truthful.
+
+## Code conventions (M1)
+
+- Every assessment state change goes through `store.repo.transition_assessment`; every signal
+  through `supervision.identity` (`signal_group` / `signal_process`). Tests enforce both.
+- Multi-statement changes use `store.db.write_tx` (BEGIN IMMEDIATE). Evidence files are fsynced
+  before the transaction referencing them.
+- Untrusted relative paths go through `fsutil.validate_relpath` + fd-relative helpers.
+- Validation commands: see `docs/development.md` (ruff, mypy --strict, pytest, disclosure check).
+- Tests run only in pytest temporary directories with synthetic targets and processes.
 
 ## Destructive operations
 

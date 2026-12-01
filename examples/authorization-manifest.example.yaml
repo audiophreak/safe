@@ -1,0 +1,13 @@
+# Example authorization manifest (synthetic). Dynamic testing is not available until M5; in M1 a
+# manifest is validated, hashed, recorded and its expiry enforced at preflight and resume.
+schema_version: 1
+scope: "Synthetic fixture application on an isolated loopback test instance"
+authorized_by: owner
+authorized_at: "2026-12-01T00:00:00Z"
+valid_until: "2026-12-31T00:00:00Z"
+dynamic_testing: true
+targets:
+  - name: example-app-local
+    base_url: "http://127.0.0.1:8080"
+egress_allowlist: ["127.0.0.1", "example-app.test"]
+max_requests_per_second: 5

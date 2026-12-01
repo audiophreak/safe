@@ -27,6 +27,29 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M1-08 | Service refuses non-loopback bind configuration |
 | AC-M1-09 | Path containment suite (symlinks, `..`, hard links) passes; registered-target-only resolution |
 | AC-M1-10 | `ruff`, `mypy --strict` (engine packages), pytest all green locally; CI workflow green on milestone push |
+| AC-M1-11 | Billing rules fail closed (BILL-01…08): unauthorized, unlimited or unknown-billing paid usage refused; substitution detected; no real provider callable in M1 (INT-04) |
+| AC-M1-12 | Resource safeguards: start refused below the free-space preflight; quota exceeded fails the assessment; low free space pauses work (WAITING_FOR_DEPENDENCY); worker output bounded; temporary files cleaned up |
+| AC-M1-13 | Public-release check passes on tree, history and commit metadata; planted runtime artifacts/tokens/home paths are detected |
+| AC-M1-14 | Simulated phases are explicit: `safe assess` refuses without `--simulate`; every simulated phase/outcome is labelled; security verdict `NOT_ASSESSED` |
+
+### M1 evidence (local, 2026-12-01)
+
+| ID | Result | Evidence (tests) |
+|---|---|---|
+| AC-M1-01 | Met | `tests/test_states.py::test_exhaustive_transitions` (169 pairs: 27 allowed, 142 rejected, state unchanged, no history for rejected) |
+| AC-M1-02 | Met | `tests/test_engine.py::test_fifty_concurrent_creates_yield_one_assessment`; concurrent starts → one runner |
+| AC-M1-03 | Met | `test_graceful_stop_with_three_worker_trees` (3 workers × 2 children; STOPPED within grace + 10 s; no owned process; no `worker_start`/`model_usage` after STOP_REQUESTED); escalation and force-stop tests |
+| AC-M1-04 | Met | `tests/test_identity.py::test_pid_reuse_never_signalled` (`os.killpg`/`os.kill` mocked and asserted not called) |
+| AC-M1-05 | Met | `test_runner_sigkill_then_resume_is_deterministic[5 points]` (INTERRUPTED ≤ 30 s, orphans terminated, identical `results_sha256`, completed units not re-run) |
+| AC-M1-06 | Met | `tests/test_service.py::test_service_end_to_end` (service `kill -9` mid-run, runner continues, restarted service shows live state, session survives) |
+| AC-M1-07 | Met | `tests/test_api.py` (foreign Host 421; foreign Origin / missing CSRF 403; no session 401; preflight 403; SSE 401/403) and real-server checks |
+| AC-M1-08 | Met | `tests/test_config.py::test_non_loopback_bind_refused`, `tests/test_service.py::test_non_loopback_configuration_refused` |
+| AC-M1-09 | Met | `tests/test_fsutil.py`, `tests/test_targets_snapshot.py` (symlinks, `..`, hard links, swapped target, registered-target-only API registration) |
+| AC-M1-10 | **Partially met** | ruff, `mypy --strict`, pytest green locally; CI workflow defined but **not run** (no push authorized) |
+| AC-M1-11 | Met | `tests/test_policy_adapters.py::test_billing_fail_closed`, `test_no_silent_model_substitution`, config invariants |
+| AC-M1-12 | Met | `test_disk_preflight_blocks_start`, `test_storage_quota_exceeded_fails_assessment`, `test_low_disk_pauses_with_waiting_for_dependency`, `test_bounded_reader_limits_output`, temp-dir cleanup assertion |
+| AC-M1-13 | Met | `tools/public_release_check.py --history` PASS; `tests/test_release_check.py` |
+| AC-M1-14 | Met | `test_real_assessment_refused_without_simulate`, `test_quick_assessment_completes_honestly`, CLI exit-code tests |
 
 ## M2
 

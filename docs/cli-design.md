@@ -1,7 +1,8 @@
 # CLI design
 
-Status: M0 design. Implemented progressively from M1. Executable name: `safe` (pending owner
-decision D1; the brief's working name was `asaf`).
+Status: M0 design, implemented progressively. Executable name: `safe` (owner decision D1). The
+commands implemented in M1 and their exact behaviour are in [cli-reference.md](cli-reference.md);
+everything else below is design only.
 
 ## 1. Conventions
 

@@ -45,7 +45,9 @@ __pycache__/
 .ruff_cache/
 .coverage
 .coverage.*
+coverage.xml
 htmlcov/
+/junit*.xml
 dist/
 build/
 *.egg-info/
