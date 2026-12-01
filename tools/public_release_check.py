@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Public-release disclosure check for the SAFE repository.
+
+Scans the working tree (default) and optionally every blob in Git history (--history) for
+personal identifiers, secret-like strings and forbidden files, and runs Gitleaks when present.
+
+Exit codes: 0 = every check ran and passed; 1 = findings; 2 = a mandatory check could not run
+(a skipped check is never reported as a pass).
+
+Standard library only. Identifiers of the local user (username, hostname, git e-mail, git name,
+home directory) are read at run time and never written to output in full: matches are reported
+as file:line with the identifier class, not the value.
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Placeholder names allowed after /Users/ or /home/ in documentation.
+ALLOWED_HOME_NAMES = {"example", "Shared", "runner", "user", "you"}
+
+SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----")),
+    ("github-token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b")),
+    ("anthropic-key", re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}")),
+    ("openai-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}")),
+    ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("slack-token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("npm-token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("pypi-token", re.compile(r"\bpypi-[A-Za-z0-9_\-]{50,}")),
+    ("generic-secret-assignment", re.compile(
+        r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*"
+        r"['\"]([A-Za-z0-9+/_\-]{16,})['\"]")),
+]
+
+HOME_PATH = re.compile(r"(?:/Users|/home)/([A-Za-z0-9._-]+)(?=/|\b)")
+
+FORBIDDEN_NAME_PATTERNS = [
+    re.compile(r"(^|/)\.env(\.(?!example$)[^/]+)?$"),
+    re.compile(r"\.(db|sqlite|sqlite3|db-wal|db-shm|pem|key|p12|mobileprovision)$"),
+    re.compile(r"(^|/)CLAUDE\.local\.md$"),
+    re.compile(r"(^|/)\.claude/settings\.local\.json$"),
+    re.compile(r"(^|/)(assessments|evidence|snapshots|reports-private|SecurityAssessments)/"),
+]
+
+TEXT_SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".woff", ".woff2"}
+# The canonical Apache-2.0 text is third-party content and carries no identifiers.
+SKIP_FILES = {"LICENSE"}
+
+
+@dataclass
+class Finding:
+    where: str
+    kind: str
+
+
+def local_identifiers() -> dict[str, str]:
+    ids: dict[str, str] = {}
+    try:
+        ids["username"] = getpass.getuser()
+    except Exception:  # noqa: BLE001 - best effort
+        pass
+    host = socket.gethostname().split(".")[0]
+    if host and host.lower() not in {"localhost"}:
+        ids["hostname"] = host
+    for key, label in (("user.email", "git-email"), ("user.name", "git-name")):
+        try:
+            value = subprocess.run(["git", "config", "--get", key], capture_output=True, text=True,
+                                   check=False, cwd=ROOT).stdout.strip()
+        except FileNotFoundError:
+            value = ""
+        if value:
+            ids[label] = value
+    return {k: v for k, v in ids.items() if len(v) >= 3}
+
+
+def identifier_patterns(ids: dict[str, str]) -> list[tuple[str, re.Pattern[str]]]:
+    pats = []
+    for label, value in ids.items():
+        flags = re.IGNORECASE if label in {"git-email", "hostname"} else 0
+        pats.append((label, re.compile(r"(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])", flags)))
+    return pats
+
+
+def scan_text(name: str, text: str, id_pats: list[tuple[str, re.Pattern[str]]]) -> list[Finding]:
+    out: list[Finding] = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        where = f"{name}:{lineno}"
+        for m in HOME_PATH.finditer(line):
+            if m.group(1) not in ALLOWED_HOME_NAMES:
+                out.append(Finding(where, "home-directory-path"))
+        for label, pat in id_pats:
+            if pat.search(line):
+                out.append(Finding(where, f"local-identifier:{label}"))
+        for label, pat in SECRET_PATTERNS:
+            if pat.search(line):
+                out.append(Finding(where, f"secret-pattern:{label}"))
+    return out
+
+
+def forbidden_name(name: str) -> bool:
+    return any(p.search(name) for p in FORBIDDEN_NAME_PATTERNS)
+
+
+def is_git_repo() -> bool:
+    return (ROOT / ".git").exists()
+
+
+def tree_files() -> list[str]:
+    if is_git_repo():
+        res = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"],
+                             capture_output=True, check=True, cwd=ROOT)
+        return [p for p in res.stdout.decode().split("\0") if p]
+    files = []
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in {".git", ".venv", "node_modules"}]
+        for f in filenames:
+            files.append(str(Path(dirpath, f).relative_to(ROOT)))
+    return files
+
+
+def read_text(data: bytes) -> str | None:
+    if b"\0" in data[:8192]:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def check_tree(id_pats) -> list[Finding]:
+    findings: list[Finding] = []
+    for rel in tree_files():
+        if forbidden_name(rel):
+            findings.append(Finding(rel, "forbidden-file"))
+        if rel in SKIP_FILES or Path(rel).suffix.lower() in TEXT_SKIP_SUFFIXES:
+            continue
+        path = ROOT / rel
+        if path.is_symlink():
+            findings.append(Finding(rel, "symlink-in-repository"))
+            continue
+        if not path.is_file():
+            continue
+        text = read_text(path.read_bytes())
+        if text is not None:
+            findings.extend(scan_text(rel, text, id_pats))
+    return findings
+
+
+def check_history(id_pats) -> list[Finding]:
+    findings: list[Finding] = []
+    objs = subprocess.run(["git", "rev-list", "--all", "--objects"], capture_output=True, text=True,
+                          check=True, cwd=ROOT).stdout.splitlines()
+    seen: set[str] = set()
+    for line in objs:
+        sha, _, name = line.partition(" ")
+        if not name or sha in seen:
+            continue
+        seen.add(sha)
+        kind = subprocess.run(["git", "cat-file", "-t", sha], capture_output=True, text=True,
+                              check=True, cwd=ROOT).stdout.strip()
+        if kind != "blob":
+            continue
+        if forbidden_name(name):
+            findings.append(Finding(f"history:{name}", "forbidden-file"))
+        if Path(name).name in SKIP_FILES or Path(name).suffix.lower() in TEXT_SKIP_SUFFIXES:
+            continue
+        data = subprocess.run(["git", "cat-file", "-p", sha], capture_output=True, check=True, cwd=ROOT).stdout
+        text = read_text(data)
+        if text is not None:
+            findings.extend(scan_text(f"history:{sha[:10]}:{name}", text, id_pats))
+    # Commit metadata: author/committer identities are expected to be the public identity.
+    return findings
+
+
+def check_workflows() -> list[Finding]:
+    findings: list[Finding] = []
+    wf_dir = ROOT / ".github" / "workflows"
+    if not wf_dir.is_dir():
+        return findings
+    for wf in sorted(wf_dir.glob("*.y*ml")):
+        text = wf.read_text()
+        rel = str(wf.relative_to(ROOT))
+        if not re.search(r"^permissions:", text, re.M):
+            findings.append(Finding(rel, "workflow-missing-top-level-permissions"))
+        for m in re.finditer(r"uses:\s*([^\s#]+)", text):
+            ref = m.group(1)
+            if ref.startswith("./"):
+                continue
+            if not re.search(r"@[0-9a-f]{40}$", ref):
+                findings.append(Finding(rel, f"workflow-action-not-sha-pinned:{ref}"))
+        if "pull_request_target" in text:
+            findings.append(Finding(rel, "workflow-uses-pull_request_target"))
+        if "actions/checkout" in text and "persist-credentials: false" not in text:
+            findings.append(Finding(rel, "workflow-checkout-persists-credentials"))
+    return findings
+
+
+def run_gitleaks(history: bool) -> tuple[str, str]:
+    """Return (status, message); status is "clean", "leaks" or "not-run"."""
+    exe = shutil.which("gitleaks")
+    if not exe:
+        return "not-run", "gitleaks not installed"
+    cmds = [[exe, "dir", str(ROOT), "--no-banner", "--redact", "--exit-code", "1"]]
+    if history and is_git_repo():
+        cmds.append([exe, "git", str(ROOT), "--no-banner", "--redact", "--exit-code", "1"])
+    for cmd in cmds:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode == 1:
+            return "leaks", f"gitleaks {cmd[1]}: leaks found\n{res.stdout}{res.stderr}"
+        if res.returncode != 0:
+            return "not-run", f"gitleaks {cmd[1]} failed (exit {res.returncode}): {res.stderr.strip()[:300]}"
+    return "clean", "gitleaks: no leaks found"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--history", action="store_true", help="also scan every blob in Git history")
+    args = ap.parse_args()
+
+    id_pats = identifier_patterns(local_identifiers())
+    findings = check_tree(id_pats) + check_workflows()
+    incomplete: list[str] = []
+    if args.history:
+        if is_git_repo():
+            findings += check_history(id_pats)
+        else:
+            incomplete.append("history scan requested but this is not a Git repository")
+
+    status, msg = run_gitleaks(args.history)
+    ran = status != "not-run"
+    gitleaks_failed = status == "leaks"
+    if not ran:
+        incomplete.append(msg)
+
+    for f in findings:
+        print(f"FINDING  {f.kind:45} {f.where}")
+    print(("GITLEAKS " if ran else "GAP      ") + msg.splitlines()[0])
+    for gap in incomplete:
+        if gap != msg:
+            print(f"GAP      {gap}")
+
+    if findings or gitleaks_failed:
+        print(f"RESULT   FAIL ({len(findings)} finding(s){', gitleaks leaks' if gitleaks_failed else ''})")
+        return 1
+    if incomplete:
+        print("RESULT   INCOMPLETE (a mandatory check did not run; this is not a pass)")
+        return 2
+    print("RESULT   PASS (tree" + (" + history" if args.history else "") + ", workflows, gitleaks)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
