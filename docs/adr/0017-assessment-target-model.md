@@ -32,3 +32,9 @@ correlation of evidence across several targets in one assessment.
 - Reports can state exactly what was tested and how far results transfer to production.
 - More configuration for the operator; the console pre-fills replica-first defaults.
 - Details: [targets-and-testing-policies.md](../targets-and-testing-policies.md) §2, §6.
+
+## Amendment (2026-12-02, owner)
+
+Runtime identity is revalidated immediately before each action (TGT-09); replica–production
+configuration comparisons record each value's source or `unknown` (TGT-10); disposable
+environments follow a recorded provision/snapshot/reset/recover/cleanup lifecycle (ENV-01…05, §2.7).

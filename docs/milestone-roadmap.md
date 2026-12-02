@@ -58,7 +58,10 @@ flowchart LR
   approval requests/decisions, validation states and correlations
   ([targets-and-testing-policies.md](targets-and-testing-policies.md) §6, §10). Schemas only — no
   scanners, providers, exploit execution, dynamic adapters or console.
-- **Acceptance:** AC-M2-01…06, plus AC-M2-07/08 for the amendment.
+- **Additions (2026-12-02):** schemas for approval revocation/nonce/execution counter, destination
+  policy, disposable environment lifecycle and cleanup inventory, operation risk classes with minimum
+  isolation, replica–production comparison.
+- **Acceptance:** AC-M2-01…06, plus AC-M2-07/08 for the amendment and AC-M2-09 for the 2026-12-02 additions.
 
 ## M3 — Deterministic scanner integration
 

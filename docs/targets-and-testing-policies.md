@@ -1,8 +1,9 @@
 # Assessment targets, testing capabilities, aggressiveness policies and exploit authorization
 
-Status: **design (owner requirements amendment, 2026-12-01).** Nothing in this document is
-implemented. Schemas are defined in M2; operational capabilities arrive in M3–M7 and are validated
-in M8 (see §10). Decisions: ADR-0017 (targets), ADR-0018 (capabilities and policies), ADR-0019
+Status: **design (owner requirements amendment, 2026-12-01; accepted 2026-12-02; extended
+2026-12-02 with §2.6, §2.7, §4.4, §5.6).** No runtime behaviour in this document is implemented.
+The schemas (Pydantic models + JSON Schemas) are implemented in M2 (`safe_framework.schemas`);
+operational capabilities arrive in M3–M7 and are validated in M8 (see §10). Decisions: ADR-0017 (targets), ADR-0018 (capabilities and policies), ADR-0019
 (approvals). Requirements: TGT, CAP, POL, APR, AIDYN, UI-11…21, EVD-07…09 in
 [requirements.md](requirements.md).
 
@@ -40,9 +41,18 @@ never silently omitted and never reported as passed.
 | `macos_app_isolated` | app bundle digest, code signature facts, build commit, isolation level I0–I3 (§2.5), VM image digest when virtualized | native macOS application testing |
 
 Every target identity is recorded in `target_identities` (§6). A runtime target identity is
-re-verified before each runtime action (fingerprint check: version endpoint/build id, certificate,
-bundle digest, image digest of the running container); a mismatch blocks runtime actions against it
-and raises a `target_identity_changed` event.
+re-verified **immediately before each runtime action** — in the same engine step that dispatches
+the action, never from a cached phase-level check (fingerprint check: version endpoint/build id,
+certificate, bundle digest, image digest of the running container). A mismatch, or a verification
+older than the action's maximum staleness (default 30 s), blocks the action and raises a
+`target_identity_changed` event (requirement TGT-07, TGT-09).
+
+**Replica–production comparison.** When a replica or staging environment stands in for production,
+SAFE records an explicit comparison of the two configurations along the §2.3 dimensions, stating for
+each dimension how the reference value was obtained (deployment manifest, registry, version
+endpoint, operator declaration) or that it is `unknown`. Unknown or differing dimensions lower the
+production applicability of affected findings and are listed as limitations in reports
+(requirement TGT-10).
 
 ### 2.2 Multi-target assessments and correlation
 
@@ -108,6 +118,44 @@ target and caps the policy accordingly (levels I0–I3; not to be confused with 
 Exploit validation (P4/P5) against native apps requires I3. Levels are reported in findings and
 manifests; "isolated" is never used for I0/I1 in reports.
 
+### 2.6 Isolation proportional to operation risk
+
+The isolation an operation needs follows from what the operation does to the target, not from the
+target kind. Every planned operation carries an **operation risk class**; the engine refuses to run
+it below the minimum isolation for its class (requirement ISO-01…03):
+
+| Risk class | Operations (examples) | Executes target code? | Minimum isolation (macOS) | Minimum environment (server-side) |
+|---|---|---|---|---|
+| `R0_inspect` | static analysis, binary inspection (Mach-O headers, linked libraries, strings), code-signature verification, entitlement and Info.plist inspection, notarization-ticket check, SBOM generation, secrets/IaC scanning | no (read-only, from a snapshot or a copied artifact) | **none** — no VM, no separate user | none (no running target) |
+| `R1_observe` | launching a test build to observe behaviour; P1/P2 requests | yes, non-invasively | I1 (sandboxed `HOME`) | replica, staging or production (production only P1/P2) |
+| `R2_probe` | P3 active discovery, fuzzing, IAST, adversarial probing | yes, with crafted input | I2 (separate user) | replica or staging |
+| `R3_validate` | P4/P5 exploit validation | yes, with exploit procedures | **I3 disposable VM** | replica (P4/P5) or staging (P4 only) |
+
+`R0_inspect` operations are never forced into a VM: they do not execute the target, they read a
+SAFE-owned copy with `O_NOFOLLOW` containment, and requiring virtualization for them would add
+cost without reducing risk. A tool that *would* execute target code (for example a build step or a
+dynamic loader probe) is not `R0`, whatever its name. Disposable macOS VM isolation (I3) is
+retained, unchanged, for native exploit validation.
+
+### 2.7 Disposable environment lifecycle
+
+Disposable environments (replicas and I3 VMs) follow a recorded lifecycle (requirement ENV-01…05):
+
+1. **Provision** — the cleanup inventory entry (container/network/volume/VM/user ids, labels
+   `safe.assessment=<id>`) is written durably **before** each resource is created, so a crash
+   cannot leave an unrecorded resource.
+2. **Baseline snapshot** — after provisioning and seeding synthetic data, a baseline snapshot is
+   taken (VM snapshot, container image + volume snapshot) and its identity recorded.
+3. **Reset** — before each validation that the procedure marks `requires_clean_state`, and after
+   any validation that modified state, the environment is reset to the baseline; the reset is
+   verified by re-checking the runtime fingerprint against the baseline.
+4. **Recovery** — on startup, the reconciler lists inventory entries of interrupted assessments,
+   verifies each resource's identity (labels + ids) and either resumes from the baseline or tears
+   it down; it never touches resources it did not record.
+5. **Cleanup and verification** — at a terminal state every inventory entry is destroyed and its
+   absence verified; disposable credentials are revoked. Anything that cannot be removed is
+   reported as a cleanup failure with exact ids (never silently left behind).
+
 ## 3. Testing capabilities
 
 | Capability | Interacts with a running target? | Target kinds | Minimum policy | Milestone |
@@ -165,6 +213,27 @@ owner attestation of authority over the production system, time window, maximum 
 authentication with real user accounts. SAFE uses no real user credentials, never writes, never
 sends attack payloads, and stops on any 5xx burst or rate-limit response.
 
+### 4.4 Network destination enforcement
+
+Every runtime request leaves through the SAFE egress proxy; adapters and models never open their
+own connections (requirement NET-01…05). For each request the engine checks the **destination at
+every hop**, not only the first URL:
+
+- **Redirects** are never followed automatically. Each `3xx` `Location` is parsed, normalized and
+  re-evaluated against the manifest as a new destination; a redirect outside scope ends the action
+  with `destination_out_of_scope` (recorded, not followed).
+- **DNS** is resolved by the proxy, once per action, and the resolved addresses are pinned for the
+  action. Each address must lie in the manifest's allowed addresses/CIDRs for that host. A later
+  resolution that differs (DNS rebinding, failover) is re-validated before use; addresses in
+  loopback, link-local (including cloud metadata `169.254.169.254`), multicast or unspecified ranges
+  are refused unless the manifest names that exact address for that target.
+- **Unexpected endpoint responses** — a changed TLS certificate fingerprint, a version/build id
+  different from the recorded target identity, an unexpected server identity, or a response class the
+  procedure did not declare — stop the action and raise `target_identity_changed` or
+  `unexpected_endpoint_response`; the approval binding (§5.3) is re-checked before any retry.
+- Ports, schemes and HTTP methods are part of the destination; a different port or scheme on the
+  same host is a different destination.
+
 ## 5. Interactive approval workflow
 
 ### 5.1 Approval request
@@ -209,6 +278,23 @@ new request. Material changes include: different adapter/operation, endpoint or 
 class or parameters outside declared ranges, higher limits, different identity, different data
 modification class, changed target fingerprint or snapshot, changed manifest. Approvals are single
 use by default, expire, and never transfer between assessments.
+
+### 5.6 Expiry, revocation and replay prevention
+
+- **Expiry** is checked at execution time, not only at decision time: an approval whose `expires_at`
+  has passed when execution would start moves to `EXPIRED` and its action does not run.
+- **Revocation:** the owner can revoke an approved request at any time before its execution
+  completes (`REVOKED`); a revocation received before execution starts prevents it, one received
+  during execution stops the action at the next engine checkpoint. Revocation is an owner decision
+  (same authenticated channels as approval) and is append-only in the audit trail.
+- **Replay prevention:** each approval carries a random single-use nonce and a `max_executions`
+  counter (default 1). Starting an execution consumes one use atomically in the same database
+  transaction (`BEGIN IMMEDIATE`) that records the execution with the recomputed binding hash; a
+  second start with the same nonce, after exhaustion, after a run-epoch change, in another
+  assessment, or with a different binding hash is refused and recorded as
+  `security_event: approval_replay_refused`.
+- **Single-action binding:** an approval covers exactly one bound action (§5.3). It cannot be
+  widened, re-targeted, split, batched with other actions or reused by a different proposer.
 
 ### 5.4 Finding confirmation and validation state
 
@@ -315,10 +401,10 @@ These remain accurate limitations until the milestones in §10.
 
 | Milestone | Deliverables for this amendment |
 |---|---|
-| M2 | Pydantic models + JSON Schemas: target identities (all kinds), assessment targets, runtime environments, environment differences, testing configuration, capability catalogue, policy levels and ceilings, manifest v2 (incl. production authorization and P5 rules), approval request/decision, validation state, correlation; schema tests. No execution. |
+| M2 | Pydantic models + JSON Schemas: target identities (all kinds), assessment targets, runtime environments, environment differences, testing configuration, capability catalogue, policy levels and ceilings, manifest v2 (incl. production authorization and P5 rules), approval request/decision (incl. revocation, nonce, single-use counter), validation state, correlation, operation risk classes and minimum isolation, destination policy, environment lifecycle/cleanup inventory, replica–production comparison; schema tests. No execution. |
 | M3 | `git_revision`, `artifact`, `container_image` targets with digest verification; static capabilities (SAST, SCA, secrets, IaC/config, container scanning); capability selection and effective-plan reporting; NOT TESTED reasons |
 | M4 | AI white-box review; model proposal schema for runtime tests and validation (recorded, not executed); permission-escalation detection |
-| M5 | Runtime environments (replica, staging, production P1/P2, macOS isolation levels and disposable VM); DAST/API/IAST/fuzz/adversarial adapters; policy enforcement and ceilings; approval workflow and binding; bounded exploit validation (P4, P5 in disposable environments); environment differences and production applicability |
+| M5 | Runtime environments (replica, staging, production P1/P2, macOS isolation levels and disposable VM); disposable environment snapshot/reset/recovery/cleanup (§2.7); egress proxy with per-hop destination enforcement (§4.4); DAST/API/IAST/fuzz/adversarial adapters; policy enforcement and ceilings; risk-proportional isolation (§2.6); approval workflow, binding, expiry, revocation and replay prevention (§5.6); identity revalidation immediately before execution; bounded exploit validation (P4, P5 in disposable environments); environment differences, replica–production comparison and production applicability |
 | M6 | Console features in §8 |
 | M7 | Reporting of confirmation classes, validation states, production applicability and differences; audit-trail export; gate rules for findings awaiting validation |
-| M8 | Validation campaigns: policy/ceiling enforcement, approval binding and replay attacks, AI permission-escalation suite, production restriction tests, replica fidelity checks |
+| M8 | Validation campaigns: policy/ceiling enforcement, approval binding, expiry, revocation and replay attacks, redirect/DNS-rebinding/unexpected-endpoint suites, environment reset/recovery/cleanup fault injection, isolation-class enforcement, AI permission-escalation suite, production restriction tests, replica fidelity checks |

@@ -29,9 +29,13 @@ residual risk).
 | R-18 | Linux behaviour unverified until hosted CI runs | Delivery | 2 | 1 | 2 low | CI workflow defined; run on milestone tag after push authorization | ARC-06, AC-M1-10 | M1/M2 | open |
 | R-19 | Scope growth from the targets/policy amendment delays milestones | Delivery | 2 | 2 | 4 medium | Allocation fixed per milestone (schemas M2, operations M3–M7, validation M8); no premature implementation | — | M2–M8 | open |
 | R-20 | Disposable macOS VMs unavailable or constrained (licence terms, host resources) | Operational | 2 | 2 | 4 medium | I3 optional; without it native exploit validation is NOT TESTED; evaluate in M5 | TGT-06 | M5 | open |
+| R-21 | Out-of-scope request through redirects, DNS rebinding or changed resolution | Security | 2 | 3 | 6 high | Egress proxy; per-hop re-evaluation; DNS pinning; forbidden address classes | T37, NET-01…05 | M5/M8 | open |
+| R-22 | Contaminated or leftover disposable environments (state, resources, credentials) | Operational | 2 | 2 | 4 medium | Inventory-before-create, baseline snapshots, verified reset/cleanup, startup recovery | T38, ENV-01…05 | M5/M8 | open |
+| R-23 | Over-isolation makes low-risk macOS checks impractical (VM required for inspection) | Delivery | 2 | 1 | 2 low | R0 inspection never requires a VM (ISO-02) | ISO-02 | M2/M5 | open |
 
 ## Review log
 
 | Date | Change |
 |---|---|
 | 2026-12-01 | Register created with R-01…R-20 for the targets/testing-policy amendment and existing M0/M1 risks |
+| 2026-12-02 | R-21…R-23 added (network destinations, environment lifecycle, isolation proportionality) with the owner's additional requirements |

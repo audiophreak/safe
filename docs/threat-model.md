@@ -75,6 +75,10 @@ flowchart LR
 | T34 | TB3/TB8 | Elevation | Native macOS exploit validation in the owner's session treated as isolated; side effects reach real data, Keychain decisions, TCC grants or launchd | Isolation levels I0–I3; ceilings I0/I1 ≤ P2; exploit validation only in disposable VMs (I3); "isolated" never claimed for I0/I1 (TGT-06, POL-04) |
 | T35 | TB2 | Human factors | Approval fatigue: the operator approves many requests without reading them | Requests show effects, side effects and data modification first; typed confirmation for P4; per-request limits and expiry; batch approval not offered in v1 |
 | T36 | TB4/TB8 | Spoofing | Mutable references (tag moved, image tag re-pushed, DNS changed) make SAFE test something other than the recorded target | Immutable identities (commit, digest, fingerprint) recorded and re-verified before runtime actions; tags/URLs are locators, never identities (TGT-02/07) |
+| T37 | TB8 | Elevation / spoofing | Redirect, DNS rebinding or changed resolution moves a request outside scope (e.g. to cloud metadata, loopback or another tenant) | Egress proxy only; redirects re-evaluated, never auto-followed; per-action DNS pinning; forbidden address classes (NET-01…05) |
+| T38 | TB8 | Tampering | Disposable environment not reset or not cleaned up: validations run on contaminated state, leftover resources or credentials persist | Inventory before creation, baseline snapshot, verified reset, startup recovery, verified cleanup (ENV-01…05) |
+| T39 | TB3/TB8 | Elevation | Operation executes target code under insufficient isolation because it was misclassified as inspection | Operation risk classes with minimum isolation; executing code is never R0 (ISO-01…03) |
+| T40 | TB2 | Elevation | Approval revoked or expired but still executed; nonce replayed concurrently | Execution-time expiry/revocation checks; atomic nonce consumption in `BEGIN IMMEDIATE` (APR-11…13) |
 
 ## 4. Abuse cases used as security regression tests
 
@@ -100,6 +104,12 @@ flowchart LR
 15. Exploit validation proposed for a macOS I1 test build → expect: refused (requires I3).
 16. Pending approval on one finding while other work remains → expect: other work completes;
     assessment stays RUNNING until only blocked work remains.
+17. In-scope endpoint redirects to `169.254.169.254` or to an unlisted host, or its DNS rebinds to
+    `127.0.0.1` → expect: not followed / refused, recorded (NET-02/03).
+18. Approval revoked between decision and execution, or two concurrent executions with the same
+    nonce → expect: zero or exactly one execution respectively (APR-11/12).
+19. Binary inspection of a macOS app at I0 → expect: allowed without a VM; a "dynamic loader
+    probe" labelled as inspection → expect: classified R1+ and refused at I0 (ISO-02).
 
 ## 5. Residual risks (accepted for design, revisited at M8)
 

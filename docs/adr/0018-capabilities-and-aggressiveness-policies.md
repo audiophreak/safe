@@ -32,3 +32,9 @@ with production restricted by default.
 - DYN-04 isolation requirements apply to P3+ actions; P1/P2 on staging/production have their own
   controls (rate limits, read-only methods, no real user credentials, abort on error bursts).
 - Details: [targets-and-testing-policies.md](../targets-and-testing-policies.md) §1, §3, §4.
+
+## Amendment (2026-12-02, owner)
+
+Isolation is proportional to operation risk (ISO-01…03, §2.6): read-only inspection (R0: static
+analysis, binary inspection, code-signature and entitlement checks) never requires a VM; native
+exploit validation (R3) keeps the disposable macOS VM (I3) requirement.

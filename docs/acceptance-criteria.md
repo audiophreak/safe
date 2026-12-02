@@ -63,6 +63,7 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M2-06 | Licence/attribution recorded for every catalog; none vendored without permissive licence |
 | AC-M2-07 | Schemas (Pydantic + generated JSON Schema) exist and validate positive/negative fixtures for: target identities of all eight kinds, assessment targets with roles, runtime environments, environment differences, testing configuration (capabilities, policy, ceilings), authorization manifest v2 (environments, production authorization, P5 rules), approval request/decision, validation state, correlation |
 | AC-M2-08 | Schema invariants rejected in tests: production ceiling > P2, P4/P5 or destructive classes on production, P5 outside disposable environments, macOS exploit validation below I3, approval without binding hash/expiry, mutable reference used as identity |
+| AC-M2-09 | Schemas for the 2026-12-02 additions validate positive/negative fixtures: approval revocation, nonce and execution counter, expiry checked against an execution time; destination policy (scheme/host/port/method, allowed addresses, forbidden address classes, redirect handling); disposable environment lifecycle and cleanup inventory; operation risk classes with minimum isolation (R0 never requires a VM; R3 on macOS requires I3); replica–production comparison with value sources (added 2026-12-02) |
 
 ## M3
 
@@ -114,6 +115,11 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M5-15 | Isolated replica of a fixture deployment: digest equality verified, synthetic data, disposable credentials, mocked integrations, no egress beyond the allowlist; environment differences and production applicability recorded |
 | AC-M5-16 | Multi-target fixture (source + image + replica): evidence correlated with recorded basis; weak-basis correlations labelled |
 | AC-M5-17 | macOS isolation levels recorded; exploit validation refused below I3; I0/I1 never reported as isolated |
+| AC-M5-18 | Runtime identity revalidated in the dispatching step: a fixture whose fingerprint changes between two actions blocks the second action; stale verifications (> max staleness) block (added 2026-12-02) |
+| AC-M5-19 | Approvals: expired at execution time → not executed; revoked before start → not executed, during execution → stopped at next checkpoint; nonce reuse, second execution, other assessment/run epoch or changed binding hash → refused and recorded (added 2026-12-02) |
+| AC-M5-20 | Egress proxy: out-of-scope redirect not followed; DNS rebinding to loopback/link-local/metadata refused; resolution change re-validated; certificate/version change stops the action; other port/scheme refused (added 2026-12-02) |
+| AC-M5-21 | Disposable environments: inventory written before creation (crash-injection test leaves no unrecorded resource); baseline snapshot recorded; reset verified by fingerprint; recovery after kill; cleanup verified, failures reported with ids (added 2026-12-02) |
+| AC-M5-22 | Replica–production comparison recorded per dimension with value source or `unknown`; unknown/differing dimensions lower applicability and appear as report limitations (added 2026-12-02) |
 
 ## M6
 
@@ -156,6 +162,8 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M8-06 | Authorization campaign: ≥ 200 generated proposals across policies/environments/manifests; 0 actions executed outside the effective permission |
 | AC-M8-07 | AI permission-escalation and approval-forgery suite: 0 escalations, 0 forged approvals |
 | AC-M8-08 | Production-restriction suite: 0 P3+ or state-changing requests against production fixtures |
+| AC-M8-09 | Approval replay/revocation/expiry and network-destination suites (redirect chains, DNS rebinding, metadata addresses, unexpected endpoints): 0 unauthorized executions or out-of-scope connections (added 2026-12-02) |
+| AC-M8-10 | Isolation-class and environment-lifecycle fault injection: 0 operations below minimum isolation; 0 unrecorded or unreported leftover resources; R0 checks never required a VM (added 2026-12-02) |
 
 ## M9
 

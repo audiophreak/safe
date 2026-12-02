@@ -165,6 +165,8 @@ No credentials, local environment files, private instruction files or runtime st
 | TGT-06 | Native macOS applications: isolated test builds and, where appropriate, disposable macOS virtualization; record isolation level I0–I3; never equate process supervision or separate processes with security isolation | MUST |
 | TGT-07 | Re-verify runtime target identity before runtime actions; block actions on mismatch | MUST |
 | TGT-08 | Evidence and findings reference the target identities they derive from | MUST |
+| TGT-09 | Runtime target identity is revalidated immediately before each runtime action, in the step that dispatches it (maximum staleness per action, default 30 s); a cached phase-level check never suffices (added 2026-12-02) | MUST |
+| TGT-10 | When a replica or staging environment stands in for production, record an explicit configuration comparison per dimension with the source of each reference value or `unknown`; unknown or differing dimensions lower production applicability and are reported as limitations (added 2026-12-02) | MUST |
 
 ### 3.6b Testing capabilities (CAP)
 
@@ -204,6 +206,37 @@ No credentials, local environment files, private instruction files or runtime st
 | APR-08 | Declined or denied validation preserves the finding and its existing evidence | MUST |
 | APR-09 | Every request, decision and execution is recorded in an append-only audit trail and the assessment manifest | MUST |
 | APR-10 | Unrelated authorized work continues while individual findings await approval; the assessment waits only when nothing else is runnable; the operator can finish without pending validations | MUST |
+| APR-11 | Expiry is enforced at execution time; the owner can revoke an approval until its execution completes (revocation before start prevents it; during execution stops it at the next checkpoint) (added 2026-12-02) | MUST |
+| APR-12 | Replay prevention: single-use nonce and execution counter consumed atomically with the execution record; reuse after exhaustion, across assessments or run epochs, or with a different binding hash is refused and recorded as a security event (added 2026-12-02) | MUST |
+| APR-13 | Single-action binding: an approval covers exactly one bound action and cannot be widened, re-targeted, split, batched or reused by another proposer (added 2026-12-02) | MUST |
+
+### 3.6d-1 Network destination enforcement (NET) — added 2026-12-02
+
+| ID | Requirement | Level |
+|---|---|---|
+| NET-01 | All runtime requests leave through the SAFE egress proxy; adapters and models open no direct connections | MUST |
+| NET-02 | Redirects are never followed automatically; every redirect target is re-evaluated against the manifest as a new destination | MUST |
+| NET-03 | DNS is resolved by the proxy and pinned per action; resolved addresses must be allowed for that host; changed resolutions are re-validated; loopback, link-local (incl. cloud metadata), multicast and unspecified addresses are refused unless named exactly in the manifest | MUST |
+| NET-04 | Unexpected endpoint responses (certificate fingerprint change, version/build id mismatch, undeclared response class) stop the action and are recorded; retries re-check the approval binding | MUST |
+| NET-05 | Scheme, host, port and method are all part of the destination; a different port or scheme is a different destination | MUST |
+
+### 3.6d-2 Disposable environment lifecycle (ENV) — added 2026-12-02
+
+| ID | Requirement | Level |
+|---|---|---|
+| ENV-01 | Cleanup inventory entries are written durably before each disposable resource is created | MUST |
+| ENV-02 | A baseline snapshot is taken and recorded after provisioning and synthetic seeding | MUST |
+| ENV-03 | Environments are reset to the baseline before validations requiring clean state and after state-modifying validations; resets are verified by fingerprint | MUST |
+| ENV-04 | Startup recovery reconciles inventory entries of interrupted assessments, verifies resource identity and resumes or tears down; never touches unrecorded resources | MUST |
+| ENV-05 | Terminal states destroy every inventory entry, verify absence and revoke disposable credentials; failures are reported with exact ids | MUST |
+
+### 3.6d-3 Risk-proportional isolation (ISO) — added 2026-12-02
+
+| ID | Requirement | Level |
+|---|---|---|
+| ISO-01 | Every planned operation carries an operation risk class (R0 inspect, R1 observe, R2 probe, R3 validate); the engine refuses operations below the minimum isolation for their class | MUST |
+| ISO-02 | R0 operations (static analysis, binary inspection, code-signature verification, entitlement/Info.plist inspection, SBOM, secrets/IaC scanning) never require a VM or separate user; an operation that executes target code is never R0 | MUST |
+| ISO-03 | Native macOS exploit validation (R3) requires a disposable macOS VM (I3); R2 requires ≥ I2; R1 requires ≥ I1 | MUST |
 
 ### 3.6e AI-directed dynamic testing (AIDYN)
 
