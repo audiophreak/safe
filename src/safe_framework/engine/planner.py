@@ -97,3 +97,64 @@ def build_plan(depth: Depth, simulation: SimulationConfig) -> list[PlannedPhase]
                 )
             )
     return plan
+
+
+# ------------------------------------------------------------------------------ static (M3)
+
+#: Scanner adapters per phase and the depths that run them (scanner-strategy §5).
+STATIC_UNITS: dict[str, tuple[tuple[str, frozenset[Depth]], ...]] = {
+    "secrets": (("gitleaks", ALL),),
+    "dependencies": (("osv-scanner", ALL), ("syft", SD)),
+    "sast": (("semgrep", ALL), ("shellcheck", ALL), ("bandit", SD)),
+    "configuration": (("safe-native", ALL),),
+}
+
+
+def build_static_plan(depth: Depth) -> list[PlannedPhase]:
+    """Real deterministic scanning (M3). Depth changes only which scanners run (AC-M3-09)."""
+    plan: list[PlannedPhase] = []
+    for spec in PHASES:
+        if depth not in spec.depths:
+            continue
+        if spec.kind == "builtin":
+            plan.append(
+                PlannedPhase(
+                    spec, "implemented", "implemented", (PlannedUnit("main", 0, f"builtin-{spec.key}", False),)
+                )
+            )
+        elif spec.key in STATIC_UNITS:
+            units = tuple(
+                PlannedUnit(adapter, i, f"scan:{adapter}", False)
+                for i, (adapter, depths) in enumerate(STATIC_UNITS[spec.key])
+                if depth in depths
+            )
+            plan.append(PlannedPhase(spec, "implemented", "deterministic scanners (sandboxed)", units))
+        elif spec.kind == "model":
+            plan.append(
+                PlannedPhase(
+                    spec,
+                    "not_available",
+                    f"AI phases are not available until {spec.planned_milestone} (owner decisions D3/D5 "
+                    "pending); reported as NOT TESTED",
+                    (),
+                )
+            )
+        elif spec.kind == "dynamic":
+            plan.append(
+                PlannedPhase(spec, "not_available", "dynamic testing is not available until M5; NOT TESTED", ())
+            )
+        else:
+            plan.append(
+                PlannedPhase(
+                    spec,
+                    "not_available",
+                    (
+                        "evidence validation is not available until M7 (findings are deduplicated when scan "
+                        "results are recorded); NOT TESTED"
+                    )
+                    if spec.key == "evidence"
+                    else f"{spec.title} is not available until {spec.planned_milestone}; NOT TESTED",
+                    (),
+                )
+            )
+    return plan

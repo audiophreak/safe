@@ -32,7 +32,7 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     help=(
         "SAFE — Security Assessment Framework for Everyone "
-        "(M2: engine + standards catalogs; simulated phases, no security analysis)."
+        "(M3: engine, standards catalogs and sandboxed static scanners; no AI or dynamic testing)."
     ),
 )
 target_app = typer.Typer(no_args_is_help=True, help="Register and manage authorized target repositories.")
@@ -119,15 +119,33 @@ def target_add(
     ai_allowed: Annotated[
         bool, typer.Option("--ai-allowed", help="Permit AI phases to see its content (M4+).")
     ] = False,
+    kind: Annotated[
+        str,
+        typer.Option("--kind", help="source_repository | git_revision | artifact | container_image (M3)."),
+    ] = "source_repository",
+    ref: Annotated[str | None, typer.Option("--ref", help="git_revision: tag, branch or commit to pin.")] = None,
+    image_ref: Annotated[
+        str | None, typer.Option("--image-ref", help="container_image: tag inside the OCI image layout.")
+    ] = None,
     as_json: JsonOpt = False,
 ) -> None:
-    """Register an authorized repository (read-only use: SAFE snapshots committed content)."""
+    """Register an authorized target (read-only use: SAFE snapshots it before any analysis)."""
     from safe_framework.policy.targets import register_target
 
     eng = engine()
     conn = eng.conn()
     try:
-        t = register_target(conn, eng.layout, path, name, attested=attest, ai_allowed=ai_allowed)
+        t = register_target(
+            conn,
+            eng.layout,
+            path,
+            name,
+            attested=attest,
+            ai_allowed=ai_allowed,
+            kind=kind,
+            ref=ref,
+            image_ref=image_ref,
+        )
     finally:
         conn.close()
     out(t.public_dict(), as_json, lambda d: typer.echo(f"registered {d['name']} ({d['id']})"))
@@ -249,6 +267,31 @@ def _final_exit(st: dict[str, Any], strict: bool) -> int:
     return int(ExitCode.OK)
 
 
+@app.command("plan")
+@handle
+def plan_cmd(
+    target: Annotated[str, typer.Argument(help="Registered target name or ID.")],
+    depth: Annotated[str, typer.Option("--depth", help="quick | standard | deep")] = "quick",
+    capability: Annotated[
+        list[str] | None, typer.Option("--capability", help="Select capabilities (repeatable; default: all).")
+    ] = None,
+    policy: Annotated[str, typer.Option("--policy", help="Selected aggressiveness policy (P1–P5).")] = "P1",
+    as_json: JsonOpt = False,
+) -> None:
+    """Show the effective plan before an assessment: what runs, and why everything else is NOT TESTED."""
+    data = controller.plan_view(engine(), target, depth, capabilities=capability or (), policy=policy)
+
+    def human(d: dict[str, Any]) -> None:
+        typer.echo(f"{d['target']} ({d['target_kind']}), depth {d['depth']}, policy {d['policy']}")
+        for c in d["capabilities"]:
+            why = "runs" if c["runs"] else "NOT TESTED: " + ", ".join(c["reasons"])
+            typer.echo(f"  {c['capability']:20} {why}")
+        for p in d["phases"]:
+            typer.echo(f"  phase {p['phase']:14} {p['availability']:14} {', '.join(p['scanners']) or p['reason']}")
+
+    out(data, as_json, human)
+
+
 @app.command()
 @handle
 def assess(
@@ -258,6 +301,13 @@ def assess(
         bool,
         typer.Option(
             "--simulate", help="Run the M1 engine-validation profile (simulated phases; NO security analysis)."
+        ),
+    ] = False,
+    static: Annotated[
+        bool,
+        typer.Option(
+            "--static",
+            help="Run the sandboxed deterministic scanners (M3): static analysis only; no AI or dynamic testing.",
         ),
     ] = False,
     ref: Annotated[str, typer.Option("--ref", help="Git ref to snapshot.")] = "HEAD",
@@ -293,6 +343,7 @@ def assess(
         target,
         depth,
         simulate=simulate,
+        static=static,
         ref=ref,
         idempotency_key=idempotency_key,
         manifest=manifest,
@@ -629,8 +680,13 @@ def self_test(
         raise typer.Exit(int(ExitCode.ERROR))
 
 
+from safe_framework.cli.findings_cmd import findings_app, scans_app  # noqa: E402
 from safe_framework.cli.standards_cmd import schemas_app, standards_app  # noqa: E402
+from safe_framework.cli.tools_cmd import tools_app  # noqa: E402
 
+app.add_typer(tools_app, name="tools")
+app.add_typer(findings_app, name="findings")
+app.add_typer(scans_app, name="scans")
 app.add_typer(standards_app, name="standards")
 app.add_typer(schemas_app, name="schemas")
 

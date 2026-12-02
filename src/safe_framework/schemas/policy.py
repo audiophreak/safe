@@ -297,7 +297,12 @@ class PlanEntry(StrictModel):
         return "PLANNED" if self.runs_in_this_build else "NOT_TESTED"
 
 
-IMPLEMENTED_CAPABILITIES: Final[frozenset[Capability]] = frozenset()  # M2: none run yet
+#: M3: deterministic static scanners run (sandboxed). IAC_CONFIG covers SAFE's macOS Info.plist,
+#: entitlement, code-signature, launchd and shell-script configuration checks only (no Terraform,
+#: Kubernetes or cloud IaC rules yet); every other capability is NOT TESTED in this build.
+IMPLEMENTED_CAPABILITIES: Final[frozenset[Capability]] = frozenset(
+    {Capability.SAST, Capability.SCA, Capability.SECRETS, Capability.IAC_CONFIG}
+)
 
 
 def plan_entry(capability: Capability, target: PlanTarget, selected_policy: PolicyLevel) -> PlanEntry:

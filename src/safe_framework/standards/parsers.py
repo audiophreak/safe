@@ -517,6 +517,17 @@ def parse_safe_controls_yaml(d: CatalogDescriptor, data: bytes, sha: str) -> Nor
             if method not in ("static", "configuration", "dynamic", "manual"):
                 raise ValidationFailed(f"{c.get('id')}: unknown verification method")
             refs = {k: tuple(str(x) for x in v) for k, v in (c.get("refs") or {}).items()}
+            for key in ("applies_when", "procedure", "evidence"):
+                value = str(c.get(key, "")).strip()
+                if len(value) < 5:
+                    raise ValidationFailed(f"{c.get('id')}: missing {key}")
+                refs[key] = (value,)
+            check = c.get("check")
+            if check is not None:
+                if not isinstance(check, dict) or check.get("scope") not in ("full", "partial") or not check.get("id"):
+                    raise ValidationFailed(f"{c.get('id')}: check needs an id and a scope of full or partial")
+                refs["check"] = (str(check["id"]),)
+                refs["check_scope"] = (str(check["scope"]),)
             items.append(
                 CatalogItem(
                     id=c["id"],

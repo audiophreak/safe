@@ -249,3 +249,82 @@ def ensure_assessment_dirs(assessment_dir: Path) -> None:
     ensure_private_dir(assessment_dir)
     for sub in ("evidence", "tmp", "quarantine"):
         ensure_private_dir(assessment_dir / sub)
+
+
+# ----------------------------------------------------------------- artifact / image snapshots (M3)
+
+
+def tree_entries(src: Path, max_file_bytes: int) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Manifest entries for a file or directory tree (same format as Git snapshots).
+
+    Symbolic links are recorded (target text), never followed or materialized; special files are
+    skipped. Used both for target identity (hash only) and for creating the snapshot copy.
+    """
+    entries: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    st = os.lstat(src)
+    if stat.S_ISREG(st.st_mode):
+        items = [(src, src.name)]
+    else:
+        items = []
+        for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
+            dirnames.sort()
+            for name in sorted(filenames) + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]:
+                full = Path(dirpath) / name
+                items.append((full, os.path.relpath(full, src)))
+    for full, rel in items:
+        lst = os.lstat(full)
+        if stat.S_ISLNK(lst.st_mode):
+            entries.append(
+                {"kind": "symlink", "mode": "120000", "target": os.readlink(full), "path": rel, "followed": False}
+            )
+            continue
+        if not stat.S_ISREG(lst.st_mode):
+            skipped.append({"path": rel[:200], "reason": "not a regular file"})
+            continue
+        if lst.st_size > max_file_bytes:
+            skipped.append({"path": rel, "reason": f"file larger than {max_file_bytes} bytes"})
+            continue
+        h = hashlib.sha256()
+        with open(full, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        entries.append(
+            {
+                "kind": "file",
+                "mode": "100755" if lst.st_mode & 0o100 else "100644",
+                "sha256": h.hexdigest(),
+                "size": lst.st_size,
+                "path": rel,
+            }
+        )
+    return entries, skipped
+
+
+def create_tree_snapshot(
+    src: Path, assessment_dir: Path, quota: QuotaTracker, max_file_bytes: int, *, label: dict[str, Any]
+) -> SnapshotResult:
+    """Read-only copy of an artifact or image layout, verified file by file against its manifest."""
+    snap = assessment_dir / "snapshot"
+    if os.path.lexists(snap):
+        raise IntegrityViolation("snapshot directory already exists")
+    os.mkdir(snap, PRIVATE_DIR_MODE)
+    entries, skipped = tree_entries(src, max_file_bytes)
+    quota.charge(sum(int(e.get("size", 0)) for e in entries))
+    base = src if src.is_dir() else src.parent
+    total = files = 0
+    for e in entries:
+        if e["kind"] != "file":
+            continue
+        with open(base / e["path"], "rb") as fh:
+            data = fh.read(max_file_bytes + 1)
+        if hashlib.sha256(data).hexdigest() != e["sha256"]:
+            raise IntegrityViolation(f"artifact changed while it was being copied: {e['path']}")
+        write_contained(snap, e["path"], data, mode=0o700 if e["mode"] == "100755" else 0o600)
+        total += len(data)
+        files += 1
+    digest = manifest_hash(entries)
+    manifest = {**label, "sha256": digest, "entries": sorted(entries, key=lambda x: x["path"]), "skipped": skipped}
+    atomic_write_private(assessment_dir / MANIFEST_NAME, json.dumps(manifest, sort_keys=True).encode())
+    make_read_only(snap)
+    return SnapshotResult(digest, files, total, entries, skipped)

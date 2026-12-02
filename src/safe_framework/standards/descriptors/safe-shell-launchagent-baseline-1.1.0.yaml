@@ -1,13 +1,13 @@
 # SAFE-authored baseline (not an official standard), shipped in the package and hash-pinned.
 catalog_id: safe-shell-launchagent-baseline
 title: SAFE shell script and launchd job security baseline
-version: 1.0.0
+version: 1.1.0
 status: final
 kind: controls
 authority: safe-authored
-source_url: https://github.com/audiophreak/safe/blob/main/src/safe_framework/standards/authored/safe-shell-launchagent-baseline-1.0.0.yaml
+source_url: https://github.com/audiophreak/safe/blob/main/src/safe_framework/standards/authored/safe-shell-launchagent-baseline-1.1.0.yaml
 homepage: https://github.com/audiophreak/safe
-expected_sha256: 72c4849a757172a7b3f38a769339e6d69b3db98cfa7912875db217382e8155fe
+expected_sha256: 0d817610ab7e44917cd597c8c4713ff242f18533e0f3139728c154b9a581a085
 artifact_format: yaml
 licence: Apache-2.0
 attribution: "SAFE-authored control baseline, SAFE contributors, Apache-2.0. Not an official standard."
@@ -15,6 +15,6 @@ redistribution: permitted_with_attribution
 vendored: true
 parser: safe_controls_yaml
 parser_options:
-  package_file: safe-shell-launchagent-baseline-1.0.0.yaml
+  package_file: safe-shell-launchagent-baseline-1.1.0.yaml
 expected_item_count: 20
-notes: "20 items = 2 sections + 18 controls."
+notes: "20 items = 2 sections + 18 controls. Reviewed under AC-M3-11 on 2026-12-02 (see docs/safe-baselines-review.md)."

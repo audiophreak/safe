@@ -33,7 +33,7 @@ def test_version() -> None:
     r = run("--version")
     assert r.exit_code == 0 and r.stdout.startswith("safe ")
     code, data = jrun("version")
-    assert code == 0 and data["product"] == "SAFE" and data["milestone"] == "M2"
+    assert code == 0 and data["product"] == "SAFE" and data["milestone"] == "M3"
 
 
 def test_not_initialized_is_prerequisite_error(safe_env: dict[str, Path]) -> None:

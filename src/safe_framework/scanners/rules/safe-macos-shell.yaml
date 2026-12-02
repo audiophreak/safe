@@ -1,0 +1,61 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for the SAFE native macOS and shell/launchd baselines.
+# These are heuristic pattern rules: a match is a scanner observation for review, and the absence
+# of matches never establishes that a control is met. Rule ids are referenced by the baselines'
+# `check` fields as `semgrep.<rule id>`.
+rules:
+  - id: safe.macos.pid-based-client-check
+    languages: [generic]
+    paths: {include: ["*.swift", "*.m", "*.mm", "*.c"]}
+    pattern-regex: '\bprocessIdentifier\b|kSecGuestAttributePid'
+    message: IPC client identified by process identifier; validate the audit token's code signature instead.
+    severity: WARNING
+    metadata: {safe_rule: safe.macos.pid-based-client-check, cwe: ["CWE-367: Time-of-check Time-of-use (TOCTOU) Race Condition"], safe_control: SAFE-MAC-IPC-1}
+  - id: safe.macos.deprecated-privilege-api
+    languages: [generic]
+    paths: {include: ["*.swift", "*.m", "*.mm", "*.c", "*.h"]}
+    pattern-regex: '\b(AuthorizationExecuteWithPrivileges|SMJobBless)\b'
+    message: Deprecated privilege-escalation interface.
+    severity: WARNING
+    metadata: {safe_rule: safe.macos.deprecated-privilege-api, cwe: ["CWE-477: Use of Obsolete Function"], safe_control: SAFE-MAC-IPC-3}
+  - id: safe.macos.userdefaults-secret
+    languages: [generic]
+    paths: {include: ["*.swift", "*.m", "*.mm"]}
+    pattern-regex: '(?i)(UserDefaults|NSUserDefaults)[^\n]*\b(set|setObject|setValue)\b[^\n]*(token|password|passwd|secret|api_?key|credential)'
+    message: Secret-like value stored in user defaults; use the Keychain.
+    severity: WARNING
+    metadata: {safe_rule: safe.macos.userdefaults-secret, cwe: ["CWE-312: Cleartext Storage of Sensitive Information"], safe_control: SAFE-MAC-DATA-1}
+  - id: safe.macos.trust-all-challenge
+    languages: [generic]
+    paths: {include: ["*.swift", "*.m", "*.mm"]}
+    pattern-regex: '\.useCredential\s*,\s*URLCredential\s*\(\s*trust\s*:'
+    message: Server trust accepted without evaluation.
+    severity: ERROR
+    metadata: {safe_rule: safe.macos.trust-all-challenge, cwe: ["CWE-295: Improper Certificate Validation"], safe_control: SAFE-MAC-NET-2}
+  - id: safe.macos.shell-subprocess
+    languages: [generic]
+    paths: {include: ["*.swift", "*.m", "*.mm", "*.c"]}
+    pattern-regex: '"/bin/(ba|z|da|k)?sh"|\b(system|popen)\s*\('
+    message: Subprocess started through a shell.
+    severity: WARNING
+    metadata: {safe_rule: safe.macos.shell-subprocess, cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"], safe_control: SAFE-MAC-PROC-1}
+  - id: safe.shell.eval-variable
+    languages: [generic]
+    paths: {include: ["*.sh", "*.bash", "*.zsh"]}
+    pattern-regex: '^\s*eval\s+[^#\n]*\$'
+    message: eval of variable data.
+    severity: ERROR
+    metadata: {safe_rule: safe.shell.eval-variable, cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"], safe_control: SAFE-SH-3}
+  - id: safe.shell.fixed-tmp-path
+    languages: [generic]
+    paths: {include: ["*.sh", "*.bash", "*.zsh"]}
+    pattern-regex: '(?<![\w$])/(private/)?(var/)?tmp/[A-Za-z0-9_.-]+'
+    message: Fixed path in a shared temporary directory; use mktemp.
+    severity: WARNING
+    metadata: {safe_rule: safe.shell.fixed-tmp-path, cwe: ["CWE-379: Creation of Temporary File in Directory with Insecure Permissions"], safe_control: SAFE-SH-4}
+  - id: safe.shell.unguarded-recursive-delete
+    languages: [generic]
+    paths: {include: ["*.sh", "*.bash", "*.zsh"]}
+    pattern-regex: '\brm\s+-[A-Za-z]*r[A-Za-z]*\s+(--\s+)?\$[A-Za-z_{]'
+    message: Recursive delete of an unquoted variable target without a guard.
+    severity: ERROR
+    metadata: {safe_rule: safe.shell.unguarded-recursive-delete, cwe: ["CWE-73: External Control of File Name or Path"], safe_control: SAFE-SH-7}

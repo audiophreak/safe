@@ -1,0 +1,1006 @@
+"""Typed scanner adapters (M3; scanner-strategy §4, AC-M3-01).
+
+Each adapter declares the tool it drives, the assessment phase and discipline it serves, the
+target kinds it supports, how to build a sandboxed invocation (fixed argv, SAFE-owned
+configuration, target configuration neutralized), and how to interpret the result. Failure is
+never clean: a missing or malformed report, a non-success exit code, a timeout, a cancellation, a
+resource-limit hit or an escaped process each produce a non-clean outcome. Adapters never execute
+target content and never contact the network (the sandbox enforces both).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from enum import StrEnum
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from safe_framework.scanners.execution import Job, JobRequest, Limits
+from safe_framework.scanners.toolchain import InstalledTool
+
+MAX_REPORT_BYTES = 128 * 1024 * 1024
+SHELL_SUFFIXES = (".sh", ".bash", ".zsh", ".ksh")
+SCA_MANIFESTS = (
+    "requirements.txt",
+    "poetry.lock",
+    "Pipfile.lock",
+    "uv.lock",
+    "pdm.lock",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "go.mod",
+    "Cargo.lock",
+    "Package.resolved",
+    "Gemfile.lock",
+    "composer.lock",
+)
+SHELLCHECK_QUOTING = {2086, 2046, 2068, 2048, 2206, 2207, 2016}
+
+
+class Outcome(StrEnum):
+    SUCCEEDED_FINDINGS = "succeeded_findings"
+    SUCCEEDED_CLEAN = "succeeded_clean"
+    PARTIAL = "partial"
+    TOOL_ERROR = "tool_error"
+    TIMEOUT = "timeout"
+    CANCELLED = "cancelled"
+    UNSUPPORTED = "unsupported"
+    UNAVAILABLE = "unavailable"
+    CONTAINMENT_UNAVAILABLE = "containment_unavailable"
+    NOT_AUTHORIZED = "not_authorized"
+
+
+@dataclass(frozen=True)
+class RawFinding:
+    tool: str
+    rule: str
+    discipline: str  # secrets | sca | sast | configuration
+    kind: str  # scanner_observation | source_confirmed | suspected_vulnerability
+    title: str
+    severity: str  # critical | high | medium | low | info
+    path: str | None
+    start_line: int | None = None
+    end_line: int | None = None
+    cwe_claimed: tuple[str, ...] = ()
+    cve: tuple[str, ...] = ()
+    advisories: tuple[str, ...] = ()
+    cvss_vectors: tuple[tuple[str, str], ...] = ()
+    detail: dict[str, Any] = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CheckRecord:
+    check_id: str
+    path: str
+    outcome: str  # pass | fail | observation
+    detail: str
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ScanResult:
+    outcome: Outcome
+    reason: str
+    findings: list[RawFinding] = field(default_factory=list)
+    checks: list[CheckRecord] = field(default_factory=list)
+    coverage: dict[str, Any] = field(default_factory=dict)
+    artifacts: dict[str, Path] = field(default_factory=dict)  # e.g. {"sbom": path}
+    raw_files: dict[str, Path] = field(default_factory=dict)  # stored as evidence before normalization
+
+
+@dataclass(frozen=True)
+class TargetFacts:
+    kind: str  # source_repository | git_revision | artifact | container_image
+    snapshot: Path
+    files: tuple[str, ...]  # relative paths of regular files in the snapshot
+
+    def any_suffix(self, suffixes: tuple[str, ...]) -> bool:
+        return any(f.endswith(suffixes) for f in self.files)
+
+    def any_name(self, names: tuple[str, ...]) -> bool:
+        return any(os.path.basename(f) in names for f in self.files)
+
+
+@dataclass(frozen=True)
+class Support:
+    supported: bool
+    reason: str
+
+
+@dataclass(frozen=True)
+class ScanInputs:
+    """Read-only inputs an adapter may need besides the snapshot (rules, databases, schemas)."""
+
+    semgrep_rules: Path | None = None
+    osv_db: Path | None = None
+    data_versions: dict[str, str] = field(default_factory=dict)
+
+
+def facts_for(snapshot: Path, kind: str) -> TargetFacts:
+    out: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(snapshot, followlinks=False):
+        dirnames.sort()
+        for f in sorted(filenames):
+            full = os.path.join(dirpath, f)
+            if not os.path.islink(full):
+                out.append(os.path.relpath(full, snapshot))
+    return TargetFacts(kind, snapshot, tuple(out))
+
+
+def _rel(path: str, root: Path) -> str:
+    for base in (str(root), os.path.realpath(root)):
+        if path.startswith(base + os.sep):
+            return path[len(base) + 1 :]
+    return path
+
+
+def _read_report(p: Path) -> Any:
+    if not p.is_file() or p.is_symlink():
+        raise ValueError("report missing")
+    if p.stat().st_size > MAX_REPORT_BYTES:
+        raise ValueError("report exceeds the size limit")
+    return json.loads(p.read_bytes())
+
+
+def _cwes(value: Any) -> tuple[str, ...]:
+    items = value if isinstance(value, list) else [value] if value else []
+    out: list[str] = []
+    for it in items:
+        m = re.match(r"\s*CWE-(\d+)", str(it))
+        if m:
+            out.append(f"CWE-{m.group(1)}")
+        elif isinstance(it, int):
+            out.append(f"CWE-{it}")
+    return tuple(dict.fromkeys(out))
+
+
+def common_failure(res: dict[str, Any] | None, *, timed_out: bool, cancelled: bool) -> ScanResult | None:
+    """Outcomes that are decided before looking at the tool's report."""
+    if cancelled:
+        return ScanResult(Outcome.CANCELLED, "scan cancelled before completion")
+    if timed_out:
+        return ScanResult(Outcome.TIMEOUT, "scan exceeded its wall-clock limit and was terminated")
+    if res is None:
+        return ScanResult(Outcome.TOOL_ERROR, "worker produced no result record")
+    if res.get("limit"):
+        return ScanResult(Outcome.TOOL_ERROR, f"resource limit reached: {res['limit']} (output may be truncated)")
+    if res.get("signal"):
+        return ScanResult(Outcome.TOOL_ERROR, f"tool terminated by signal {res['signal']}")
+    if res.get("escaped"):
+        return ScanResult(Outcome.TOOL_ERROR, f"tool left {len(res['escaped'])} process(es) running; terminated")
+    return None
+
+
+class ScannerAdapterM3(ABC):
+    adapter_id: str
+    tool_id: str | None
+    phase: str  # secrets | dependencies | sast | configuration
+    discipline: str
+    kinds: tuple[str, ...] = ("source_repository", "git_revision", "artifact", "container_image")
+    network_disclosure: bool = False
+
+    def supports(self, facts: TargetFacts) -> Support:
+        if facts.kind not in self.kinds:
+            return Support(False, f"{self.adapter_id} does not support {facts.kind} targets")
+        return Support(True, "supported")
+
+    @abstractmethod
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest: ...
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:  # noqa: B027
+        """Write SAFE-owned configuration into the job's scratch directory (before the job runs)."""
+
+    @abstractmethod
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult: ...
+
+
+def _scratch(job_dir: Path) -> Path:
+    s = job_dir / "scratch"
+    s.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return s
+
+
+# ------------------------------------------------------------------------------------ gitleaks
+
+
+class GitleaksAdapter(ScannerAdapterM3):
+    adapter_id = "gitleaks"
+    tool_id = "gitleaks"
+    phase = "secrets"
+    discipline = "secrets"
+    EXIT_LEAKS = 3
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
+        s = _scratch(job_dir)
+        (s / "gitleaks.toml").write_text("title = 'SAFE'\n[extend]\nuseDefault = true\n")
+        (s / "ignore").mkdir(exist_ok=True)
+        # Gitleaks always loads <source>/.gitleaksignore (target-controlled suppression). It scans a
+        # hard-linked view of the read-only snapshot without that file instead (no copying).
+        view = s / "view"
+        for dirpath, _dirs, files in os.walk(facts.snapshot, followlinks=False):
+            rel = os.path.relpath(dirpath, facts.snapshot)
+            (view / rel).mkdir(parents=True, exist_ok=True)
+            for f in files:
+                r = os.path.normpath(os.path.join(rel, f))
+                src = os.path.join(dirpath, f)
+                if r == ".gitleaksignore" or os.path.islink(src):
+                    continue
+                os.link(src, view / r)
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        s = job_dir / "scratch"
+        out = job_dir / "out"
+        args = (
+            "dir",
+            str(s / "view"),
+            "-c",
+            str(s / "gitleaks.toml"),
+            "--gitleaks-ignore-path",
+            str(s / "ignore"),
+            "--ignore-gitleaks-allow",
+            "--redact",
+            "--no-banner",
+            "--no-color",
+            "-f",
+            "json",
+            "-r",
+            str(out / "report.json"),
+            "--exit-code",
+            str(self.EXIT_LEAKS),
+            "--max-decode-depth",
+            "0",
+            "--log-level",
+            "warn",
+        )
+        return JobRequest(tool=tool, args=args, snapshot=facts.snapshot, job_dir=job_dir)
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        report = job.out_dir / "report.json"
+        if rc not in (0, self.EXIT_LEAKS):
+            return ScanResult(Outcome.TOOL_ERROR, f"gitleaks exited with {rc}", raw_files=_raw(job))
+        try:
+            data = _read_report(report)
+            if not isinstance(data, list):
+                raise ValueError("report is not a list")
+        except (ValueError, OSError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"gitleaks report unusable: {exc}", raw_files=_raw(job))
+        if rc == 0 and data:
+            return ScanResult(
+                Outcome.TOOL_ERROR, "exit code says clean but the report lists leaks", raw_files=_raw(job)
+            )
+        view = job.scratch / "view"
+        findings: list[RawFinding] = []
+        checks: list[CheckRecord] = []
+        for leak in data:
+            path = _rel(str(leak.get("File", "")), view)
+            line = int(leak.get("StartLine") or 0) or None
+            rule = str(leak.get("RuleID", "unknown"))
+            raw = {k: leak.get(k) for k in ("RuleID", "File", "StartLine", "EndLine", "Fingerprint", "Description")}
+            raw["File"] = path
+            raw["Fingerprint"] = f"{path}:{rule}:{line}"
+            findings.append(
+                RawFinding(
+                    tool="gitleaks",
+                    rule=rule,
+                    discipline="secrets",
+                    kind="scanner_observation",
+                    title=f"Possible hard-coded secret ({rule})",
+                    severity="high",
+                    path=path,
+                    start_line=line,
+                    end_line=int(leak.get("EndLine") or 0) or line,
+                    cwe_claimed=("CWE-798",),
+                    detail={"description": str(leak.get("Description", ""))[:300], "secret": "REDACTED"},
+                    raw=raw,
+                )
+            )
+            checks.append(CheckRecord("gitleaks.detect", path, "fail", f"secret pattern {rule} at line {line}"))
+        if not data:
+            checks.append(
+                CheckRecord("gitleaks.detect", ".", "pass", "no secret patterns detected (not proof of absence)")
+            )
+        excluded = [".gitleaksignore"] if ".gitleaksignore" in facts.files else []
+        cov = {"files": len(facts.files), "target_config_excluded": excluded, "history_scanned": False}
+        return ScanResult(
+            Outcome.SUCCEEDED_FINDINGS if data else Outcome.SUCCEEDED_CLEAN,
+            f"{len(data)} secret pattern(s) detected",
+            findings,
+            checks,
+            cov,
+            raw_files={"report.json": report},
+        )
+
+
+def _raw(job: Job) -> dict[str, Path]:
+    out = {}
+    for name in ("stdout", "stderr", "report.json"):
+        p = job.out_dir / name
+        if p.is_file():
+            out[name] = p
+    return out
+
+
+# ------------------------------------------------------------------------------------ osv
+
+
+class OsvAdapter(ScannerAdapterM3):
+    adapter_id = "osv-scanner"
+    tool_id = "osv-scanner"
+    phase = "dependencies"
+    discipline = "sca"
+
+    def supports(self, facts: TargetFacts) -> Support:
+        base = super().supports(facts)
+        if not base.supported:
+            return base
+        if facts.kind == "container_image":
+            return Support(False, "OSV-Scanner image scanning needs a container runtime; the SBOM path covers images")
+        if not facts.any_name(SCA_MANIFESTS):
+            return Support(False, "no supported dependency manifest or lockfile found")
+        return Support(True, "dependency manifests present")
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
+        s = _scratch(job_dir)
+        (s / "osv.toml").write_text("")
+        if inputs.osv_db is None:
+            return
+        src = inputs.osv_db / "content" / "osv-scanner"
+        for eco in sorted(os.listdir(src)):
+            d = s / "osvdb" / "osv-scalibr" / eco
+            d.mkdir(parents=True, exist_ok=True)
+            os.symlink(src / eco / "all.zip", d / "all.zip")
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        s = job_dir / "scratch"
+        out = job_dir / "out"
+        args = (
+            "scan",
+            "source",
+            "-r",
+            "--offline",
+            "--offline-vulnerabilities",
+            "--no-ignore",
+            "--config",
+            str(s / "osv.toml"),
+            "--format",
+            "json",
+            "--output-file",
+            str(out / "report.json"),
+            str(facts.snapshot),
+        )
+        reads = (inputs.osv_db,) if inputs.osv_db else ()
+        return JobRequest(
+            tool=tool,
+            args=args,
+            snapshot=facts.snapshot,
+            job_dir=job_dir,
+            read_paths=reads,
+            env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": str(s / "osvdb")},
+            list_ancestors=True,
+        )
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        report = job.out_dir / "report.json"
+        stderr = (
+            (job.out_dir / "stderr").read_text("utf-8", "replace")[-4000:] if (job.out_dir / "stderr").is_file() else ""
+        )
+        if rc == 128 and "No package sources found" in stderr:
+            return ScanResult(
+                Outcome.UNSUPPORTED, "no package sources found", coverage={"packages": 0}, raw_files=_raw(job)
+            )
+        if rc not in (0, 1):
+            return ScanResult(Outcome.TOOL_ERROR, f"osv-scanner exited with {rc}", raw_files=_raw(job))
+        try:
+            data = _read_report(report)
+            results = data["results"] if isinstance(data, dict) else None
+            if not isinstance(results, list):
+                raise ValueError("no results array")
+        except (ValueError, OSError, KeyError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"osv-scanner report unusable: {exc}", raw_files=_raw(job))
+        findings: list[RawFinding] = []
+        checks: list[CheckRecord] = []
+        packages = 0
+        for r in results:
+            src = _rel(str((r.get("source") or {}).get("path", "")), facts.snapshot)
+            for p in r.get("packages") or []:
+                packages += 1
+                pkg = p.get("package") or {}
+                name, ver, eco = str(pkg.get("name")), str(pkg.get("version")), str(pkg.get("ecosystem"))
+                vulns = p.get("vulnerabilities") or []
+                for v in vulns:
+                    vid = str(v.get("id"))
+                    aliases = [str(a) for a in v.get("aliases") or []]
+                    cves = tuple(sorted({a for a in [vid, *aliases] if re.fullmatch(r"CVE-\d{4}-\d{4,}", a)}))
+                    vectors = tuple(
+                        (str(s.get("type")), str(s.get("score")))
+                        for s in v.get("severity") or []
+                        if str(s.get("type")) in ("CVSS_V4", "CVSS_V3")
+                    )
+                    dbs = v.get("database_specific") or {}
+                    sev = str(dbs.get("severity") or "").lower()
+                    severity = {
+                        "critical": "critical",
+                        "high": "high",
+                        "moderate": "medium",
+                        "medium": "medium",
+                        "low": "low",
+                    }.get(sev, "medium")
+                    findings.append(
+                        RawFinding(
+                            tool="osv-scanner",
+                            rule=vid,
+                            discipline="sca",
+                            kind="suspected_vulnerability",
+                            title=f"{name} {ver}: {str(v.get('summary') or vid)[:160]}",
+                            severity=severity,
+                            path=src,
+                            cwe_claimed=_cwes(dbs.get("cwe_ids")),
+                            cve=cves,
+                            advisories=tuple(sorted({vid, *aliases})),
+                            cvss_vectors=vectors,
+                            detail={"package": name, "version": ver, "ecosystem": eco, "fixed": _fixed(v, name)},
+                            raw={"id": vid, "aliases": aliases, "package": name, "version": ver, "source": src},
+                        )
+                    )
+                if vulns:
+                    checks.append(
+                        CheckRecord(
+                            "osv.scan", src, "fail", f"{name} {ver}: {len(vulns)} known vulnerability record(s)"
+                        )
+                    )
+        if not findings:
+            checks.append(
+                CheckRecord("osv.scan", ".", "pass", "no known vulnerabilities in the offline database snapshot")
+            )
+        cov = {
+            "packages": packages,
+            "sources": sorted({_rel(str((r.get("source") or {}).get("path", "")), facts.snapshot) for r in results}),
+        }
+        return ScanResult(
+            Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN,
+            f"{len(findings)} vulnerability match(es) in {packages} package(s)",
+            findings,
+            checks,
+            cov,
+            raw_files={"report.json": report},
+        )
+
+
+def _fixed(v: dict[str, Any], name: str) -> list[str]:
+    out: list[str] = []
+    for aff in v.get("affected") or []:
+        if str((aff.get("package") or {}).get("name", "")).lower() != name.lower():
+            continue
+        for rng in aff.get("ranges") or []:
+            for ev in rng.get("events") or []:
+                if "fixed" in ev:
+                    out.append(str(ev["fixed"]))
+    return sorted(set(out))[:5]
+
+
+# ------------------------------------------------------------------------------------ syft
+
+
+class SyftAdapter(ScannerAdapterM3):
+    adapter_id = "syft"
+    tool_id = "syft"
+    phase = "dependencies"
+    discipline = "sbom"
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
+        (_scratch(job_dir) / "syft.yaml").write_text("check-for-app-update: false\n")
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        source = f"oci-dir:{facts.snapshot}" if facts.kind == "container_image" else f"dir:{facts.snapshot}"
+        args = (
+            "scan",
+            source,
+            "-c",
+            str(job_dir / "scratch" / "syft.yaml"),
+            "-o",
+            f"cyclonedx-json@1.7={job_dir / 'out' / 'sbom.cdx.json'}",
+            "-q",
+        )
+        return JobRequest(
+            tool=tool,
+            args=args,
+            snapshot=facts.snapshot,
+            job_dir=job_dir,
+            env={"SYFT_CHECK_FOR_APP_UPDATE": "false"},
+            list_ancestors=True,
+        )
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        sbom = job.out_dir / "sbom.cdx.json"
+        if rc != 0:
+            return ScanResult(Outcome.TOOL_ERROR, f"syft exited with {rc}", raw_files=_raw(job))
+        try:
+            data = _read_report(sbom)
+            if data.get("bomFormat") != "CycloneDX" or data.get("specVersion") != "1.7":
+                raise ValueError("not a CycloneDX 1.7 document")
+        except (ValueError, OSError, AttributeError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"SBOM unusable: {exc}", raw_files=_raw(job))
+        comps = data.get("components") or []
+        return ScanResult(
+            Outcome.SUCCEEDED_CLEAN,
+            f"SBOM with {len(comps)} component(s)",
+            coverage={"components": len(comps), "spec_version": "1.7"},
+            artifacts={"sbom": sbom},
+            raw_files={"sbom.cdx.json": sbom},
+        )
+
+
+# ------------------------------------------------------------------------------------ shellcheck
+
+
+class ShellcheckAdapter(ScannerAdapterM3):
+    adapter_id = "shellcheck"
+    tool_id = "shellcheck"
+    phase = "sast"
+    discipline = "sast"
+
+    def _scripts(self, facts: TargetFacts) -> list[str]:
+        return [f for f in facts.files if f.endswith(SHELL_SUFFIXES)][:2000]
+
+    def supports(self, facts: TargetFacts) -> Support:
+        base = super().supports(facts)
+        if not base.supported:
+            return base
+        return (
+            Support(True, "shell scripts present") if self._scripts(facts) else Support(False, "no shell scripts found")
+        )
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        files = tuple(str(facts.snapshot / f) for f in self._scripts(facts))
+        return JobRequest(
+            tool=tool, args=("--norc", "-f", "json1", "-S", "style", *files), snapshot=facts.snapshot, job_dir=job_dir
+        )
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        if rc not in (0, 1):
+            return ScanResult(Outcome.TOOL_ERROR, f"shellcheck exited with {rc}", raw_files=_raw(job))
+        try:
+            data = _read_report(job.out_dir / "stdout")
+            comments = data["comments"]
+            if not isinstance(comments, list):
+                raise ValueError("no comments array")
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"shellcheck output unusable: {exc}", raw_files=_raw(job))
+        if rc == 0 and comments:
+            return ScanResult(
+                Outcome.TOOL_ERROR, "exit code says clean but diagnostics were reported", raw_files=_raw(job)
+            )
+        findings: list[RawFinding] = []
+        checks: list[CheckRecord] = []
+        sev = {"error": "medium", "warning": "low", "info": "info", "style": "info"}
+        for c in comments:
+            path = _rel(str(c.get("file", "")), facts.snapshot)
+            code = int(c.get("code", 0))
+            findings.append(
+                RawFinding(
+                    tool="shellcheck",
+                    rule=f"SC{code}",
+                    discipline="sast",
+                    kind="scanner_observation",
+                    title=f"SC{code}: {str(c.get('message', ''))[:160]}",
+                    severity=sev.get(str(c.get("level")), "info"),
+                    path=path,
+                    start_line=int(c.get("line") or 0) or None,
+                    end_line=int(c.get("endLine") or 0) or None,
+                    raw={k: c.get(k) for k in ("file", "line", "endLine", "column", "level", "code", "message")}
+                    | {"file": path},
+                )
+            )
+            if code in SHELLCHECK_QUOTING:
+                checks.append(CheckRecord("shellcheck.quoting", path, "fail", f"SC{code} at line {c.get('line')}"))
+        scripts = self._scripts(facts)
+        flagged = {c.path for c in checks}
+        checks += [
+            CheckRecord("shellcheck.quoting", s, "pass", "no unquoted-expansion diagnostics")
+            for s in scripts
+            if s not in flagged
+        ]
+        return ScanResult(
+            Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN,
+            f"{len(findings)} diagnostic(s) in {len(scripts)} script(s)",
+            findings,
+            checks,
+            {
+                "scripts": len(scripts),
+                "rc_files_ignored": sorted(f for f in facts.files if f.endswith(".shellcheckrc")),
+            },
+            raw_files={"stdout.json": job.out_dir / "stdout"},
+        )
+
+
+# ------------------------------------------------------------------------------------ semgrep
+
+
+def safe_rules_dir() -> Path:
+    return Path(str(resources.files("safe_framework.scanners") / "rules"))
+
+
+class SemgrepAdapter(ScannerAdapterM3):
+    adapter_id = "semgrep"
+    tool_id = "semgrep"
+    phase = "sast"
+    discipline = "sast"
+    COMMUNITY = ("python", "javascript", "bash")
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        configs: list[str] = ["--config", str(safe_rules_dir())]
+        reads: list[Path] = [safe_rules_dir(), Path("/private/etc/ssl/cert.pem")]
+        if inputs.semgrep_rules is not None:
+            for sub in self.COMMUNITY:
+                d = inputs.semgrep_rules / "content" / sub
+                if d.is_dir():
+                    configs += ["--config", str(d)]
+            reads.append(inputs.semgrep_rules)
+        args = (
+            "scan",
+            *configs,
+            "--metrics=off",
+            "--disable-version-check",
+            "--disable-nosem",
+            "--no-git-ignore",
+            "--x-ignore-semgrepignore-files",
+            "--oss-only",
+            "--json-output",
+            str(job_dir / "out" / "report.json"),
+            "--quiet",
+            "-j",
+            "2",
+            "--timeout",
+            "30",
+            "--max-target-bytes",
+            "2000000",
+            str(facts.snapshot),
+        )
+        return JobRequest(
+            tool=tool,
+            args=args,
+            snapshot=facts.snapshot,
+            job_dir=job_dir,
+            read_paths=tuple(reads),
+            env={
+                "SEMGREP_SEND_METRICS": "off",
+                "SEMGREP_ENABLE_VERSION_CHECK": "0",
+                "SSL_CERT_FILE": "/private/etc/ssl/cert.pem",
+            },
+            extra_exec=(Path("/usr/bin/uname"),),
+            limits=Limits(cpu_seconds=1800),
+        )
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        report = job.out_dir / "report.json"
+        if rc not in (0, 1):
+            return ScanResult(Outcome.TOOL_ERROR, f"semgrep exited with {rc}", raw_files=_raw(job))
+        try:
+            data = _read_report(report)
+            results = data["results"]
+            if not isinstance(results, list):
+                raise ValueError("no results array")
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"semgrep report unusable: {exc}", raw_files=_raw(job))
+        errors = data.get("errors") or []
+        scanned = (data.get("paths") or {}).get("scanned") or []
+        findings: list[RawFinding] = []
+        checks: list[CheckRecord] = []
+        sev = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
+        fired: set[str] = set()
+        for r in results:
+            extra = r.get("extra") or {}
+            meta = extra.get("metadata") or {}
+            safe_rule = meta.get("safe_rule")
+            rule = str(safe_rule or r.get("check_id", "unknown"))
+            path = _rel(str(r.get("path", "")), facts.snapshot)
+            line = int((r.get("start") or {}).get("line") or 0) or None
+            findings.append(
+                RawFinding(
+                    tool="semgrep",
+                    rule=rule,
+                    discipline="sast",
+                    kind="scanner_observation",
+                    title=str(extra.get("message", rule)).split("\n")[0][:200],
+                    severity=sev.get(str(extra.get("severity")), "medium"),
+                    path=path,
+                    start_line=line,
+                    end_line=int((r.get("end") or {}).get("line") or 0) or line,
+                    cwe_claimed=_cwes(meta.get("cwe")),
+                    detail={"rule_source": "safe" if safe_rule else "semgrep-community"},
+                    raw={
+                        "check_id": r.get("check_id"),
+                        "path": path,
+                        "start": r.get("start"),
+                        "end": r.get("end"),
+                        "severity": extra.get("severity"),
+                    },
+                )
+            )
+            if safe_rule:
+                fired.add(str(safe_rule))
+                checks.append(CheckRecord(f"semgrep.{safe_rule}", path, "fail", f"match at line {line}"))
+        for rid in _safe_rule_ids():
+            if rid not in fired:
+                checks.append(
+                    CheckRecord(f"semgrep.{rid}", ".", "pass", "no matches (heuristic rule; not proof of absence)")
+                )
+        outcome = Outcome.PARTIAL if errors else (Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN)
+        if not scanned:
+            outcome, reason = Outcome.TOOL_ERROR, "semgrep reports that no files were scanned"
+        else:
+            reason = f"{len(findings)} match(es) in {len(scanned)} scanned file(s)" + (
+                f"; {len(errors)} error(s) (partial)" if errors else ""
+            )
+        cov = {
+            "files_scanned": len(scanned),
+            "errors": [str(e.get("message", ""))[:200].replace(str(facts.snapshot), "<snapshot>") for e in errors[:20]],
+            "skipped": len((data.get("paths") or {}).get("skipped") or []),
+        }
+        return ScanResult(outcome, reason, findings, checks, cov, raw_files={"report.json": report})
+
+
+def _safe_rule_ids() -> list[str]:
+    import yaml
+
+    text = (safe_rules_dir() / "safe-macos-shell.yaml").read_text(encoding="utf-8")
+    return [str(r["id"]) for r in yaml.safe_load(text)["rules"]]
+
+
+# ------------------------------------------------------------------------------------ bandit
+
+
+class BanditAdapter(ScannerAdapterM3):
+    adapter_id = "bandit"
+    tool_id = "bandit"
+    phase = "sast"
+    discipline = "sast"
+
+    def supports(self, facts: TargetFacts) -> Support:
+        base = super().supports(facts)
+        if not base.supported:
+            return base
+        return (
+            Support(True, "Python files present")
+            if facts.any_suffix((".py",))
+            else Support(False, "no Python files found")
+        )
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
+        s = _scratch(job_dir)
+        (s / "bandit.yaml").write_text("{}\n")
+        (s / "bandit.ini").write_text("[bandit]\n")
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        s = job_dir / "scratch"
+        args = (
+            "-r",
+            str(facts.snapshot),
+            "-f",
+            "json",
+            "-o",
+            str(job_dir / "out" / "report.json"),
+            "--ignore-nosec",
+            "-c",
+            str(s / "bandit.yaml"),
+            "--ini",
+            str(s / "bandit.ini"),
+            "-q",
+        )
+        return JobRequest(tool=tool, args=args, snapshot=facts.snapshot, job_dir=job_dir)
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        report = job.out_dir / "report.json"
+        if rc not in (0, 1):
+            return ScanResult(Outcome.TOOL_ERROR, f"bandit exited with {rc}", raw_files=_raw(job))
+        try:
+            data = _read_report(report)
+            results = data["results"]
+            if not isinstance(results, list):
+                raise ValueError("no results array")
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"bandit report unusable: {exc}", raw_files=_raw(job))
+        sev = {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+        findings = [
+            RawFinding(
+                tool="bandit",
+                rule=str(r.get("test_id")),
+                discipline="sast",
+                kind="scanner_observation",
+                title=f"{r.get('test_id')} {r.get('test_name')}: {str(r.get('issue_text', ''))[:160]}",
+                severity=sev.get(str(r.get("issue_severity")), "low"),
+                path=_rel(str(r.get("filename", "")), facts.snapshot),
+                start_line=int(r.get("line_number") or 0) or None,
+                cwe_claimed=_cwes((r.get("issue_cwe") or {}).get("id")),
+                detail={"confidence": r.get("issue_confidence")},
+                raw={k: r.get(k) for k in ("test_id", "line_number", "issue_severity", "issue_confidence")}
+                | {"filename": _rel(str(r.get("filename", "")), facts.snapshot)},
+            )
+            for r in results
+        ]
+        errors = data.get("errors") or []
+        outcome = Outcome.PARTIAL if errors else (Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN)
+        return ScanResult(
+            outcome,
+            f"{len(findings)} issue(s)" + (f"; {len(errors)} file error(s)" if errors else ""),
+            findings,
+            [],
+            {"errors": len(errors)},
+            raw_files={"report.json": report},
+        )
+
+
+# ------------------------------------------------------------------------------------ SAFE native
+
+
+class NativeChecksAdapter(ScannerAdapterM3):
+    """SAFE's own macOS/shell/launchd checks, run in the sandbox by the pinned interpreter."""
+
+    adapter_id = "safe-native"
+    tool_id = None
+    phase = "configuration"
+    discipline = "configuration"
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        script = Path(str(resources.files("safe_framework.scanners") / "native_checks.py"))
+        mode = "artifact" if facts.kind == "artifact" else "source"
+        return JobRequest(
+            tool=tool,
+            args=(str(script), str(facts.snapshot), mode, str(job_dir / "out" / "checks.jsonl")),
+            snapshot=facts.snapshot,
+            job_dir=job_dir,
+            read_paths=(script.parent,),
+            extra_exec=(Path("/usr/bin/codesign"),),
+        )
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        rc = res.get("exit_code")
+        out = job.out_dir / "checks.jsonl"
+        if rc != 0:
+            return ScanResult(Outcome.TOOL_ERROR, f"native checks exited with {rc}", raw_files=_raw(job))
+        try:
+            if out.stat().st_size > MAX_REPORT_BYTES:
+                raise ValueError("output too large")
+            recs = [json.loads(line) for line in out.read_text("utf-8").splitlines() if line.strip()]
+        except (ValueError, OSError) as exc:
+            return ScanResult(Outcome.TOOL_ERROR, f"native check output unusable: {exc}", raw_files=_raw(job))
+        if not recs or recs[-1].get("check") != "safe.native.summary":
+            return ScanResult(
+                Outcome.TOOL_ERROR, "native checks did not complete (no summary record)", raw_files=_raw(job)
+            )
+        checks = [
+            CheckRecord(str(r["check"]), str(r["path"]), str(r["outcome"]), str(r["detail"]), dict(r.get("data") or {}))
+            for r in recs
+            if not str(r.get("check", "")).startswith("safe.native.")
+        ]
+        findings = [
+            RawFinding(
+                tool="safe-native",
+                rule=c.check_id,
+                discipline="configuration",
+                kind="source_confirmed",
+                title=f"{c.check_id}: {c.detail}",
+                severity=NATIVE_SEVERITY.get(c.check_id, "medium"),
+                path=c.path,
+                start_line=c.data.get("line") if isinstance(c.data.get("line"), int) else None,
+                cwe_claimed=NATIVE_CWE.get(c.check_id, ()),
+                detail=c.data,
+                raw={"check": c.check_id, "path": c.path, "detail": c.detail},
+            )
+            for c in checks
+            if c.outcome == "fail"
+        ]
+        summary = recs[-1].get("data") or {}
+        return ScanResult(
+            Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN,
+            f"{len(checks)} check record(s), {len(findings)} failing",
+            findings,
+            checks,
+            {
+                "files_scanned": summary.get("files_scanned"),
+                "mode": "artifact" if facts.kind == "artifact" else "source",
+            },
+            raw_files={"checks.jsonl": out},
+        )
+
+
+NATIVE_SEVERITY = {
+    "macos.infoplist.ats": "high",
+    "macos.entitlements.debuggable": "high",
+    "macos.entitlements.runtime_exceptions": "medium",
+    "macos.codesign.hardened_runtime": "medium",
+    "macos.codesign.verify": "high",
+    "macos.codesign.stapled_ticket": "low",
+    "macos.infoplist.update_feed": "high",
+    "safe.launchd.program": "high",
+    "safe.launchd.environment": "high",
+    "safe.launchd.privilege": "medium",
+    "safe.shell.strict_mode": "low",
+    "safe.shell.suppressions": "info",
+}
+#: SAFE-authored relations for configuration findings (validated against the pinned CWE release).
+NATIVE_CWE: dict[str, tuple[str, ...]] = {
+    "macos.infoplist.ats": ("CWE-319",),
+    "macos.entitlements.debuggable": ("CWE-489",),
+    "macos.entitlements.runtime_exceptions": ("CWE-427",),
+    "macos.infoplist.update_feed": ("CWE-494",),
+    "safe.launchd.program": ("CWE-78",),
+    "safe.launchd.environment": ("CWE-427",),
+    "safe.launchd.privilege": ("CWE-250",),
+    "safe.launchd.output_paths": ("CWE-379",),
+    "safe.launchd.trigger_paths": ("CWE-732",),
+    "safe.launchd.restart": ("CWE-770",),
+    "safe.shell.strict_mode": ("CWE-252",),
+}
+
+
+ADAPTERS: tuple[ScannerAdapterM3, ...] = (
+    GitleaksAdapter(),
+    OsvAdapter(),
+    SyftAdapter(),
+    SemgrepAdapter(),
+    BanditAdapter(),
+    ShellcheckAdapter(),
+    NativeChecksAdapter(),
+)
+ADAPTER_BY_ID = {a.adapter_id: a for a in ADAPTERS}
+
+#: Check ids implemented in M3, referenced by SAFE-authored baseline controls (AC-M3-11).
+IMPLEMENTED_CHECKS = frozenset(
+    {
+        "gitleaks.detect",
+        "osv.scan",
+        "shellcheck.quoting",
+        *(
+            f"semgrep.{r}"
+            for r in (
+                "safe.macos.pid-based-client-check",
+                "safe.macos.deprecated-privilege-api",
+                "safe.macos.userdefaults-secret",
+                "safe.macos.trust-all-challenge",
+                "safe.macos.shell-subprocess",
+                "safe.shell.eval-variable",
+                "safe.shell.fixed-tmp-path",
+                "safe.shell.unguarded-recursive-delete",
+            )
+        ),
+        "macos.codesign.verify",
+        "macos.codesign.stapled_ticket",
+        "macos.codesign.hardened_runtime",
+        "macos.entitlements.debuggable",
+        "macos.entitlements.runtime_exceptions",
+        "macos.entitlements.inventory",
+        "macos.entitlements.app_sandbox",
+        "macos.infoplist.purpose_strings",
+        "macos.infoplist.url_handlers",
+        "macos.infoplist.ats",
+        "macos.infoplist.update_feed",
+        "safe.shell.strict_mode",
+        "safe.shell.suppressions",
+        "safe.launchd.program",
+        "safe.launchd.privilege",
+        "safe.launchd.output_paths",
+        "safe.launchd.environment",
+        "safe.launchd.restart",
+        "safe.launchd.trigger_paths",
+        "safe.launchd.label",
+    }
+)
+
+
+def python_tool_for_native() -> str:
+    return sys.executable

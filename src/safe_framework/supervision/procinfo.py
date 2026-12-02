@@ -232,3 +232,32 @@ def descendants(root_pid: int, table: dict[int, ProcInfo] | None = None) -> list
 def group_members(pgid: int, table: dict[int, ProcInfo] | None = None) -> list[ProcInfo]:
     tbl = table if table is not None else process_table()
     return [p for p in tbl.values() if p.pgid == pgid]
+
+
+def _darwin_env_contains(pid: int, needle: bytes) -> bool:
+    """True when the process's environment contains ``needle`` (KERN_PROCARGS2; same-user only)."""
+    libc = _libc()
+    ctl_kern, kern_argmax, kern_procargs2 = 1, 8, 49
+    argmax = ctypes.c_int(0)
+    size = ctypes.c_size_t(ctypes.sizeof(argmax))
+    mib = (ctypes.c_int * 2)(ctl_kern, kern_argmax)
+    if libc.sysctl(mib, 2, ctypes.byref(argmax), ctypes.byref(size), None, 0) != 0:
+        return False
+    buf = ctypes.create_string_buffer(argmax.value)
+    size = ctypes.c_size_t(argmax.value)
+    mib3 = (ctypes.c_int * 3)(ctl_kern, kern_procargs2, pid)
+    if libc.sysctl(mib3, 3, buf, ctypes.byref(size), None, 0) != 0:
+        return False
+    return needle in buf.raw[: size.value]
+
+
+def _linux_env_contains(pid: int, needle: bytes) -> bool:
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as fh:
+            return needle in fh.read(1 << 20)
+    except OSError:
+        return False
+
+
+def env_contains(pid: int, needle: bytes) -> bool:
+    return _darwin_env_contains(pid, needle) if sys.platform == "darwin" else _linux_env_contains(pid, needle)

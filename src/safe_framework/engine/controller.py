@@ -43,7 +43,8 @@ from safe_framework.fsutil import ensure_private_dir, set_private_umask
 from safe_framework.paths import Layout, resolve_evidence_dir, resolve_state_dir
 from safe_framework.policy.manifest import AuthorizationManifest, canonical, ensure_current, parse_manifest
 from safe_framework.policy.resources import require_disk
-from safe_framework.policy.targets import get_target, resolve_commit, verify_target
+from safe_framework.policy.targets import get_target, resolve_commit, verify_identity, verify_target
+from safe_framework.scanners.sandbox import sandbox_available
 from safe_framework.standards.profiles import bind_profile, check_profile_against, get_profile, profile_sha256
 from safe_framework.standards.store import (
     CatalogSelection,
@@ -62,9 +63,9 @@ from safe_framework.timeutil import age_seconds, now_iso
 A = AssessmentState
 KEY_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 SIMULATION_REQUIRED = (
-    "Real assessment phases are not available in this SAFE build (M1 engine milestone). Scanners arrive "
-    'in M3 and AI phases in M4. Pass --simulate (API: "simulate": true) to run the deterministic '
-    "engine-validation profile, which performs NO security analysis."
+    'Choose the assessment mode explicitly: --static (API: "static": true) runs the sandboxed deterministic '
+    'scanners (M3; static analysis only, no AI review or dynamic testing), or --simulate (API: "simulate": '
+    "true) runs the engine-validation profile, which performs NO security analysis."
 )
 
 
@@ -153,9 +154,18 @@ def create_assessment(
     allow_draft_catalogs: bool = False,
     allow_synthetic_catalogs: bool = False,
     applicability_profile: str | None = None,
+    static: bool = False,
 ) -> tuple[sqlite3.Row, bool]:
-    if not simulate:
+    if simulate == static:
         raise PrerequisiteMissing(SIMULATION_REQUIRED, code="capability_unavailable")
+    if static:
+        no_sandbox = sandbox_available()
+        if no_sandbox is not None:
+            raise PrerequisiteMissing(
+                f"static assessments need the scanner sandbox, which is unavailable here: {no_sandbox}",
+                code="capability_unavailable",
+            )
+    mode = "static" if static else "simulated"
     try:
         dep = Depth(depth)
     except ValueError as exc:
@@ -165,7 +175,11 @@ def create_assessment(
     conn = engine.conn()
     try:
         target = get_target(conn, target_ref)
-        commit = resolve_commit(target, ref)
+        identity = verify_identity(conn, target, None)  # moved tags, changed artifacts, re-tagged images refused
+        if target.kind in ("artifact", "container_image") and identity is not None:
+            commit = f"{target.kind}:{identity.get('sha256') or identity.get('manifest_digest')}"
+        else:
+            commit = resolve_commit(target, ref)
         cfg_json = engine.config.canonical_json()
         cfg_sha = engine.config.sha256()
         man_json, man_sha = canonical(manifest) if manifest is not None else (None, None)
@@ -184,7 +198,7 @@ def create_assessment(
                 profile, {r["catalog_id"]: store.load(conn, r["catalog_id"], r["version"]) for r in catalog_rows}
             )
         fingerprint = hashlib.sha256(
-            f"{target.id}|{commit}|{dep.value}|simulated|{cfg_sha}|{man_sha}".encode()
+            f"{target.id}|{commit}|{dep.value}|{mode}|{cfg_sha}|{man_sha}".encode()
             + (f"|catalogs={pins}".encode() if pins else b"")
             + (f"|profile={profile_sha256(profile)}".encode() if profile is not None else b"")
         ).hexdigest()
@@ -202,8 +216,8 @@ def create_assessment(
             conn.execute(
                 "INSERT INTO assessments(id, target_id, depth, mode, state, state_reason, idempotency_key,"
                 " request_sha256, config_sha256, run_epoch, snapshot_commit, manifest_sha256, created_at, updated_at)"
-                " VALUES (?,?,?,'simulated','CREATED','created',?,?,?,0,?,?,?,?)",
-                (aid, target.id, dep.value, key, fingerprint, cfg_sha, commit, man_sha, now, now),
+                " VALUES (?,?,?,?,'CREATED','created',?,?,?,0,?,?,?,?)",
+                (aid, target.id, dep.value, mode, key, fingerprint, cfg_sha, commit, man_sha, now, now),
             )
             conn.execute(
                 "INSERT INTO assessment_configs(assessment_id, config_json, sha256, created_at) VALUES (?,?,?,?)",
@@ -232,7 +246,7 @@ def create_assessment(
                     "to": "CREATED",
                     "actor": actor,
                     "depth": dep.value,
-                    "mode": "simulated",
+                    "mode": mode,
                     "commit": commit,
                     "catalogs": [f"{r['catalog_id']}@{r['version']}" for r in catalog_rows],
                     "applicability_profile": profile.profile_id if profile is not None else None,
@@ -242,6 +256,63 @@ def create_assessment(
         return row, True
     finally:
         conn.close()
+
+
+def plan_view(
+    engine: Engine,
+    target_ref: str,
+    depth: str,
+    *,
+    capabilities: Sequence[str] = (),
+    policy: str = "P1",
+) -> dict[str, Any]:
+    """The plan shown before a static assessment starts (AC-M3-08): selected ∩ applicable capabilities,
+    every excluded capability with its NOT TESTED reason, and the scanners each phase runs at ``depth``."""
+    from safe_framework.engine.planner import build_static_plan
+    from safe_framework.schemas.common import PolicyLevel, TargetKind
+    from safe_framework.schemas.policy import Capability, PlanTarget, compute_effective_plan
+
+    try:
+        dep = Depth(depth)
+        selected = frozenset(Capability(c) for c in capabilities) if capabilities else frozenset(Capability)
+        pol = PolicyLevel(policy)
+    except ValueError as exc:
+        raise ValidationFailed(f"invalid plan parameter: {exc}") from exc
+    conn = engine.conn()
+    try:
+        target = get_target(conn, target_ref)
+    finally:
+        conn.close()
+    entries = compute_effective_plan(
+        selected, [PlanTarget(target_identity_id=target.id, kind=TargetKind(target.kind))], pol
+    )
+    phases = [
+        {
+            "phase": pp.spec.key,
+            "availability": pp.availability,
+            "reason": pp.reason,
+            "scanners": [u.unit_key for u in pp.units],
+        }
+        for pp in build_static_plan(dep)
+    ]
+    return {
+        "target": target.name,
+        "target_kind": target.kind,
+        "depth": dep.value,
+        "policy": pol.value,
+        "capabilities": [
+            {
+                "capability": e.capability.value,
+                "runs": e.runs_in_this_build,
+                "coverage": e.coverage_state,
+                "reasons": [r.value for r in e.reasons],
+                "milestone": e.operational_in_milestone,
+            }
+            for e in sorted(entries, key=lambda x: x.capability.value)
+        ],
+        "not_selected": sorted(c.value for c in set(Capability) - set(selected)),
+        "phases": phases,
+    }
 
 
 def _marks(items: object) -> str:

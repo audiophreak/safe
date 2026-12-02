@@ -30,6 +30,10 @@ from safe_framework.errors import AuthorizationDenied, SafeError, ValidationFail
 from safe_framework.policy.manifest import parse_manifest
 from safe_framework.policy.targets import list_targets, register_target
 from safe_framework.redaction import redact, redact_text
+from safe_framework.scanners.findings import findings_document
+from safe_framework.scanners.interop import to_sarif
+from safe_framework.scanners.toolchain import inventory
+from safe_framework.schemas.common import canonical_json
 from safe_framework.service.security import (
     SESSION_COOKIE,
     GatewaySettings,
@@ -64,12 +68,16 @@ class TargetBody(_Body):
     name: str = Field(min_length=1, max_length=63)
     attest: bool
     ai_allowed: bool = False
+    kind: Literal["source_repository", "git_revision", "artifact", "container_image"] = "source_repository"
+    ref: str | None = Field(default=None, max_length=200)
+    image_ref: str | None = Field(default=None, max_length=200)
 
 
 class AssessmentBody(_Body):
     target: str = Field(min_length=1, max_length=64)
     depth: Literal["quick", "standard", "deep"] = "quick"
     simulate: bool = False
+    static: bool = False
     ref: str = Field(default="HEAD", min_length=1, max_length=200)
     idempotency_key: str | None = Field(default=None, max_length=128)
     authorization_manifest: dict[str, Any] | None = None
@@ -256,6 +264,9 @@ def create_app(
                 ai_allowed=body.ai_allowed,
                 allowed_roots=engine.config.targets.api_registration_roots,
                 actor=_actor(request),
+                kind=body.kind,
+                ref=body.ref,
+                image_ref=body.image_ref,
             )
             return t.public_dict()
         finally:
@@ -274,6 +285,7 @@ def create_app(
             body.target,
             body.depth,
             simulate=body.simulate,
+            static=body.static,
             ref=body.ref,
             idempotency_key=body.idempotency_key,
             manifest=manifest,
@@ -360,6 +372,34 @@ def create_app(
             ],
             "imported": imported,
         }
+
+    @app.get("/api/v1/tools")
+    def tools() -> dict[str, Any]:
+        return inventory(engine.layout)
+
+    @app.get("/api/v1/assessments/{assessment_id}/scans")
+    def scans(assessment_id: str) -> dict[str, Any]:
+        _check_id(assessment_id)
+        conn = engine.conn()
+        try:
+            repo.get_assessment(conn, assessment_id)
+            return {"scanner_runs": findings_document(conn, assessment_id)["scanner_runs"]}
+        finally:
+            conn.close()
+
+    @app.get("/api/v1/assessments/{assessment_id}/findings", response_model=None)
+    def findings(
+        assessment_id: str, fmt: Annotated[Literal["json", "sarif"], Query(alias="format")] = "json"
+    ) -> Response:
+        _check_id(assessment_id)
+        conn = engine.conn()
+        try:
+            repo.get_assessment(conn, assessment_id)
+            doc = findings_document(conn, assessment_id)
+        finally:
+            conn.close()
+        body = to_sarif(doc) if fmt == "sarif" else doc
+        return Response(canonical_json(body) + "\n", media_type="application/json")
 
     @app.get("/api/v1/assessments/{assessment_id}/coverage", response_model=None)
     def coverage(

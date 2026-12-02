@@ -8,6 +8,7 @@ names the target snapshot and authorization manifest the coverage belongs to.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from typing import Any
@@ -19,13 +20,97 @@ from safe_framework.standards.coverage import (
     coverage_matrix,
     selection_uncertainties,
 )
-from safe_framework.standards.models import CoverageMatrix, Exclusion, RequirementResult, Uncertainty
+from safe_framework.standards.models import (
+    CoverageMatrix,
+    Exclusion,
+    NormalizedCatalog,
+    RequirementResult,
+    ResultOutcome,
+    Uncertainty,
+)
 from safe_framework.standards.profiles import bound_profile, profile_sha256
 from safe_framework.standards.store import CatalogStore, load_pinned, pinned_catalogs
 from safe_framework.version import MILESTONE, __version__
 
 #: M2 has no verification sources (scanners M3, AI review M4, dynamic testing M5).
 NO_VERIFICATION_REASON = "no verification capability in this build"
+STATIC_NOT_TESTED_REASON = "no implemented check produced a result for this requirement (static scanners only)"
+
+
+def control_results_for(
+    conn: sqlite3.Connection, assessment_id: str, cat: NormalizedCatalog
+) -> list[RequirementResult]:
+    """Results for SAFE-authored controls from the M3 checks that verify them (AC-M3-11).
+
+    * any failing check record → FAIL (with the finding or evidence);
+    * every record passes and the check fully covers the control (``check_scope: full``) → PASS
+      with the scanner evidence;
+    * every record passes but the check covers only part of the control → PARTIALLY VERIFIED,
+      with the uncovered part listed as a gap — a clean scanner result never becomes PASS;
+    * no records (check did not run or found nothing applicable) → no result (NOT TESTED).
+    """
+    if cat.authority.value != "safe-authored":
+        return []
+    epoch_row = conn.execute("SELECT run_epoch FROM assessments WHERE id=?", (assessment_id,)).fetchone()
+    epoch = int(epoch_row["run_epoch"]) if epoch_row else 0
+    rows = conn.execute(
+        "SELECT c.check_id, c.outcome, c.finding_id, c.detail, r.evidence_ids_json FROM control_results c"
+        " JOIN scanner_runs r ON r.id = c.scanner_run_id WHERE c.assessment_id=? AND r.run_epoch=?"
+        " ORDER BY c.check_id, c.path, c.detail",
+        (assessment_id, epoch),
+    ).fetchall()
+    by_check: dict[str, list[sqlite3.Row]] = {}
+    for r in rows:
+        by_check.setdefault(r["check_id"], []).append(r)
+    out: list[RequirementResult] = []
+    for item in cat.items:
+        check = (item.refs.get("check") or (None,))[0]
+        if not item.text or check is None or check not in by_check:
+            continue
+        recs = [r for r in by_check[check] if r["outcome"] in ("pass", "fail")]
+        if not recs:
+            continue
+        evidence = tuple(sorted({e for r in recs for e in json.loads(r["evidence_ids_json"])}))
+        fails = [r for r in recs if r["outcome"] == "fail"]
+        src = f"check {check}"
+        if fails:
+            findings = tuple(sorted({r["finding_id"] for r in fails if r["finding_id"]}))
+            out.append(
+                RequirementResult(
+                    assessment_id=assessment_id,
+                    catalog_id=cat.catalog_id,
+                    requirement_id=item.id,
+                    source=src,
+                    outcome=ResultOutcome.FAIL,
+                    finding_ids=findings,
+                    evidence_ids=evidence,
+                )
+            )
+        elif (item.refs.get("check_scope") or ("partial",))[0] == "full" and evidence:
+            out.append(
+                RequirementResult(
+                    assessment_id=assessment_id,
+                    catalog_id=cat.catalog_id,
+                    requirement_id=item.id,
+                    source=src,
+                    outcome=ResultOutcome.PASS,
+                    evidence_ids=evidence,
+                )
+            )
+        elif evidence:
+            gap = (item.refs.get("procedure") or ("remaining verification steps",))[0]
+            out.append(
+                RequirementResult(
+                    assessment_id=assessment_id,
+                    catalog_id=cat.catalog_id,
+                    requirement_id=item.id,
+                    source=src,
+                    outcome=ResultOutcome.PARTIAL,
+                    evidence_ids=evidence,
+                    gaps=(f"check {check} covers only part of this control; remaining: {gap}"[:400],),
+                )
+            )
+    return out
 
 
 @dataclass(frozen=True)
@@ -91,6 +176,10 @@ def assessment_coverage(
     na_ids = {e.requirement_id for e in na}
     unsure = [u for u in unsure if u.requirement_id not in na_ids]  # a NOT APPLICABLE decision resolves it
     evidence = {r["id"] for r in conn.execute("SELECT id FROM evidence WHERE assessment_id=?", (assessment_id,))}
+    finding_ids = {r["id"] for r in conn.execute("SELECT id FROM findings WHERE assessment_id=?", (assessment_id,))}
+    if results is None:
+        results = control_results_for(conn, assessment_id, cat)
+    results = [r for r in results if r.requirement_id not in na_ids]
     matrix = coverage_matrix(
         assessment_id,
         cat,
@@ -99,7 +188,8 @@ def assessment_coverage(
         results or [],
         uncertain=unsure,
         assessment_evidence_ids=evidence,
-        not_tested_reason=NO_VERIFICATION_REASON,
+        assessment_finding_ids=finding_ids,
+        not_tested_reason=NO_VERIFICATION_REASON if row["mode"] != "static" else STATIC_NOT_TESTED_REASON,
     )
     pin = next(p for p in pinned_catalogs(conn, assessment_id) if p["catalog_id"] == catalog_id)
     binding = {
@@ -119,6 +209,6 @@ def assessment_coverage(
             else None
         ),
         "selection": sel.model_dump(mode="json"),
-        "verification_results": "none (no verification capability in this build)" if not results else "recorded",
+        "verification_results": "recorded (static checks)" if results else "none",
     }
     return AssessmentCoverage(matrix, binding)

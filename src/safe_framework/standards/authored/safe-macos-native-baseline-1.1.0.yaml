@@ -1,11 +1,17 @@
 # SAFE-authored control baseline for native macOS applications.
-# Authority: SAFE (not an official standard). Licence: Apache-2.0 (this repository).
+# Authority: SAFE (not an official standard; not an Apple or OWASP certification). Licence: Apache-2.0.
 # Levels: 1 = every distributed native macOS app; 2 = standard assurance; 3 = hardened.
 # verification: static (source or binary inspection), configuration (signature, entitlements,
 # Info.plist, file metadata), dynamic (observed at run time), manual (reviewer judgement).
-# refs.cwe lists related weaknesses in MITRE CWE; refs are SAFE-authored relations, not official mappings.
+# Each control states when it applies, how it is verified, what evidence is required, and which
+# SAFE check (if any) verifies it. "scope: partial" checks can find violations or record supporting
+# evidence but never establish PASS for the whole control on their own.
+# refs.cwe: related MITRE CWE weaknesses (SAFE-authored relations, validated against CWE 5.0).
+#
+# 1.1.0 (2026-12-02, AC-M3-11 review): SAFE-MAC-SIGN-6 merged into SAFE-MAC-IPC-1 (duplicate);
+# applicability, procedure, evidence and check fields added to every control.
 catalog_id: safe-macos-native-baseline
-version: 1.0.0
+version: 1.1.0
 sections:
   - id: SAFE-MAC-SIGN
     title: Code signing, notarization and the hardened runtime
@@ -15,35 +21,49 @@ sections:
         statement: Every executable component in the application bundle (main executable, helper tools, frameworks, plug-ins, XPC services and login items) is signed with the distributing team's identity, and the signature of the whole bundle validates strictly.
         level: 1
         verification: configuration
+        applies_when: The target is a built application bundle or Mach-O artifact.
+        procedure: Run a strict, deep signature verification of the bundle and record the signing identity and team identifier of every nested executable.
+        evidence: Verification result and per-component signing details from the platform signing tool.
+        check: {id: macos.codesign.verify, scope: full}
         refs: {cwe: [CWE-494]}
       - id: SAFE-MAC-SIGN-2
         title: Distribution outside the Mac App Store is notarized
         statement: Builds distributed outside the Mac App Store are notarized with the notarization ticket stapled, and a Gatekeeper assessment of the distributed artifact accepts it.
         level: 1
         verification: configuration
+        applies_when: The artifact is distributed outside the Mac App Store.
+        procedure: Confirm a stapled notarization ticket is present; an online Gatekeeper assessment is a separate manual step (it contacts Apple).
+        evidence: Signature details showing the stapled ticket; Gatekeeper assessment output when performed.
+        check: {id: macos.codesign.stapled_ticket, scope: partial}
       - id: SAFE-MAC-SIGN-3
         title: Hardened runtime is enabled
         statement: Every executable in the bundle is signed with the hardened runtime enabled.
         level: 1
         verification: configuration
+        applies_when: The target is a built application bundle or Mach-O artifact.
+        procedure: Read the code-signature flags of every executable and confirm the runtime flag.
+        evidence: Code-signature flags per executable.
+        check: {id: macos.codesign.hardened_runtime, scope: full}
       - id: SAFE-MAC-SIGN-4
         title: Release builds are not debuggable
         statement: Release builds do not carry the get-task-allow entitlement or any other entitlement that permits other processes to attach to or inspect the application.
         level: 2
         verification: configuration
+        applies_when: The target is a release build of an application bundle or Mach-O artifact.
+        procedure: Extract the signed entitlements of every executable and look for debugging entitlements.
+        evidence: Signed entitlements per executable.
+        check: {id: macos.entitlements.debuggable, scope: full}
         refs: {cwe: [CWE-489]}
       - id: SAFE-MAC-SIGN-5
         title: Hardened-runtime exceptions are justified
         statement: Hardened-runtime exception entitlements (JIT, unsigned executable memory, DYLD environment variables, disabled library validation, disabled executable page protection) are absent, or each one is limited to the component that needs it and has a documented necessity.
         level: 2
         verification: configuration
+        applies_when: The target is a built application bundle or Mach-O artifact.
+        procedure: Extract signed entitlements; any exception entitlement is reported for a documented-necessity review.
+        evidence: Signed entitlements per executable; the necessity record for each exception.
+        check: {id: macos.entitlements.runtime_exceptions, scope: partial}
         refs: {cwe: [CWE-427, CWE-829]}
-      - id: SAFE-MAC-SIGN-6
-        title: Code-signing requirements pin the team identity
-        statement: Components that trust each other (helpers, XPC services, update installers) verify the peer's code signature against a requirement that pins the expected team identifier and signing identity, not only a bundle identifier.
-        level: 2
-        verification: static
-        refs: {cwe: [CWE-347]}
   - id: SAFE-MAC-ENT
     title: Entitlements, sandbox and privacy permissions
     controls:
@@ -51,50 +71,80 @@ sections:
         title: Entitlements are minimal
         statement: Every entitlement in the signed binaries is required by a documented feature; unused entitlements are removed.
         level: 1
-        verification: configuration
+        verification: manual
+        applies_when: The target is a built application bundle or Mach-O artifact.
+        procedure: Compare the extracted entitlements with the documented feature list.
+        evidence: Signed entitlements and the feature justification for each.
+        check: {id: macos.entitlements.inventory, scope: partial}
         refs: {cwe: [CWE-250]}
       - id: SAFE-MAC-ENT-2
         title: App Sandbox is used where the distribution model allows
         statement: The application adopts the App Sandbox unless a documented feature makes it infeasible, and temporary sandbox exception entitlements are absent or individually justified.
         level: 2
         verification: configuration
+        applies_when: The target is a built application bundle.
+        procedure: Check the app-sandbox entitlement and list temporary-exception entitlements.
+        evidence: Signed entitlements of the main executable.
+        check: {id: macos.entitlements.app_sandbox, scope: partial}
         refs: {cwe: [CWE-250]}
       - id: SAFE-MAC-ENT-3
         title: Privacy-protected access is declared accurately
         statement: Each privacy-protected resource the application accesses has an Info.plist purpose string that accurately describes the use, and no purpose strings are declared for resources the application does not use.
         level: 1
         verification: configuration
+        applies_when: The target contains an application Info.plist.
+        procedure: List declared purpose strings and flag empty or placeholder text; whether each resource is actually used is a manual or dynamic check.
+        evidence: Info.plist purpose-string keys and values.
+        check: {id: macos.infoplist.purpose_strings, scope: partial}
       - id: SAFE-MAC-ENT-4
         title: Permissions are requested at the point of use and denial is handled
         statement: The application requests privacy permissions only when the feature that needs them is used and continues to operate safely, without retry loops or degraded security, when a permission is denied or revoked.
         level: 2
         verification: dynamic
+        applies_when: The application accesses privacy-protected resources.
+        procedure: Exercise each feature with the permission granted, denied and revoked (dynamic testing, M5).
+        evidence: Observed permission prompts and application behaviour per case.
   - id: SAFE-MAC-IPC
     title: Inter-process communication and privileged components
     controls:
       - id: SAFE-MAC-IPC-1
-        title: XPC and Mach services authenticate their clients
-        statement: XPC services, Mach services and privileged helpers verify the connecting client's code-signing identity using the connection's audit token before honouring any request; checks based on process identifiers or process names are not used.
+        title: IPC servers authenticate their clients by code signature
+        statement: XPC services, Mach services and privileged helpers verify the connecting client's code signature from the connection's audit token, against a requirement that pins the expected team identifier and signing identity, before honouring any request; checks based on process identifiers, process names or bundle identifiers alone are not used.
         level: 1
         verification: static
-        refs: {cwe: [CWE-306, CWE-367]}
+        applies_when: The application ships XPC services, Mach services or helper tools that accept connections.
+        procedure: Review the connection-acceptance code for audit-token-based validation and the requirement string it uses; flag process-identifier-based checks.
+        evidence: Source locations of connection acceptance and the code-signing requirement used.
+        check: {id: semgrep.safe.macos.pid-based-client-check, scope: partial}
+        refs: {cwe: [CWE-306, CWE-367, CWE-347]}
       - id: SAFE-MAC-IPC-2
         title: Privileged helpers expose a minimal, validated interface
         statement: Components running with elevated privileges expose only the operations the application needs, validate every argument, and never execute caller-supplied commands, scripts or paths.
         level: 1
-        verification: static
+        verification: manual
+        applies_when: The application ships a component that runs with elevated privileges.
+        procedure: Review the privileged component's interface and argument handling.
+        evidence: Interface definition and review notes per operation.
         refs: {cwe: [CWE-250, CWE-78, CWE-88]}
       - id: SAFE-MAC-IPC-3
         title: Deprecated privilege-escalation interfaces are not used
         statement: Privileged operations do not use deprecated interfaces such as AuthorizationExecuteWithPrivileges or SMJobBless; privileged components are registered through the current service-management interfaces.
         level: 2
         verification: static
+        applies_when: The application performs privileged operations.
+        procedure: Search sources for the deprecated interfaces.
+        evidence: Matching source locations, or the scanned file inventory when none match.
+        check: {id: semgrep.safe.macos.deprecated-privilege-api, scope: partial}
         refs: {cwe: [CWE-477]}
       - id: SAFE-MAC-IPC-4
         title: URL scheme and document handlers treat input as untrusted
         statement: Custom URL scheme handlers, document-type handlers and services-menu providers validate incoming URLs and files and require explicit user confirmation before performing sensitive actions they trigger.
         level: 2
-        verification: static
+        verification: manual
+        applies_when: The application declares URL schemes, document types or services.
+        procedure: List declared handlers from Info.plist and review each handler's validation.
+        evidence: Declared handlers and review notes.
+        check: {id: macos.infoplist.url_handlers, scope: partial}
         refs: {cwe: [CWE-939]}
   - id: SAFE-MAC-DATA
     title: Data protection and secrets
@@ -104,36 +154,56 @@ sections:
         statement: Credentials, tokens and private keys are stored in the Keychain with an accessibility class no broader than the feature requires, never in user defaults, property lists or plain files.
         level: 1
         verification: static
+        applies_when: The application handles credentials, tokens or keys.
+        procedure: Review storage code; flag secrets written to user defaults or property lists.
+        evidence: Source locations of secret storage.
+        check: {id: semgrep.safe.macos.userdefaults-secret, scope: partial}
         refs: {cwe: [CWE-312, CWE-522]}
       - id: SAFE-MAC-DATA-2
         title: No hard-coded secrets in the bundle
         statement: The binaries, resources and configuration files in the bundle contain no hard-coded credentials, API secrets or private keys.
         level: 1
         verification: static
+        applies_when: Always.
+        procedure: Run secret detection over the source snapshot or artifact contents.
+        evidence: Secret-scanner results with redacted matches.
+        check: {id: gitleaks.detect, scope: partial}
         refs: {cwe: [CWE-798]}
       - id: SAFE-MAC-DATA-3
         title: Application data has restrictive permissions
         statement: Files and directories the application creates are readable and writable only by the user that owns them unless sharing is a documented feature, and nothing is written to world-writable locations other than secure temporary directories.
         level: 1
-        verification: configuration
+        verification: dynamic
+        applies_when: The application writes files.
+        procedure: Observe files created at run time and their permissions (dynamic testing, M5).
+        evidence: Paths and modes of created files.
         refs: {cwe: [CWE-276, CWE-732]}
       - id: SAFE-MAC-DATA-4
         title: Temporary files are created securely
         statement: Temporary files and directories are created with unpredictable names in a per-user temporary directory using exclusive-creation interfaces, and are removed when no longer needed.
         level: 2
         verification: static
+        applies_when: The application creates temporary files.
+        procedure: Review temporary-file creation for fixed names and shared locations.
+        evidence: Source locations of temporary-file creation.
         refs: {cwe: [CWE-378, CWE-379, CWE-459]}
       - id: SAFE-MAC-DATA-5
         title: File operations resist link and race attacks
         statement: File operations on paths another user or process can influence refuse to follow symbolic links and operate on file descriptors rather than repeatedly resolving paths.
         level: 2
-        verification: static
+        verification: manual
+        applies_when: The application operates on paths another user or process can influence.
+        procedure: Review file operations on shared locations.
+        evidence: Review notes per operation.
         refs: {cwe: [CWE-59, CWE-367]}
       - id: SAFE-MAC-DATA-6
         title: Logs do not expose sensitive data
         statement: Unified logging and log files mark dynamic values as private by default and never record credentials, tokens or personal data.
         level: 2
         verification: static
+        applies_when: The application logs.
+        procedure: Review log statements for public interpolation of sensitive values.
+        evidence: Source locations of log statements with public values.
         refs: {cwe: [CWE-532]}
   - id: SAFE-MAC-NET
     title: Network communication
@@ -143,18 +213,29 @@ sections:
         statement: The application does not disable App Transport Security globally; any exception is limited to named domains and documented.
         level: 1
         verification: configuration
+        applies_when: The target contains an application Info.plist.
+        procedure: Read the App Transport Security dictionary; the global arbitrary-loads keys must be absent or false.
+        evidence: The App Transport Security dictionary from Info.plist.
+        check: {id: macos.infoplist.ats, scope: full}
         refs: {cwe: [CWE-319]}
       - id: SAFE-MAC-NET-2
         title: TLS certificate validation is not bypassed
         statement: Server trust evaluation is never overridden to accept invalid, self-signed or mismatched certificates outside explicitly configured test builds.
         level: 1
         verification: static
+        applies_when: The application makes TLS connections.
+        procedure: Review authentication-challenge handlers for unconditional trust.
+        evidence: Source locations of trust handling.
+        check: {id: semgrep.safe.macos.trust-all-challenge, scope: partial}
         refs: {cwe: [CWE-295]}
       - id: SAFE-MAC-NET-3
         title: Local listeners are bound and authenticated
         statement: Network listeners opened by the application bind to the loopback interface unless remote access is a documented feature, and authenticate every client.
         level: 2
         verification: dynamic
+        applies_when: The application opens network listeners.
+        procedure: Observe listening sockets and attempt unauthenticated access (dynamic testing, M5).
+        evidence: Listening addresses and access attempts.
         refs: {cwe: [CWE-1327, CWE-306]}
   - id: SAFE-MAC-CODE
     title: Code loading, updates and dependencies
@@ -164,18 +245,30 @@ sections:
         statement: Software updates are retrieved over TLS and their signature and code signature are verified against the publisher's pinned identity before installation.
         level: 1
         verification: static
+        applies_when: The application updates itself.
+        procedure: Identify the update mechanism; for a declared update feed, confirm an HTTPS feed and a pinned public key; review the verification code.
+        evidence: Update configuration and review notes.
+        check: {id: macos.infoplist.update_feed, scope: partial}
         refs: {cwe: [CWE-494, CWE-347]}
       - id: SAFE-MAC-CODE-2
         title: Code is loaded only from protected locations
         statement: The application does not load libraries, bundles, plug-ins or scripts from user-writable, relative or environment-controlled locations, and library validation remains enabled.
         level: 1
-        verification: static
+        verification: configuration
+        applies_when: The target is a built application bundle or Mach-O artifact.
+        procedure: Confirm library validation is not disabled by entitlement and inspect run-path search entries for locations outside the bundle.
+        evidence: Signed entitlements and load commands per executable.
+        check: {id: macos.entitlements.runtime_exceptions, scope: partial}
         refs: {cwe: [CWE-426, CWE-427, CWE-829]}
       - id: SAFE-MAC-CODE-3
         title: Third-party components are inventoried and maintained
         statement: Embedded third-party frameworks and libraries are inventoried with name, version and source, and are checked for known vulnerabilities and maintenance status before each release.
         level: 2
         verification: configuration
+        applies_when: The target has third-party dependencies.
+        procedure: Generate an SBOM and match components against an offline vulnerability database.
+        evidence: CycloneDX SBOM and the vulnerability match results with the database snapshot used.
+        check: {id: osv.scan, scope: partial}
         refs: {cwe: [CWE-1104]}
   - id: SAFE-MAC-PROC
     title: Process execution
@@ -185,16 +278,26 @@ sections:
         statement: Subprocesses are launched with an executable path and an argument vector; untrusted data is never interpolated into a shell command line.
         level: 1
         verification: static
+        applies_when: The application starts subprocesses.
+        procedure: Search for shell invocations and string-built command lines.
+        evidence: Source locations of process creation.
+        check: {id: semgrep.safe.macos.shell-subprocess, scope: partial}
         refs: {cwe: [CWE-78, CWE-88]}
       - id: SAFE-MAC-PROC-2
         title: Executables are invoked by absolute path with a controlled environment
         statement: The application invokes external executables by absolute path and passes them a minimal environment without inherited search-path or dynamic-loader variables.
         level: 2
-        verification: static
+        verification: manual
+        applies_when: The application starts subprocesses.
+        procedure: Review process creation for relative executables and inherited environments.
+        evidence: Review notes per call site.
         refs: {cwe: [CWE-426, CWE-427]}
       - id: SAFE-MAC-PROC-3
         title: Privileged operations are reviewed for least privilege
         statement: A reviewer confirms that every operation performed with elevated privileges is necessary, is reachable only through authenticated interfaces, and cannot be redirected to other files or processes.
         level: 3
         verification: manual
+        applies_when: The application performs privileged operations.
+        procedure: Reviewer walkthrough of each privileged operation.
+        evidence: Signed-off review record.
         refs: {cwe: [CWE-250]}

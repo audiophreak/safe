@@ -12,6 +12,7 @@ Run as: ``python -m safe_framework.engine.runner --assessment ID --epoch N``.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import logging
@@ -38,9 +39,10 @@ from safe_framework.adapters.base import (
 )
 from safe_framework.adapters.fake import SimulatedModelPhaseAdapter, SimulatedScannerAdapter
 from safe_framework.config import SafeConfig
-from safe_framework.engine.planner import PlannedPhase, build_plan
+from safe_framework.engine.planner import PlannedPhase, build_plan, build_static_plan
 from safe_framework.engine.snapshot import (
     create_snapshot,
+    create_tree_snapshot,
     ensure_assessment_dirs,
     verify_snapshot,
 )
@@ -55,6 +57,7 @@ from safe_framework.engine.states import (
 from safe_framework.errors import Conflict, IntegrityViolation, InvalidTransition, SafeError
 from safe_framework.fsutil import (
     UnsafePath,
+    ensure_private_dir,
     make_owned_tempdir,
     read_contained,
     remove_owned_tree,
@@ -64,8 +67,15 @@ from safe_framework.fsutil import (
 from safe_framework.paths import Layout, resolve_evidence_dir, resolve_state_dir
 from safe_framework.policy.manifest import ensure_current, parse_manifest
 from safe_framework.policy.resources import QuotaTracker, below_reserve, require_disk
-from safe_framework.policy.targets import get_target, verify_target
+from safe_framework.policy.targets import get_target, verify_identity, verify_target
 from safe_framework.redaction import redact_text
+from safe_framework.scanners.adapters import ADAPTER_BY_ID, CheckRecord, Outcome, RawFinding, facts_for
+from safe_framework.scanners.execution import Job
+from safe_framework.scanners.findings import Enrichment, persist_scan
+from safe_framework.scanners.interop import validate_cyclonedx
+from safe_framework.scanners.orchestrate import run_adapter, scan_inputs
+from safe_framework.standards import cvss4
+from safe_framework.standards.store import CatalogStore, pinned_catalogs
 from safe_framework.store import repo
 from safe_framework.store.db import connect, write_tx
 from safe_framework.supervision import identity, procinfo
@@ -116,6 +126,8 @@ class Runner:
         self._hb_stop = threading.Event()
         self._last_control_poll = 0.0
         self.simulation = self.cfg.simulation
+        self.mode = str(row["mode"])
+        self._enrichment: Any = None
 
     # ------------------------------------------------------------------ helpers
     def db(self) -> sqlite3.Connection:
@@ -387,7 +399,7 @@ class Runner:
         ensure_assessment_dirs(self.adir)
         self.tmpdir = make_owned_tempdir(self.adir / "tmp", f"e{self.epoch}-")
         self.quota = QuotaTracker(self.adir, self.cfg.storage.assessment_quota_bytes)
-        plan = build_plan(self.depth, self.simulation)
+        plan = build_static_plan(self.depth) if self.mode == "static" else build_plan(self.depth, self.simulation)
         self._materialize_plan(plan)
         if self.simulation.crash_runner_after_prepare and self.epoch == 1:
             os.kill(os.getpid(), signal.SIGKILL)
@@ -698,6 +710,9 @@ class Runner:
             return self._preflight(ctx)
         if pp.spec.key == "snapshot":
             return self._snapshot(ctx)
+        unit_adapter = self.db().execute("SELECT adapter FROM work_units WHERE id=?", (ctx.work_unit_id,)).fetchone()
+        if unit_adapter is not None and str(unit_adapter["adapter"]).startswith("scan:"):
+            return self._scan(ctx, str(unit_adapter["adapter"])[5:])
         adapter: ScannerAdapter
         adapter = SimulatedModelPhaseAdapter(self.cfg.ai) if pp.spec.kind == "model" else SimulatedScannerAdapter()
         return adapter.run(ctx)
@@ -767,6 +782,8 @@ class Runner:
                 (digest, repo.dumps(result.data), now, unit_id),
             )
             conn.execute("UPDATE assessments SET last_progress_at=?, updated_at=? WHERE id=?", (now, now, self.aid))
+            if "scan" in result.data:
+                self._persist_scan(conn, unit_id, result.data["scan"])
             repo.append_event(
                 conn,
                 self.aid,
@@ -783,6 +800,140 @@ class Runner:
             )
             repo.write_checkpoint(conn, self.aid, self.epoch, f"unit {u['phase_key']}/{u['unit_key']} succeeded")
 
+    # ------------------------------------------------------------------ scanners (M3)
+    def _scan(self, ctx: WorkContext, adapter_id: str) -> WorkResult:
+        """Run one sandboxed scanner over the verified, read-only snapshot."""
+        conn = self.db()
+        row = repo.get_assessment(conn, self.aid)
+        target = get_target(conn, row["target_id"])
+        verify_snapshot(self.adir, self.snapshot_sha256, self.cfg.storage.max_file_bytes)
+        adapter = ADAPTER_BY_ID[adapter_id]
+        facts = facts_for(self.adir / "snapshot", target.kind)
+        job_dir = self.adir / "scans" / f"{adapter_id}-e{self.epoch}-a{ctx.attempt}-{repo.new_id('job')[4:]}"
+        ensure_private_dir(self.adir / "scans")
+
+        def run_job(job: Job) -> tuple[list[dict[str, Any]], bool, bool]:
+            out = ctx.host.run_process(job.worker_argv(), timeout_s=min(job.limits.wall_seconds, ctx.timeout_s))
+            return out.records, out.termination == "timeout", out.termination == "cancelled"
+
+        run = run_adapter(adapter, self.layout, facts, job_dir, run_job)
+        verify_snapshot(self.adir, self.snapshot_sha256, self.cfg.storage.max_file_bytes)  # scanners cannot modify it
+        if run.outcome == Outcome.CANCELLED:
+            raise AdapterError(AdapterErrorClass.CANCELLED, run.result.reason)
+        evidence_ids: list[str] = []
+        for name, path in sorted(run.result.raw_files.items()):
+            ref = ctx.host.store_evidence(
+                f"{adapter_id}-{name}",
+                path.read_bytes(),
+                kind="scanner_output",
+                sensitivity="confidential",
+                simulated=False,
+            )
+            evidence_ids.append(ref.evidence_id)
+        coverage = dict(run.result.coverage)
+        sbom = run.result.artifacts.get("sbom")
+        if sbom is not None:
+            try:
+                errors = validate_cyclonedx(self.layout, json.loads(sbom.read_bytes()))
+                coverage["sbom_schema_validation"] = (
+                    "valid (CycloneDX 1.7 official schema)" if not errors else errors[:5]
+                )
+            except SafeError as exc:
+                coverage["sbom_schema_validation"] = f"not validated: {exc.message}"
+        limitations = (
+            []
+            if run.outcome in (Outcome.SUCCEEDED_CLEAN, Outcome.SUCCEEDED_FINDINGS)
+            else [f"{ctx.phase_key}/{adapter_id}: {run.outcome.value} ({run.result.reason})"]
+        )
+        return WorkResult(
+            data={
+                "scan": {
+                    "adapter_id": adapter_id,
+                    "tool_id": run.tool_id,
+                    "tool_version": run.tool_version,
+                    "tool_sha256": run.tool_sha256,
+                    "outcome": run.outcome.value,
+                    "reason": run.result.reason,
+                    "coverage": coverage,
+                    "inputs": run.inputs,
+                    "evidence_ids": evidence_ids,
+                    "findings": [dataclasses.asdict(f) for f in run.result.findings],
+                    "checks": [dataclasses.asdict(c) for c in run.result.checks],
+                }
+            },
+            simulated=False,
+            limitations=limitations,
+            evidence_ids=evidence_ids,
+        )
+
+    def _enrichment_for(self, conn: sqlite3.Connection) -> Enrichment:
+        if self._enrichment is None:
+            store = CatalogStore(self.layout.state_dir)
+            cwe = None
+            for pin in pinned_catalogs(conn, self.aid):
+                if pin["catalog_id"] == "mitre-cwe":
+                    cwe = store.load(conn, "mitre-cwe", pin["version"])
+            tables = None
+            trow = conn.execute(
+                "SELECT version FROM standards_catalogs WHERE catalog_id='first-cvss-v4-tables' AND synthetic=0"
+                " ORDER BY imported_at DESC LIMIT 1"
+            ).fetchone()
+            if trow is not None:
+                cat = store.load(conn, "first-cvss-v4-tables", trow["version"])
+                tables = cvss4.CvssTables.from_catalog_data(cat.data, source=f"{cat.catalog_id}@{cat.version}")
+            osv = scan_inputs(self.layout)[1].get("osv-db")
+            self._enrichment = Enrichment(cwe, tables, str(osv.get("version")) if isinstance(osv, dict) else None)
+        result: Enrichment = self._enrichment
+        return result
+
+    def _persist_scan(self, conn: sqlite3.Connection, unit_id: str, scan: dict[str, Any]) -> None:
+        run_id = repo.new_id("scn")
+        conn.execute(
+            "INSERT INTO scanner_runs(id, assessment_id, work_unit_id, run_epoch, adapter_id, tool_id, tool_version,"
+            " tool_sha256, inputs_json, outcome, reason, coverage_json, evidence_ids_json, sandbox_profile_sha256,"
+            " snapshot_sha256, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                run_id,
+                self.aid,
+                unit_id,
+                self.epoch,
+                scan["adapter_id"],
+                scan["tool_id"],
+                scan["tool_version"],
+                scan["tool_sha256"],
+                repo.dumps(scan["inputs"]),
+                scan["outcome"],
+                scan["reason"][:500],
+                repo.dumps(scan["coverage"]),
+                repo.dumps(scan["evidence_ids"]),
+                (scan["inputs"] or {}).get("sandbox_profile_sha256"),
+                self.snapshot_sha256,
+                now_iso(),
+            ),
+        )
+        findings = [
+            RawFinding(
+                **{
+                    **f,
+                    **{
+                        k: tuple(f[k]) if k != "cvss_vectors" else tuple(tuple(x) for x in f[k])
+                        for k in ("cwe_claimed", "cve", "advisories", "cvss_vectors")
+                    },
+                }
+            )
+            for f in scan["findings"]
+        ]
+        checks = [CheckRecord(**c) for c in scan["checks"]]
+        persist_scan(
+            conn,
+            assessment_id=self.aid,
+            run_id=run_id,
+            findings=findings,
+            checks=checks,
+            evidence_id=scan["evidence_ids"][0] if scan["evidence_ids"] else None,
+            enrichment=self._enrichment_for(conn),
+        )
+
     # ------------------------------------------------------------------ builtin phases
     def _preflight(self, ctx: WorkContext) -> WorkResult:
         conn = self.db()
@@ -790,6 +941,7 @@ class Runner:
         disk = require_disk(self.layout.evidence_dir, self.cfg.storage)
         target = get_target(conn, row["target_id"])
         verify_target(target)
+        identity = verify_identity(conn, target, self.aid)  # TGT-09: re-verified immediately before execution
         manifest_state = "none"
         mrow = conn.execute(
             "SELECT content_json, sha256 FROM authorization_manifests WHERE assessment_id=?"
@@ -805,6 +957,8 @@ class Runner:
             data={
                 "disk_ok": True,
                 "target_verified": True,
+                "target_kind": target.kind,
+                "target_identity_sha256": target.identity_sha256 if identity is not None else None,
                 "manifest": manifest_state,
                 "config_sha256": row["config_sha256"],
             },
@@ -833,7 +987,18 @@ class Runner:
             ctx.host.emit("warning", {"warning": "incomplete snapshot quarantined", "path": dest.name}, level="warning")
         assert self.quota is not None  # noqa: S101
         repo_path = verify_target(target)
-        res = create_snapshot(repo_path, row["snapshot_commit"], self.adir, self.quota, self.cfg.storage.max_file_bytes)
+        if target.kind in ("artifact", "container_image"):
+            res = create_tree_snapshot(
+                repo_path,
+                self.adir,
+                self.quota,
+                self.cfg.storage.max_file_bytes,
+                label={"target_kind": target.kind, "identity": target.identity},
+            )
+        else:
+            res = create_snapshot(
+                repo_path, row["snapshot_commit"], self.adir, self.quota, self.cfg.storage.max_file_bytes
+            )
         with write_tx(conn):
             repo.assert_epoch(conn, self.aid, self.epoch)
             conn.execute("UPDATE assessments SET snapshot_sha256=? WHERE id=?", (res.sha256, self.aid))
@@ -865,6 +1030,18 @@ class Runner:
             (self.aid, PhaseState.SUCCEEDED_WITH_GAPS.value),
         ).fetchall()
         limitations += [f"{g['phase_key']}: completed with gaps" for g in gaps]
+        if self.mode == "static":
+            for r in conn.execute(
+                "SELECT adapter_id, outcome, reason FROM scanner_runs WHERE assessment_id=? AND run_epoch=?"
+                " ORDER BY adapter_id",
+                (self.aid, self.epoch),
+            ):
+                if r["outcome"] not in ("succeeded_clean", "succeeded_findings"):
+                    limitations.append(f"{r['adapter_id']}: {r['outcome']} ({r['reason']})")
+            limitations.append(
+                "static analysis only: no AI review, no dynamic testing; scanner results never establish that a "
+                "requirement is met (security_verdict NOT_ASSESSED until M7 gate policies)"
+            )
         if failed_phase is not None:
             final = A.FAILED
             reason = f"required phase {failed_phase} failed"

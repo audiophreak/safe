@@ -1,0 +1,128 @@
+# SAFE scanner tool manifest (M3; owner decision D4, 2026-12-02).
+# Every entry is an official, free distribution pinned to an exact version and SHA-256 taken from
+# the publisher's checksum file or GitHub's asset digest. Versions respect the project's two-week
+# release-age buffer (released before 2026-11-18). Tools are installed by `safe tools install` into
+# a SAFE-managed directory (default <state>/tools, override SAFE_TOOLS_DIR); nothing is installed
+# globally, no sudo, no Homebrew changes. Downloads are HTTPS-only from the listed hosts.
+manifest_version: 1
+tools:
+  - id: gitleaks
+    title: Gitleaks
+    version: 8.30.1
+    licence: MIT
+    kind: archive
+    source_url: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
+    expected_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+    publisher_integrity: SHA-256 from gitleaks_8.30.1_checksums.txt (release asset)
+    max_bytes: 67108864
+    executable: gitleaks
+    archive_members: [gitleaks]
+    disciplines: [secrets]
+    network: none
+  - id: osv-scanner
+    title: OSV-Scanner
+    version: 2.7.1
+    licence: Apache-2.0
+    kind: binary
+    source_url: https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_darwin_arm64
+    expected_sha256: b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3
+    publisher_integrity: SHA-256 from osv-scanner_SHA256SUMS (release asset) and GitHub asset digest
+    max_bytes: 134217728
+    executable: osv-scanner
+    disciplines: [sca]
+    network: offline database only (online queries send package names and versions; disabled)
+  - id: syft
+    title: Syft
+    version: 1.57.2
+    licence: Apache-2.0
+    kind: archive
+    source_url: https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_darwin_arm64.tar.gz
+    expected_sha256: 38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224
+    publisher_integrity: SHA-256 from syft_1.57.2_checksums.txt (its Sigstore bundle is not verified; no cosign installed)
+    max_bytes: 134217728
+    executable: syft
+    archive_members: [syft]
+    disciplines: [sbom]
+    network: none
+  - id: shellcheck
+    title: ShellCheck
+    version: 0.11.0
+    licence: GPL-3.0-only (invoked as a separate program)
+    kind: archive
+    source_url: https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.gz
+    expected_sha256: 339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f
+    publisher_integrity: GitHub asset digest (the project publishes no checksum file)
+    max_bytes: 67108864
+    executable: shellcheck
+    archive_members: [shellcheck-v0.11.0/shellcheck]
+    disciplines: [sast]
+    network: none
+  - id: semgrep
+    title: Semgrep Community Edition
+    version: 1.185.0
+    licence: LGPL-2.1-or-later (engine)
+    kind: python
+    requirements: semgrep.txt
+    module: semgrep
+    entry: semgrep.console_scripts.pysemgrep:main
+    publisher_integrity: every wheel pinned by SHA-256 (requirements/semgrep.txt) from PyPI
+    disciplines: [sast]
+    network: none (local rules only; metrics, version checks and registry disabled)
+  - id: bandit
+    title: Bandit
+    version: 1.9.4
+    licence: Apache-2.0
+    kind: python
+    requirements: bandit.txt
+    module: bandit
+    publisher_integrity: every wheel pinned by SHA-256 (requirements/bandit.txt) from PyPI
+    disciplines: [sast]
+    network: none
+data:
+  - id: semgrep-rules
+    title: Semgrep community rules (subset used by SAFE)
+    version: 311ca4e9ba59d700624539bf658e3d29b134ee77
+    licence: Semgrep Rules License v1.0 (local use; not redistributed by SAFE)
+    kind: archive
+    source_url: https://codeload.github.com/semgrep/semgrep-rules/tar.gz/311ca4e9ba59d700624539bf658e3d29b134ee77
+    expected_sha256: cf2f8d7276a4de7490ef668ea07f6bcbd76b23bb20e2321730973829cf0af69f  # recorded at first acquisition 2026-12-02 (GitHub-generated tarball)
+    publisher_integrity: Git commit id (content-addressed tree); tarball hash recorded at acquisition
+    max_bytes: 104857600
+    archive_prefixes: [python/, javascript/, bash/, generic/secrets/]
+  - id: cyclonedx-schema
+    title: CycloneDX 1.7 JSON Schema (with referenced SPDX and JSF schemas)
+    version: 1.7.2
+    licence: Apache-2.0
+    kind: files
+    files:
+      bom-1.7.schema.json: https://raw.githubusercontent.com/CycloneDX/specification/349314a9d7671d7d2ca5b711a725f49a73979da6/schema/bom-1.7.schema.json
+      spdx.schema.json: https://raw.githubusercontent.com/CycloneDX/specification/349314a9d7671d7d2ca5b711a725f49a73979da6/schema/spdx.schema.json
+      jsf-0.82.schema.json: https://raw.githubusercontent.com/CycloneDX/specification/349314a9d7671d7d2ca5b711a725f49a73979da6/schema/jsf-0.82.schema.json
+    publisher_integrity: Git commit id of tag 1.7.2
+    max_bytes: 4194304
+  - id: sarif-schema
+    title: SARIF 2.1.0 JSON Schema (OASIS, errata 01)
+    version: 2.1.0-errata01
+    licence: OASIS IPR policy (schema)
+    kind: files
+    files:
+      sarif-schema-2.1.0.json: https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json
+    publisher_integrity: OASIS publication (no checksum published)
+    max_bytes: 4194304
+  - id: osv-db
+    title: OSV offline vulnerability databases
+    version: snapshot
+    licence: CC-BY-4.0 (OSV data; individual advisories carry their own terms)
+    kind: osv-db
+    ecosystems: [PyPI, npm, Go, crates.io]
+    source_url: https://osv-vulnerabilities.storage.googleapis.com
+    publisher_integrity: MD5 from the storage service's x-goog-hash header; snapshot SHA-256 recorded and bound to each assessment
+    max_bytes: 536870912
+hosts:
+  - github.com
+  - objects.githubusercontent.com
+  - release-assets.githubusercontent.com
+  - raw.githubusercontent.com
+  - codeload.github.com
+  - docs.oasis-open.org
+  - osv-vulnerabilities.storage.googleapis.com

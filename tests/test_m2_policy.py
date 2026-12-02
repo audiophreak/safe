@@ -98,16 +98,17 @@ def _reasons(cap: Capability, target: PlanTarget, policy: PolicyLevel) -> set[Ex
     return set(entry.reasons)
 
 
-def test_nothing_runs_in_m2_and_says_why() -> None:
+def test_only_m3_static_capabilities_run_and_the_rest_say_why() -> None:
     plan = compute_effective_plan(
         set(Capability),
         [PlanTarget(target_identity_id="tid_src001", kind=TargetKind.SOURCE_REPOSITORY)],
         P.P1,
     )
-    assert not any(e.runs_in_this_build for e in plan)
-    assert all(e.coverage_state == "NOT_TESTED" and e.reasons for e in plan)
-    sast = next(e for e in plan if e.capability is Capability.SAST)
-    assert sast.permitted and sast.reasons == (ExclusionReason.NOT_IMPLEMENTED_IN_THIS_BUILD,)
+    running = {e.capability for e in plan if e.runs_in_this_build}
+    assert running == {Capability.SAST, Capability.SCA, Capability.SECRETS, Capability.IAC_CONFIG}
+    assert all(e.coverage_state == "NOT_TESTED" and e.reasons for e in plan if e.capability not in running)
+    ai = next(e for e in plan if e.capability is Capability.AI_WHITEBOX_REVIEW)
+    assert ai.reasons == (ExclusionReason.NOT_IMPLEMENTED_IN_THIS_BUILD,)
 
 
 def test_production_restrictions_in_plan() -> None:

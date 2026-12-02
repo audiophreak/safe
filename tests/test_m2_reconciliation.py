@@ -332,12 +332,12 @@ def test_packaged_baselines_import_and_are_labelled(engine: Engine) -> None:
     _import_baselines(engine)
     conn = engine.conn()
     try:
-        mac = CatalogStore(engine.layout.state_dir).load(conn, "safe-macos-native-baseline", "1.0.0")
+        mac = CatalogStore(engine.layout.state_dir).load(conn, "safe-macos-native-baseline", "1.1.0")
     finally:
         conn.close()
     assert mac.authority.value == "safe-authored" and not mac.synthetic
     controls = [i for i in mac.items if i.text]
-    assert len(controls) == 29 and all(
+    assert len(controls) == 28 and all(
         i.levels and i.tags[0] in ("static", "configuration", "dynamic", "manual") for i in controls
     )
     store = CatalogStore(engine.layout.state_dir)
@@ -377,8 +377,8 @@ def test_profile_binding_coverage_and_immutability(engine: Engine, target: str) 
     try:
         cov = assessment_coverage(store, conn, aid, "safe-macos-native-baseline")
         s = cov.matrix.summary()
-        assert s["selected"] == 28 and s["denominator"] == 28 and s["uncertain"] == 4  # L1+L2 controls
-        assert s["counts"]["NOT TESTED"] == 28 and s["verified"]["percent"] == "0.0"
+        assert s["selected"] == 27 and s["denominator"] == 27 and s["uncertain"] == 4  # L1+L2 controls
+        assert s["counts"]["NOT TESTED"] == 27 and s["verified"]["percent"] == "0.0"
         assert cov.binding["applicability_profile"]["profile_id"] == "macos-native-app"
         la = assessment_coverage(store, conn, aid, "safe-shell-launchagent-baseline").matrix.summary()
         assert la["selected"] == 17 and la["uncertain"] == 8  # SH L1+L2 9, LA L1+L2 8
@@ -470,12 +470,12 @@ def test_verify_detects_tampering(engine: Engine) -> None:
     conn = engine.conn()
     try:
         assert store.verify(conn) == []
-        orig = store.root / "safe-macos-native-baseline" / "1.0.0" / "original.yaml"
+        orig = store.root / "safe-macos-native-baseline" / "1.1.0" / "original.yaml"
         orig.write_bytes(orig.read_bytes() + b"# tampered\n")
         problems = store.verify(conn)
     finally:
         conn.close()
-    assert problems == [{"catalog": "safe-macos-native-baseline@1.0.0", "problem": "original artifact hash mismatch"}]
+    assert problems == [{"catalog": "safe-macos-native-baseline@1.1.0", "problem": "original artifact hash mismatch"}]
 
 
 def test_verify_handles_multi_file_bundles(engine: Engine) -> None:
@@ -571,7 +571,7 @@ def test_cli_builtin_import_exports_verify_and_records(engine: Engine, target: s
     )
     assert code == 2 and "never overwritten" in err["error"]["message"]
     code, summ = jrun("standards", "coverage", aid, "--catalog", "safe-macos-native-baseline")
-    assert summ["summary"]["uncertain"] == 1 and summ["summary"]["denominator"] == 29
+    assert summ["summary"]["uncertain"] == 1 and summ["summary"]["denominator"] == 28
     code, v = jrun("standards", "verify")
     assert code == 0 and v["problems"] == []
 
@@ -588,7 +588,7 @@ def test_api_standards_and_coverage_are_read_only_views(engine: Engine, target: 
     r = client.get("/api/v1/standards")
     assert r.status_code == 200 and {d["catalog_id"] for d in r.json()["descriptors"]} == set(load_descriptors())
     r = client.get(f"/api/v1/assessments/{row['id']}/coverage", params={"catalog": "safe-macos-native-baseline"})
-    assert r.status_code == 200 and r.json()["summary"]["denominator"] == 29
+    assert r.status_code == 200 and r.json()["summary"]["denominator"] == 28
     r = client.get(
         f"/api/v1/assessments/{row['id']}/coverage", params={"catalog": "safe-macos-native-baseline", "format": "csv"}
     )

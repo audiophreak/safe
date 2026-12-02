@@ -365,7 +365,101 @@ V3 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3)
+#: A statement handled by ``migrate`` itself: increments ``PRAGMA schema_version`` after a
+#: documented ``writable_schema`` edit of a CHECK constraint (SQLite "other kinds of table schema
+#: changes"). Part of the checksum like any other statement.
+BUMP_SCHEMA_VERSION = "-- SAFE:bump_schema_version"
+
+V4 = Migration(
+    version=4,
+    name="M3 static assessments, target kinds, scanner runs, findings and control results",
+    statements=(
+        # Static (real scanner) assessments; the security verdict stays NOT_ASSESSED until M7 gates.
+        "PRAGMA writable_schema=ON",
+        """UPDATE sqlite_schema SET sql = replace(sql, "CHECK (mode IN ('simulated'))",
+           "CHECK (mode IN ('simulated','static'))") WHERE type = 'table' AND name = 'assessments'""",
+        BUMP_SCHEMA_VERSION,
+        "PRAGMA writable_schema=OFF",
+        """ALTER TABLE targets ADD COLUMN kind TEXT NOT NULL DEFAULT 'source_repository'
+           CHECK (kind IN ('source_repository','git_revision','artifact','container_image'))""",
+        "ALTER TABLE targets ADD COLUMN identity_json TEXT",
+        "ALTER TABLE targets ADD COLUMN identity_sha256 TEXT",
+        """CREATE TABLE scanner_runs (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            work_unit_id TEXT REFERENCES work_units(id),
+            run_epoch INTEGER NOT NULL,
+            adapter_id TEXT NOT NULL,
+            tool_id TEXT,
+            tool_version TEXT,
+            tool_sha256 TEXT,
+            inputs_json TEXT NOT NULL,
+            outcome TEXT NOT NULL CHECK (outcome IN ('succeeded_findings','succeeded_clean','partial',
+                'tool_error','timeout','cancelled','unsupported','unavailable','containment_unavailable',
+                'not_authorized')),
+            reason TEXT NOT NULL,
+            coverage_json TEXT NOT NULL,
+            evidence_ids_json TEXT NOT NULL,
+            sandbox_profile_sha256 TEXT,
+            snapshot_sha256 TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX scanner_runs_assessment ON scanner_runs(assessment_id)",
+        """CREATE TABLE findings (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            fingerprint TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('scanner_observation','source_confirmed','suspected_vulnerability')),
+            discipline TEXT NOT NULL,
+            title TEXT NOT NULL,
+            severity TEXT NOT NULL CHECK (severity IN ('critical','high','medium','low','info')),
+            path TEXT,
+            start_line INTEGER,
+            end_line INTEGER,
+            cwe_claimed_json TEXT NOT NULL,
+            cwe_json TEXT NOT NULL,
+            cwe_status TEXT NOT NULL,
+            cve_json TEXT NOT NULL,
+            cvss_json TEXT,
+            detail_json TEXT NOT NULL,
+            first_seen_run TEXT NOT NULL REFERENCES scanner_runs(id),
+            created_at TEXT NOT NULL,
+            UNIQUE (assessment_id, fingerprint)
+        )""",
+        """CREATE TABLE finding_observations (
+            finding_id TEXT NOT NULL REFERENCES findings(id),
+            scanner_run_id TEXT NOT NULL REFERENCES scanner_runs(id),
+            tool_rule TEXT NOT NULL,
+            observation_sha256 TEXT NOT NULL,
+            raw_json TEXT NOT NULL,
+            evidence_id TEXT,
+            PRIMARY KEY (finding_id, scanner_run_id, observation_sha256)
+        )""",
+        """CREATE TABLE control_results (
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            scanner_run_id TEXT NOT NULL REFERENCES scanner_runs(id),
+            check_id TEXT NOT NULL,
+            path TEXT NOT NULL,
+            outcome TEXT NOT NULL CHECK (outcome IN ('pass','fail','observation')),
+            detail TEXT NOT NULL,
+            finding_id TEXT REFERENCES findings(id),
+            evidence_id TEXT,
+            PRIMARY KEY (assessment_id, scanner_run_id, check_id, path, detail)
+        )""",
+        """CREATE TABLE target_identity_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            target_id TEXT NOT NULL REFERENCES targets(id),
+            assessment_id TEXT,
+            expected_sha256 TEXT,
+            observed_sha256 TEXT,
+            result TEXT NOT NULL CHECK (result IN ('verified','changed_refused')),
+            detail TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )""",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -433,6 +527,10 @@ def migrate(
     for m in pending:
         with write_tx(conn):
             for stmt in m.statements:
+                if stmt == BUMP_SCHEMA_VERSION:
+                    v = int(conn.execute("PRAGMA schema_version").fetchone()[0])
+                    conn.execute(f"PRAGMA schema_version={v + 1}")
+                    continue
                 conn.execute(stmt)
             conn.execute(
                 "INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?,?,?,?)",

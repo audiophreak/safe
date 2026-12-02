@@ -1,13 +1,13 @@
 # SAFE-authored baseline (not an official standard), shipped in the package and hash-pinned.
 catalog_id: safe-macos-native-baseline
 title: SAFE native macOS application security baseline
-version: 1.0.0
+version: 1.1.0
 status: final
 kind: controls
 authority: safe-authored
-source_url: https://github.com/audiophreak/safe/blob/main/src/safe_framework/standards/authored/safe-macos-native-baseline-1.0.0.yaml
+source_url: https://github.com/audiophreak/safe/blob/main/src/safe_framework/standards/authored/safe-macos-native-baseline-1.1.0.yaml
 homepage: https://github.com/audiophreak/safe
-expected_sha256: f62270cb7dc4c1ddc1b8dad506ba113c6fe9ee757a14d1f8ecf146cbaa70c176
+expected_sha256: 770fb4d122f78e9b9d2bd66fbe35533ccd8c6d346ec4adf768b99e6866c7e78a
 artifact_format: yaml
 licence: Apache-2.0
 attribution: "SAFE-authored control baseline, SAFE contributors, Apache-2.0. Not an official standard."
@@ -15,6 +15,6 @@ redistribution: permitted_with_attribution
 vendored: true
 parser: safe_controls_yaml
 parser_options:
-  package_file: safe-macos-native-baseline-1.0.0.yaml
-expected_item_count: 36
-notes: "36 items = 7 sections + 29 controls."
+  package_file: safe-macos-native-baseline-1.1.0.yaml
+expected_item_count: 35
+notes: "35 items = 7 sections + 28 controls. Reviewed under AC-M3-11 on 2026-12-02 (see docs/safe-baselines-review.md)."
