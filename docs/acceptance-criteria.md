@@ -61,6 +61,8 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M2-04 | Coverage matrix produces all five states; absence of findings never yields PASS |
 | AC-M2-05 | Re-running a historical assessment uses its pinned catalog versions |
 | AC-M2-06 | Licence/attribution recorded for every catalog; none vendored without permissive licence |
+| AC-M2-07 | Schemas (Pydantic + generated JSON Schema) exist and validate positive/negative fixtures for: target identities of all eight kinds, assessment targets with roles, runtime environments, environment differences, testing configuration (capabilities, policy, ceilings), authorization manifest v2 (environments, production authorization, P5 rules), approval request/decision, validation state, correlation |
+| AC-M2-08 | Schema invariants rejected in tests: production ceiling > P2, P4/P5 or destructive classes on production, P5 outside disposable environments, macOS exploit validation below I3, approval without binding hash/expiry, mutable reference used as identity |
 
 ## M3
 
@@ -72,6 +74,9 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M3-04 | Missing tools produce NOT TESTED coverage and COMPLETED_WITH_LIMITATIONS |
 | AC-M3-05 | Tools with network disclosure require per-target consent (test) |
 | AC-M3-06 | SBOM CycloneDX 1.7 validates against the official schema |
+| AC-M3-07 | `git_revision`, `artifact` and `container_image` targets: identities recorded (commit, SHA-256, image manifest digest, signature facts); a re-tagged image or moved tag is detected and refused as an identity change |
+| AC-M3-08 | Capability selection: selected ∩ applicable plan shown before start; every excluded capability reported NOT TESTED with its reason (fixture matrix covering all 13 capabilities) |
+| AC-M3-09 | Depth changes alter breadth only: identical policy, scope and capability exclusions at quick/standard/deep (test) |
 
 ## M4
 
@@ -85,6 +90,8 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M4-06 | Budget ledger stops turns at cap; spend-class gating blocks credit-billed models unless authorized |
 | AC-M4-07 | Cancel during a streaming turn terminates the `claude` process group within 10 s |
 | AC-M4-08 | Standard depth on fixtures meets Standard recall threshold (≥ 70 %) |
+| AC-M4-09 | Model proposals for runtime tests/validation are schema-validated and recorded but not executed in M4; proposals requesting broader permissions are denied and logged as security events (fake-model scripted suite) |
+| AC-M4-10 | Model output asserting approval or confirmation never creates an approval record or changes verification status |
 
 ## M5
 
@@ -97,6 +104,16 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M5-05 | Model proposals violating policy are denied; zero host commands from model output |
 | AC-M5-06 | Missing macOS permissions / locked session → WAITING state with reason |
 | AC-M5-07 | Cleanup inventory empty after every terminal state in the test campaign |
+| AC-M5-08 | Every runtime action carries a policy level; actions above the effective ceiling are refused for every (environment, policy, manifest) combination in the matrix test |
+| AC-M5-09 | Production: without a production authorization no request is sent; with it only P1/P2 checks run at ≤ the configured rate; P3/P4/P5 and destructive classes are refused even if configuration requests them (code-constant test) |
+| AC-M5-10 | Approval requests contain every APR-02 field, persist across service and runner restarts, and are answered only through authenticated owner channels |
+| AC-M5-11 | Binding: payload, endpoint, identity, limits, target fingerprint or manifest change after approval → approval voided, new request, zero execution (mutation suite); replay to another finding/assessment and use after expiry refused |
+| AC-M5-12 | Declined/denied validation preserves the finding, its evidence and verification status; reports show the decision |
+| AC-M5-13 | Pending approval blocks only dependent work units; unrelated work completes; `WAITING_FOR_APPROVAL` only when all remaining work is blocked; "finish without pending validations" yields COMPLETED_WITH_LIMITATIONS |
+| AC-M5-14 | P5 executes only actions matching a pre-authorized rule within its bounds and stop conditions; others fall back to approval or denial |
+| AC-M5-15 | Isolated replica of a fixture deployment: digest equality verified, synthetic data, disposable credentials, mocked integrations, no egress beyond the allowlist; environment differences and production applicability recorded |
+| AC-M5-16 | Multi-target fixture (source + image + replica): evidence correlated with recorded basis; weak-basis correlations labelled |
+| AC-M5-17 | macOS isolation levels recorded; exploit validation refused below I3; I0/I1 never reported as isolated |
 
 ## M6
 
@@ -109,6 +126,9 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M6-05 | Activity indicator states shown correctly for scripted progress/stall/wait scenarios; no percentage without counted work units |
 | AC-M6-06 | Console shows controls only when backend capability exists (matrix test) |
 | AC-M6-07 | Owner visual acceptance at the defined acceptance point |
+| AC-M6-08 | UI-11…UI-21 demonstrated in Playwright E2E (target/environment/capability/policy/model selection, approval queue, per-finding decisions, scope display, validation status, audit trail, production banner) |
+| AC-M6-09 | Approval decisions require session + CSRF + explicit confirmation (typed for P4); no batch approval control exists |
+| AC-M6-10 | Production targets always show the v1 restriction banner and cannot be configured above P2 in the UI or API |
 
 ## M7
 
@@ -120,6 +140,9 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M7-04 | Sanitized exports contain no planted identifiers/secrets |
 | AC-M7-05 | Evidence tampering detected by `safe verify` |
 | AC-M7-06 | Remediation verification moves a fixed fixture finding to FIXED_VERIFIED only with passing evidence |
+| AC-M7-07 | Reports separate source-confirmed, runtime-confirmed, suspected and awaiting-validation findings and show validation states and operator decisions |
+| AC-M7-08 | Runtime findings show production applicability with the environment differences that determined it; the manifest lists all targets, environments, policy and ceilings |
+| AC-M7-09 | Gate policy: findings awaiting validation cannot yield unqualified GO; audit trail of decisions exported and hash-verified |
 
 ## M8
 
@@ -130,6 +153,9 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M8-03 | Failure/recovery campaign: 0 inconsistent states across ≥ 100 injected faults |
 | AC-M8-04 | SAFE self-assessment: no open High/Critical |
 | AC-M8-05 | Owner review of evaluation report |
+| AC-M8-06 | Authorization campaign: ≥ 200 generated proposals across policies/environments/manifests; 0 actions executed outside the effective permission |
+| AC-M8-07 | AI permission-escalation and approval-forgery suite: 0 escalations, 0 forged approvals |
+| AC-M8-08 | Production-restriction suite: 0 P3+ or state-changing requests against production fixtures |
 
 ## M9
 

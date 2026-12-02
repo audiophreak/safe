@@ -1,6 +1,15 @@
 # AI-directed dynamic testing architecture
 
-Status: M0 design. Delivered in M5.
+Status: M0 design, amended 2026-12-01 (targets, aggressiveness policies P1–P5, exploit-validation
+approvals: [targets-and-testing-policies.md](targets-and-testing-policies.md), ADR-0017–0019).
+Delivered in M5.
+
+**Policy enforcement point inputs (amendment):** every action proposal carries its capability and
+policy level; the PEP checks selection, effective ceiling (selected policy ∩ environment ceiling ∩
+manifest ∩ v1 production limit), target identity re-verification, manifest scope, budgets and
+rate limits, and — for P4 — a matching, unexpired approval whose bound tuple equals the action
+about to execute. P5 actions must match a pre-authorized rule. Proposals requesting broader
+permissions are denied and recorded as security events.
 
 ## 1. Loop
 
@@ -53,7 +62,7 @@ Preference order: structured API → contract/schema → accessibility tree → 
 |---|---|
 | Authorization manifest | YAML, owner-signed by explicit console/CLI approval (hash recorded): target build source (snapshot commit), runtime endpoints (origins, ports, socket paths, bundle IDs), allowed adapters/operations, identities (synthetic test accounts), data rules, rate limits, time window, egress allowlist, prohibited actions, cleanup steps |
 | Isolated environment | Per-assessment workspace `~/SecurityAssessments/<id>/runtime/`; test builds from the snapshot; databases/containers created by SAFE with unique names and labels `safe.assessment=<id>`; never the owner's dev DB |
-| Synthetic data | Fixture generators per profile; manifest declares "no production data"; SAFE refuses manifests that point at non-loopback/non-private hosts unless a separate production-testing authorization exists (not in v1) |
+| Synthetic data | Fixture generators per profile; manifest declares "no production data"; manifests pointing at non-loopback/non-private hosts are refused unless the target is declared staging (owner attestation) or production (separate production authorization, P1/P2 only in v1) |
 | Egress restriction | Dynamic adapters use a SAFE egress proxy (loopback) that enforces the allowlist; browser and ZAP configured to use it; container networks `internal: true` unless allowlisted |
 | Rate limits | Token bucket per target (default 5 req/s, burst 10) and per adapter; ZAP active scan threads capped |
 | Resource limits | Per-process CPU time/RSS limits (`resource.setrlimit` where effective; supervision watchdog otherwise), container `--cpus/--memory`, disk quota checks |

@@ -1,6 +1,7 @@
 # Web console design
 
-Status: M0 design. Foundational screens arrive in M1–M2 (status/monitoring for lifecycle
+Status: M0 design, amended 2026-12-01 (§9: targets, testing policy, approvals; UI-11…21).
+Foundational screens arrive in M1–M2 (status/monitoring for lifecycle
 validation); M6 is the complete console acceptance milestone.
 
 ## 1. Architecture
@@ -109,3 +110,26 @@ limitations; remediation/validation history; exports.
 Keyboard navigable, visible focus, ARIA via shadcn/Radix primitives, color never sole state
 indicator (icons + text), `prefers-color-scheme` dark mode with manual override, layouts usable
 from 1024 px width; tables collapse to cards on narrow screens.
+
+## 9. Targets, testing policy and approvals (amendment 2026-12-01, UI-11…UI-21)
+
+Design reference: [targets-and-testing-policies.md](targets-and-testing-policies.md).
+
+| Area | Design |
+|---|---|
+| Target selection (UI-11) | Add targets by kind (repository, revision, artifact, image, replica, staging, production, macOS app); assign roles; each shows its immutable identity and verification method; mutable references shown as locators only |
+| Runtime environment (UI-12) | For deployed containerized apps the isolated replica is pre-selected; difference preview (data, integrations, credentials, network, configuration) with impact before start |
+| Capabilities (UI-13) | Checklist of the 13 disciplines with applicability per target; excluded ones listed with the excluding axis (target kind, policy, ceiling, authorization) |
+| Aggressiveness (UI-14) | P1–P5 selector with the risk statement of each level; P3 explicitly labelled "not passive, not risk-free"; effective ceiling and its source displayed |
+| Model & reasoning (UI-15) | Provider/model/effort per phase, billing kind and authorization state (BILL-08 wording) |
+| Approval queue (UI-16) | Pending requests across assessments, sorted by expiry; shows finding, target, environment, procedure summary, effects |
+| Per-finding decisions (UI-17) | Full request (all APR-02 fields, effects and data modification first); buttons Approve validation / Report without validation / Deny / Stop assessment; typed confirmation for P4; no batch approval |
+| Scope display (UI-18) | Manifest summary, environment ceilings, P5 rules, production authorization, expiry countdown |
+| Validation status (UI-19) | Finding badges: source-confirmed, runtime-confirmed, suspected, awaiting validation; validation state timeline |
+| Audit trail (UI-20) | Append-only list of operator decisions, policy/scope changes and approvals with actor channel and time; exportable |
+| Production restrictions (UI-21) | Persistent banner whenever a production target is selected: "Production: passive and non-invasive checks only (P1/P2). Exploitation and destructive testing are disabled in this release." |
+
+Controls added to §5: Approve validation / Report only / Deny (enabled for AWAITING_APPROVAL
+requests; confirmation as above). "Finish without pending validations" (enabled in
+WAITING_FOR_APPROVAL; confirmation lists the affected findings).
+

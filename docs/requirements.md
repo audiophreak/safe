@@ -1,6 +1,8 @@
 # Requirements
 
-Status: M0 baseline, 2026-12-01; M1 additions (BILL, INT) 2026-12-01 from owner decisions D3/D5. Requirement IDs are stable and referenced by
+Status: M0 baseline, 2026-12-01; M1 additions (BILL, INT) 2026-12-01 from owner decisions D3/D5;
+targets/testing-policy amendment (TGT, CAP, POL, APR, AIDYN, UI-11…21, EVD-07…09) 2026-12-01 —
+design only, see [targets-and-testing-policies.md](targets-and-testing-policies.md). Requirement IDs are stable and referenced by
 [requirements-traceability.md](requirements-traceability.md) and
 [acceptance-criteria.md](acceptance-criteria.md). Keywords: **MUST** (mandatory for v1.0.0),
 **SHOULD** (recommended for v1.0.0, deviation documented), **MAY** (optional/future).
@@ -76,6 +78,17 @@ No credentials, local environment files, private instruction files or runtime st
 | UI-08 | Results: summary, gate, grouped findings, references, confirmed vs suspected, evidence, confidence, CVSS, remediation, regression tests, threat model, supply chain, ASVS matrix, coverage, limitations, history; search/filter/sort; export MD/JSON/CSV/HTML/SARIF | MUST |
 | UI-09 | Settings areas listed in [web-console-design.md](web-console-design.md) §6; no credentials in browser storage | MUST |
 | UI-10 | Responsive, dark-mode capable, accessible (WCAG 2.2 AA target) | SHOULD |
+| UI-11 | Assessment target selection: multiple authorized targets with roles and recorded identities | MUST |
+| UI-12 | Runtime environment selection with replica-first recommendation and environment-difference preview | MUST |
+| UI-13 | Testing capability selection showing applicability and the reason for every exclusion | MUST |
+| UI-14 | Testing aggressiveness selection (P1–P5) with the risk statement and the effective ceiling | MUST |
+| UI-15 | Model and reasoning (effort) selection per phase | MUST |
+| UI-16 | Pending approval queue across assessments | MUST |
+| UI-17 | Per-finding approve / report-only / deny controls showing the full approval request; typed confirmation for exploit validation | MUST |
+| UI-18 | Authorized testing scope display (manifest, environment ceilings, P5 rules, expiry) | MUST |
+| UI-19 | Exploit validation status per finding (validation state) | MUST |
+| UI-20 | Audit trail of operator decisions (approvals, denials, policy and scope changes) | MUST |
+| UI-21 | Clear, persistent production-testing restrictions whenever a production target is selected | MUST |
 
 ### 3.4 Lifecycle and supervision (LC)
 
@@ -136,9 +149,70 @@ No credentials, local environment files, private instruction files or runtime st
 | DYN-01 | AI-directed hypothesis → bounded test → evidence → evaluation → adaptation loop | MUST |
 | DYN-02 | Adapters: HTTP/REST, OpenAPI, Playwright browser, ZAP, schema-based API testing, local process, filesystem (isolated), process/IPC/socket observation, regression tests | MUST |
 | DYN-03 | Native macOS app and GUI automation adapters with permission detection | SHOULD (v1: accessibility-tree and process-level; visual GUI automation MAY) |
-| DYN-04 | Authorization manifest, isolated environment, synthetic data, egress allowlist, rate limits, resource limits, timeouts, controlled storage, cleanup, target validation | MUST |
+| DYN-04 | Authorization manifest, isolated environment, synthetic data, egress allowlist, rate limits, resource limits, timeouts, controlled storage, cleanup, target validation. Isolation and synthetic data are mandatory for P3+ actions; P1/P2 actions on staging/production follow POL-06/POL-07 (amended 2026-12-01) | MUST |
 | DYN-05 | Model output alone never confirms a finding; engine enforces tools and targets | MUST |
-| DYN-06 | WAITING_FOR_APPROVAL when human authorization or a macOS permission is required | MUST |
+| DYN-06 | WAITING_FOR_APPROVAL when human authorization or a macOS permission is required (refined by APR-10: only when no other authorized work remains) | MUST |
+
+### 3.6a Assessment targets (TGT)
+
+| ID | Requirement | Level |
+|---|---|---|
+| TGT-01 | Target kinds: source repository, immutable Git commit/release, executable/artifact, container image, isolated replica of a deployed application, staging environment, explicitly authorized production environment, isolated native macOS application | MUST |
+| TGT-02 | Record exact target identities: Git commits (and tag/release), artifact SHA-256 and code-signature facts, image manifest digests, runtime fingerprints, runtime configuration fingerprints | MUST |
+| TGT-03 | One assessment may include several authorized targets with roles (source, build, runtime, reference) and correlate evidence across them with an explicit correlation basis | MUST |
+| TGT-04 | Record environmental differences (code, artifact, configuration, flags, data, integrations, credentials, network, scale, platform/virtualization, time-dependent state) with impact, and rate each runtime finding's production applicability | MUST |
+| TGT-05 | For deployed containerized applications prefer an isolated replica of the exact deployed release: digest-pinned images, synthetic data, disposable credentials, mocked external integrations, restricted network | MUST |
+| TGT-06 | Native macOS applications: isolated test builds and, where appropriate, disposable macOS virtualization; record isolation level I0–I3; never equate process supervision or separate processes with security isolation | MUST |
+| TGT-07 | Re-verify runtime target identity before runtime actions; block actions on mismatch | MUST |
+| TGT-08 | Evidence and findings reference the target identities they derive from | MUST |
+
+### 3.6b Testing capabilities (CAP)
+
+| ID | Requirement | Level |
+|---|---|---|
+| CAP-01 | Operator-selectable disciplines: SAST, SCA, secrets detection, infrastructure/configuration analysis, container scanning, DAST, IAST (where supported), API security testing, fuzz testing, AI-assisted white-box review, AI-directed adversarial testing, controlled exploit validation, security regression testing | MUST |
+| CAP-02 | Compute the effective plan as selection ∩ applicability ∩ policy ∩ environment ceiling ∩ authorization; show it before start | MUST |
+| CAP-03 | Every selected but excluded capability is reported NOT TESTED with the excluding reason; never silently omitted or reported as passed | MUST |
+| CAP-04 | Assessment depth is independent of capability selection, aggressiveness and authorization; depth never raises policy or widens scope | MUST |
+| CAP-05 | IAST only on instrumented builds in isolated environments, never in production | MUST |
+
+### 3.6c Testing aggressiveness policies (POL)
+
+| ID | Requirement | Level |
+|---|---|---|
+| POL-01 | Five policies: P1 passive observation, P2 non-invasive verification, P3 active vulnerability discovery without additional exploit validation, P4 interactive exploit validation with operator approval, P5 autonomous exploit validation within explicitly pre-authorized bounded rules of engagement | MUST |
+| POL-02 | Active discovery (P3) is never represented as passive or risk-free; the operator sees the risk statement of the selected level | MUST |
+| POL-03 | Every runtime action carries a policy level; the engine refuses actions above the effective ceiling (selected policy ∩ environment ceiling ∩ manifest) | MUST |
+| POL-04 | Environment ceilings enforced in code: staging ≤ P4; P5 only in disposable, digest-pinned environments; macOS I0/I1 ≤ P2, I2 ≤ P3, I3 ≤ P5 | MUST |
+| POL-05 | Production testing requires a separate production authorization and defaults to P1 | MUST |
+| POL-06 | Production testing is restricted to passive and non-invasive checks (≤ P2) in v1; production exploitation (P4/P5), active discovery (P3) and destructive testing are disabled in the initial release by a code constant | MUST |
+| POL-07 | P1/P2 on staging/production: safe methods only, no attack payloads, no real user credentials, conservative rate limits, abort on error or rate-limit bursts | MUST |
+| POL-08 | P5 pre-authorization specifies technique classes, targets, maximum actions, data constraints, time window and stop conditions; actions outside fall back to approval or denial | MUST |
+| POL-09 | Destructive testing (data destruction outside disposable environments, denial of service, persistence, lateral movement) is not offered in v1 | MUST |
+
+### 3.6d Exploit-validation approvals (APR)
+
+| ID | Requirement | Level |
+|---|---|---|
+| APR-01 | Proposals for validation requiring authorization create a persistent approval request (survives restarts) | MUST |
+| APR-02 | Request contents: finding id, existing evidence, preliminary severity and confidence, proposed procedure, target identity and environment, required permissions, expected effects, potential side effects, data modification expectations, resource limits, scope and expiry | MUST |
+| APR-03 | Operator decisions: approve controlled validation, report without additional validation, deny, stop the assessment | MUST |
+| APR-04 | Approval binds the exact action (canonical procedure hash), target snapshot/identity, environment, authorization manifest hash, policy and limits; recomputed before execution | MUST |
+| APR-05 | Material changes to the proposed action void the approval and require renewed authorization | MUST |
+| APR-06 | Approvals are single use by default, expire, and never transfer between assessments or targets | MUST |
+| APR-07 | Only authenticated owner channels decide approvals; model, target and scanner output can never create, change or answer them | MUST |
+| APR-08 | Declined or denied validation preserves the finding and its existing evidence | MUST |
+| APR-09 | Every request, decision and execution is recorded in an append-only audit trail and the assessment manifest | MUST |
+| APR-10 | Unrelated authorized work continues while individual findings await approval; the assessment waits only when nothing else is runnable; the operator can finish without pending validations | MUST |
+
+### 3.6e AI-directed dynamic testing (AIDYN)
+
+| ID | Requirement | Level |
+|---|---|---|
+| AIDYN-01 | The selected high-reasoning model can propose adaptive runtime tests, interpret actual results, correlate runtime behaviour with source code and recommend further validation | MUST |
+| AIDYN-02 | SAFE independently enforces every execution policy and authorization boundary for model proposals | MUST |
+| AIDYN-03 | The model cannot expand its own permissions (manifest, policy, capabilities, ceilings, egress, budgets, tools, approvals); escalation attempts are denied and recorded as security events | MUST |
+| AIDYN-04 | Model interpretation never confirms a finding; runtime confirmation follows engine evidence rules | MUST |
 
 ### 3.7 Profiles (PROF)
 
@@ -174,6 +248,9 @@ No credentials, local environment files, private instruction files or runtime st
 | EVD-04 | Evidence hashing, provenance, normalization, deduplication, traceability | MUST |
 | EVD-05 | ASVS requirement-level PASS / FAIL / NOT APPLICABLE / NOT TESTED / PARTIALLY VERIFIED | MUST |
 | EVD-06 | Never claim compliance from absence of findings | MUST |
+| EVD-07 | Distinguish source-confirmed, runtime-confirmed, suspected and awaiting-validation findings | MUST |
+| EVD-08 | Findings carry a validation state independent of the verification status | MUST |
+| EVD-09 | Runtime findings carry production applicability and the environment differences that determined it | MUST |
 | GATE-01 | GO, CONDITIONAL GO, NO-GO, INSUFFICIENT EVIDENCE with default blocking policy | MUST |
 | GATE-02 | Risk acceptance with rationale, owner, date, scope, expiry/review | MUST |
 | GATE-03 | Never deploys or authorizes production releases | MUST |
@@ -215,5 +292,8 @@ No credentials, local environment files, private instruction files or runtime st
 
 - Multi-user or networked deployment; remote agents; cloud hosting.
 - Automatic deployment or release authorization.
-- Testing of production systems or third-party services.
+- Testing of third-party services. Production systems: only separately authorized passive and
+  non-invasive checks (POL-05/06); production exploitation and destructive testing are excluded
+  from v1 (amended 2026-12-01).
+- Destructive, denial-of-service and load testing.
 - Representing any result as a certification or compliance attestation.

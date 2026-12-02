@@ -11,18 +11,27 @@ it runs. The engine enforces them in code; documentation is not the control.
 3. **Model use** on a target requires the target's AI data policy (`ai_allowed: true`,
    provider list) — sending private source to a provider is a data-disclosure decision.
 4. **Dynamic testing** requires an authorization manifest approved for that assessment (hash
-   recorded), naming isolated, owner-controlled targets. Depth never implies authorization.
-5. Approvals are per assessment and per action class; they do not carry over.
+   recorded), naming owner-controlled targets and the permitted aggressiveness ceiling. Depth never
+   implies authorization; aggressiveness policies P1–P5 are capped per environment
+   ([targets-and-testing-policies.md](targets-and-testing-policies.md) §4).
+5. Approvals are per assessment and per action class; they do not carry over. Exploit-validation
+   approvals bind the exact action, target identity, environment and manifest (ADR-0019).
+6. **Production** targets need a separate production authorization and are limited to passive and
+   non-invasive checks (P1/P2) in v1; exploitation and destructive testing of production are
+   disabled in the initial release (amendment 2026-12-01, ADR-0018).
 
 ## 2. Hard prohibitions (engine-enforced)
 
-- No testing of production instances, third-party services, external API providers, production
-  infrastructure, or any host not in the manifest egress allowlist.
+- No testing of third-party services, external API providers or any host not in the manifest
+  egress allowlist. No active discovery (P3), exploit validation (P4/P5) or destructive testing
+  of production in v1; production P1/P2 checks only under a separate production authorization.
 - No use of real user credentials, production data, live provider keys.
 - No destructive actions against the owner's real environment: no edits to live repositories,
   global Claude configuration, shell configuration, launchd registrations not created by SAFE,
   TCC/security settings.
-- No arbitrary host command execution from model output.
+- No arbitrary host command execution from model output; no model-initiated expansion of
+  permissions, scope, policy level, budgets or approvals (AIDYN-03).
+- No denial-of-service, load, persistence or lateral-movement testing in v1.
 - No signalling of processes SAFE did not start.
 - No publication of findings anywhere. Exports are local files.
 - No paid API or usage-credit spend without recorded authorization and a cap.

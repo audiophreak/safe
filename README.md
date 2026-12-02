@@ -68,6 +68,8 @@ Naming: product **SAFE**, command `safe`, web interface **SAFE Console**, Python
 | Local API (M1) | [docs/local-api.md](docs/local-api.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Known limitations | [docs/known-limitations.md](docs/known-limitations.md) |
+| Targets, testing policies, exploit approvals (design) | [docs/targets-and-testing-policies.md](docs/targets-and-testing-policies.md) |
+| Risk register | [docs/risk-register.md](docs/risk-register.md) |
 | Development & local validation | [docs/development.md](docs/development.md) |
 | Naming and workspace migration | [docs/naming-and-migration.md](docs/naming-and-migration.md) |
 | Third-party licensing | [docs/third-party-licensing.md](docs/third-party-licensing.md) |

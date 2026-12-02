@@ -97,3 +97,10 @@ def test_artifact_scanning(prc: ModuleType, tmp_path: Path) -> None:
     found = kinds(prc.check_artifacts(tmp_path, []))
     assert {"home-directory-path", "forbidden-file"} <= found
     assert kinds(prc.check_artifacts(tmp_path / "missing", [])) == {"artifact-directory-missing"}
+
+
+def test_generic_hostnames_are_not_identifiers(prc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(prc.socket, "gethostname", lambda: "Mac.local")
+    assert "hostname" not in prc.local_identifiers()
+    monkeypatch.setattr(prc.socket, "gethostname", lambda: "alices-workstation.local")
+    assert prc.local_identifiers()["hostname"] == "alices-workstation"

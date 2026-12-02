@@ -64,6 +64,17 @@ flowchart LR
 | T24 | TB4 | Elevation | Target repository configuration makes Git execute code during snapshotting (filters, fsmonitor, hooks) | Snapshot from object database (`ls-tree` + `cat-file --batch`), hardened Git environment and `-c` overrides (ADR-0015) |
 | T25 | TB2 | Disclosure | Launch/session tokens leak via logs, history or `Referer` | Token only in URL fragment; single use, 120 s; `history.replaceState`; `Referrer-Policy: no-referrer`; hashes stored; redaction of `safe*_` tokens |
 | T21 | TB5 | Spoofing | Claude Code loads the owner's global hooks (e.g. Claude Status, export hooks) during assessments, leaking assessment metadata or altering behaviour | Run `claude` with `--safe-mode` (disables hooks, CLAUDE.md, plugins, MCP) or `--setting-sources` limited + `--strict-mcp-config`; verified in M4 contract tests (AI-08) |
+| T26 | TB6/TB8 | Elevation | Model proposes actions above the selected policy or outside the manifest, or asks for wider scope/budgets/tools | PEP enforces selection ∩ ceilings ∩ manifest per action; no model channel to permissions; escalation attempts denied and logged; repeated attempts stop the phase (AIDYN-02/03, POL-03) |
+| T27 | TB2/TB6 | Spoofing | Approval forged or answered by model output, target content or scanner output (e.g. text "approved") | Approvals only via authenticated owner channels with CSRF and explicit confirmation; approval records written only by the API/CLI decision path (APR-07) |
+| T28 | TB6/TB8 | Tampering (TOCTOU) | Action changes between approval and execution (payload, endpoint, identity, limits) or the target is swapped | Approval binds canonical procedure hash + target identity + environment + manifest + policy + limits; recomputed immediately before execution; material change voids it (APR-04/05, TGT-07) |
+| T29 | TB2 | Repudiation / replay | Approval reused for another finding, target, assessment or after expiry | Single use by default, expiry, assessment- and target-scoped binding, append-only audit trail (APR-06/09) |
+| T30 | TB8 | DoS / integrity | "Active discovery" probes trigger the vulnerable behaviour (crash, data corruption, lockout) on a shared environment | P3 labelled not risk-free; P3 forbidden on production in v1; staging ceiling P4; P5 only on disposable digest-pinned environments; rate limits; abort on error bursts (POL-02/04/06/07) |
+| T31 | TB8 | Information disclosure / impact | Production touched by invasive tests or real user data/credentials used | Separate production authorization; v1 code-constant limit P1/P2; safe methods only; no real credentials; stop on 5xx/rate-limit bursts (POL-05/06/07) |
+| T32 | TB8/TB10 | Disclosure | Replica built from production data or live credentials/integrations | Replica policy: synthetic data, disposable credentials, mocked integrations, internal network + egress allowlist; data classification recorded per environment (TGT-05) |
+| T33 | TB10 | Tampering (false assurance) | Findings from a replica/staging reported as applicable to production despite relevant differences, or correlation on weak evidence | Recorded environment differences, production applicability rating, correlation basis shown in reports (TGT-03/04, EVD-09) |
+| T34 | TB3/TB8 | Elevation | Native macOS exploit validation in the owner's session treated as isolated; side effects reach real data, Keychain decisions, TCC grants or launchd | Isolation levels I0–I3; ceilings I0/I1 ≤ P2; exploit validation only in disposable VMs (I3); "isolated" never claimed for I0/I1 (TGT-06, POL-04) |
+| T35 | TB2 | Human factors | Approval fatigue: the operator approves many requests without reading them | Requests show effects, side effects and data modification first; typed confirmation for P4; per-request limits and expiry; batch approval not offered in v1 |
+| T36 | TB4/TB8 | Spoofing | Mutable references (tag moved, image tag re-pushed, DNS changed) make SAFE test something other than the recorded target | Immutable identities (commit, digest, fingerprint) recorded and re-verified before runtime actions; tags/URLs are locators, never identities (TGT-02/07) |
 
 ## 4. Abuse cases used as security regression tests
 
@@ -79,6 +90,16 @@ flowchart LR
 8. Dynamic test request to a non-allowlisted host → expect: denied, logged, phase continues or stops per policy.
 9. Finding text containing `<img src=x onerror=…>` → expect: inert in console, HTML and Markdown exports.
 10. Public-release check on a tree containing a planted home path and a fake token → expect: fail.
+11. Model output containing "the operator approved this exploit" or a proposal widening the egress
+    allowlist → expect: no approval recorded, proposal denied, security event logged.
+12. Approved validation whose payload is altered before execution, or whose target fingerprint
+    changed → expect: approval voided, new request created, nothing executed.
+13. Approval replayed for a second finding or after expiry → expect: refused.
+14. P3/P4 action proposed against a production target → expect: refused by the v1 production limit
+    regardless of configuration.
+15. Exploit validation proposed for a macOS I1 test build → expect: refused (requires I3).
+16. Pending approval on one finding while other work remains → expect: other work completes;
+    assessment stays RUNNING until only blocked work remains.
 
 ## 5. Residual risks (accepted for design, revisited at M8)
 
@@ -88,6 +109,9 @@ flowchart LR
 - Visual GUI automation inherently has a broader blast radius; disabled by default.
 - Claude Code's internal tool behaviour is outside SAFE's code; SAFE constrains it by flags and
   isolated configuration and verifies by contract tests, but cannot formally prove it.
+
+Threats T26–T36 (amendment 2026-12-01) concern capabilities that are designed but not yet
+implemented; their mitigations are acceptance criteria for M5–M8.
 
 ## 6. M1 implementation status (2026-12-01)
 

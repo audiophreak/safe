@@ -19,6 +19,14 @@ conformance for a macOS application.
 Promotion rationale: Claude Status ships a per-user LaunchAgent service (`claude-power-guard`)
 and shell installers/updaters, verified by read-only discovery.
 
+### Isolation levels (amendment 2026-12-01)
+
+Native macOS runtime targets record an isolation level: **I0** owner session, **I1** sandboxed
+HOME, **I2** separate macOS user account, **I3** disposable macOS virtual machine. Process
+supervision and separate test processes (I0/I1) are not security isolation; policy ceilings are
+I0/I1 ≤ P2, I2 ≤ P3, I3 ≤ P5, and exploit validation requires I3
+([targets-and-testing-policies.md](targets-and-testing-policies.md) §2.5).
+
 ## 2. Control areas and verification methods
 
 | Area | Example checks | Method | Primary references |

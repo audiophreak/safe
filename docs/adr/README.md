@@ -18,6 +18,9 @@
 | [ADR-0014](0014-shared-controller-and-local-sessions.md) | Shared engine controller; sessions and launch tokens in the state database | Accepted (M1) |
 | [ADR-0015](0015-snapshots-from-git-objects.md) | Target snapshots built from the Git object database | Accepted (M1) |
 | [ADR-0016](0016-model-billing-and-provider-independence.md) | Fail-closed model billing authorization; provider-independent integration (D3/D5) | Accepted for M1 |
+| [ADR-0017](0017-assessment-target-model.md) | Assessment target model, environments and multi-target correlation | Accepted as design (impl. M2–M5) |
+| [ADR-0018](0018-capabilities-and-aggressiveness-policies.md) | Testing capabilities and aggressiveness policies independent of depth and authorization | Accepted as design (impl. M2–M5) |
+| [ADR-0019](0019-exploit-validation-approvals.md) | Exploit-validation approval requests bound to the exact action | Accepted as design (impl. M2–M6) |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
 

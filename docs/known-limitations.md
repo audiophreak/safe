@@ -24,6 +24,12 @@ claim. Items marked **[future]** are planned for a later milestone.
 9. **No LaunchAgent**, `safe migrate`, `backup/restore`, `data purge`, `uninstall`. Migrations run
    automatically (with backup) when SAFE opens the database. **[future: M6/M9]**
 
+10a. **Targets, testing policies and exploit-validation approvals** (requirements amendment
+    2026-12-01: TGT, CAP, POL, APR, AIDYN) are **designed only**. M1 registers source repositories
+    only, has no aggressiveness levels, no runtime testing and no approval requests; its manifest
+    validator still accepts only loopback/private/test hosts. Schemas arrive in M2, operations in
+    M3–M7, validation in M8. **[future]**
+
 ## Security limitations
 
 10. **Same-user malware is out of scope.** Software running as your macOS user can read the state

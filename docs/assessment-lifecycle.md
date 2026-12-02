@@ -109,3 +109,12 @@ timestamp, monotonic time, redacted payload. SSE clients resume with `Last-Event
 Approval requests are records with: requested action, reason, risk, scope, requester (engine
 phase), expiry. Approvals are made only by the owner via console or CLI (`safe approve ID` /
 `safe reject ID`); model output can never create an approval. Pending approvals survive restarts.
+
+**Amendment 2026-12-01 (ADR-0019, design; implemented in M5):** exploit-validation approvals are
+per finding and per exact action (full field list and binding rules in
+[targets-and-testing-policies.md](targets-and-testing-policies.md) §5). A pending approval puts only
+the dependent work units into `BLOCKED_APPROVAL`; the assessment stays `RUNNING` while other
+authorized work remains and enters `WAITING_FOR_APPROVAL` only when every remaining unit is blocked.
+Operator decisions: approve, report without validation, deny, stop. "Finish without pending
+validations" expires open requests and yields `COMPLETED_WITH_LIMITATIONS`. Testing aggressiveness
+(P1–P5) and capability selection are independent of the depth table in §3 (ADR-0018).

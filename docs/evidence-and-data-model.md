@@ -1,7 +1,10 @@
 # Evidence and data model
 
-Status: M0 design. Pydantic models are the source of truth from M1; JSON Schemas (2020-12) are
-generated into `schemas/` and versioned.
+Status: M0 design, amended 2026-12-01 for multi-target assessments, testing policies and
+exploit-validation approvals (logical model in [targets-and-testing-policies.md](targets-and-testing-policies.md)
+§6; schemas in M2). Pydantic models are the source of truth from M1; JSON Schemas (2020-12) are
+generated into `schemas/` and versioned. M1 implements the operational subset listed in
+[m1-implementation.md](m1-implementation.md) §3.
 
 ## 1. Entities
 
@@ -22,6 +25,14 @@ erDiagram
     ASSESSMENT ||--o{ REQUIREMENT_RESULT : "coverage"
     REQUIREMENT_RESULT }o--|| CATALOG_REQUIREMENT : "of"
     ASSESSMENT ||--o{ APPROVAL : requests
+    ASSESSMENT ||--o{ ASSESSMENT_TARGET : "includes (role)"
+    ASSESSMENT_TARGET }o--|| TARGET_IDENTITY : "refers to"
+    TARGET_IDENTITY ||--o{ RUNTIME_ENVIRONMENT : "runs in"
+    RUNTIME_ENVIRONMENT ||--o{ ENVIRONMENT_DIFFERENCE : "differs by"
+    FINDING ||--o{ APPROVAL : "validation proposed"
+    APPROVAL ||--o{ APPROVAL_DECISION : "decided by"
+    APPROVAL ||--o| VALIDATION_EXECUTION : executes
+    FINDING ||--o{ CORRELATION : "cross-target evidence"
     ASSESSMENT ||--o{ MODEL_SESSION : uses
     ASSESSMENT ||--|| GATE_DECISION : "results in"
 ```
@@ -32,7 +43,11 @@ erDiagram
 |---|---|---|
 | `finding_id` | string | Stable: `SAFE-` + base32(sha256(target_id, rule/category, normalized location, root-cause key))[:16]; stable across assessments of the same target for dedupe and history |
 | `assessment_id` | ULID | |
-| `target` | {id, commit, snapshot_sha256} | |
+| `target` | {id, commit, snapshot_sha256} | Primary target; see `target_identity_ids` for multi-target findings |
+| `target_identity_ids[]` | refs | Every target identity whose evidence supports the finding (TGT-08) |
+| `validation_state` | enum (§3a) | Engine-assigned; independent of `verification_status` (EVD-08) |
+| `production_applicability` | applies_as_tested / likely_applies / uncertain / not_applicable_to_production | Runtime findings only (EVD-09) |
+| `environment_difference_ids[]` | refs | Differences that determined the applicability rating |
 | `component` | string | From architecture discovery |
 | `locations[]` | {path (snapshot-relative), start_line, end_line, snippet_hash} | Paths validated to exist in snapshot |
 | `title`, `description` | text | Plain text/Markdown (sanitized) |
@@ -67,6 +82,16 @@ erDiagram
 Additional lifecycle statuses: `FIXED_PENDING_VERIFICATION`, `FIXED_VERIFIED`, `RISK_ACCEPTED`,
 `FALSE_POSITIVE` (with justification and reviewer).
 
+## 3a. Validation state (exploit-validation workflow)
+
+`NOT_REQUESTED → AWAITING_APPROVAL → APPROVED → VALIDATING → VALIDATED | REFUTED | INCONCLUSIVE`,
+plus `DECLINED_REPORT_ONLY`, `DENIED`, `EXPIRED`, `SUPERSEDED`, `CANCELLED`. Reports group findings
+as **source-confirmed** (`CONFIRMED_SOURCE`), **runtime-confirmed** (`CONFIRMED_RUNTIME`),
+**suspected** (`SUSPECTED`, `SCANNER_OBSERVATION`) and **awaiting validation** (validation state
+`AWAITING_APPROVAL`/`APPROVED`/`VALIDATING`). `VALIDATED` moves a finding to `CONFIRMED_RUNTIME` only
+when the dynamic evidence rules are met; declining or denying validation never removes evidence or
+downgrades the verification status (APR-08).
+
 ## 4. Evidence
 
 - Stored content-addressed: `~/SecurityAssessments/<id>/evidence/sha256/<aa>/<hash>` (0400) with
@@ -90,7 +115,13 @@ Additional lifecycle statuses: `FIXED_PENDING_VERIFICATION`, `FIXED_VERIFIED`, `
 ```yaml
 safe_version: 1.0.0
 assessment_id: 01J...            # ULID
-target: {id, display_name, commit, ref, snapshot_sha256, working_tree_included: false}
+target: {id, display_name, commit, ref, snapshot_sha256, working_tree_included: false}   # primary
+targets: [{identity_id, kind, role, immutable_identity, environment_class, isolation_level}]
+environments: [{id, class, config_fingerprint, data: synthetic|masked|production,
+                integrations: {name: live|mocked|disabled}, differences: [...]}]
+testing: {depth, capabilities_selected[], effective_plan[], policy, effective_ceiling,
+          ceiling_source: environment|manifest|production_v1_limit}
+approvals: [{approval_id, finding_id, procedure_sha256, decision, decided_at, channel}]
 configuration: {depth, profiles[], baseline, phases[], limits, config_sha256}
 standards: [{catalog: owasp-asvs, version: 5.0.0, status: final, sha256}]
 tools: [{id: gitleaks, version, path_sha256, exit_codes_seen}]

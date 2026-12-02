@@ -60,7 +60,8 @@ flowchart TB
 | Scanner adapters | `safe.adapters.scanners.*` | Uniform contract around external tools | Interpret failure as clean |
 | Model adapters | `safe.adapters.models.*` | Provider-neutral sessions, structured output, model verification | Grant tools; read credential stores |
 | Dynamic adapters | `safe.adapters.dynamic.*` | HTTP/OpenAPI/browser/ZAP/process/IPC/macOS testing within manifest scope | Reach hosts outside the egress allowlist |
-| Policy enforcement point | `safe.policy` | Authorization manifest, tool allowlists, path containment, egress policy, rate limits | Be bypassable by adapters (single choke point) |
+| Policy enforcement point | `safe.policy` | Authorization manifest, tool allowlists, path containment, egress policy, rate limits; aggressiveness ceilings P1–P5, environment ceilings, approval binding (ADR-0018/0019) | Be bypassable by adapters (single choke point) |
+| Target registry | `safe.policy.targets` (M1) → typed target identities (M3/M5) | Target kinds, immutable identities, runtime environments, differences, correlations (ADR-0017) | Treat a mutable reference (tag, URL) as an identity |
 | Evidence | `safe.evidence` | Hashing, provenance, redaction, classification, dedupe | Delete evidence outside retention rules |
 | Findings | `safe.findings` | Normalized findings, verification status, history | Upgrade status without evidence |
 | Governance | `safe.governance` | Gate policies, risk acceptance | Deploy or authorize releases |

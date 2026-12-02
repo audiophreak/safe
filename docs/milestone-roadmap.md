@@ -53,7 +53,12 @@ flowchart LR
   Top 25 2025, CVSS 4.0 calculator (deterministic, tested against FIRST examples), OWASP Top 10
   2025 / API Top 10 2023 category lists, WSTG v4.2 IDs, MASVS v2.1.0; applicability engine;
   coverage matrix; mapping store; reproducibility of pinned versions.
-- **Acceptance:** AC-M2-01…06.
+- **Amendment (2026-12-01):** schemas for target identities, runtime environments, environment
+  differences, testing configuration (capabilities, policies, ceilings), authorization manifest v2,
+  approval requests/decisions, validation states and correlations
+  ([targets-and-testing-policies.md](targets-and-testing-policies.md) §6, §10). Schemas only — no
+  scanners, providers, exploit execution, dynamic adapters or console.
+- **Acceptance:** AC-M2-01…06, plus AC-M2-07/08 for the amendment.
 
 ## M3 — Deterministic scanner integration
 
@@ -62,7 +67,9 @@ flowchart LR
   plutil, launchd plist), Trivy, zizmor, Bandit, pip-audit, npm audit (consent); SARIF import;
   normalization + dedupe; Quick depth end-to-end on fixtures. Tool installation remains an owner
   action (`packaging/Brewfile.scanners`).
-- **Acceptance:** AC-M3-01…06.
+- **Amendment:** revision/artifact/container-image targets with digests; capability selection and
+  NOT TESTED reasons for static disciplines.
+- **Acceptance:** AC-M3-01…06, AC-M3-07…09.
 
 ## M4 — AI assessment engine
 
@@ -72,7 +79,9 @@ flowchart LR
   exclusion, redaction); prompts v1 for architecture discovery, threat modeling, white-box
   review, challenge pass, remediation verification; ledger; Standard depth end-to-end.
 - **Dependencies:** owner decision D3 (plan/spend) before any real-model contract test.
-- **Acceptance:** AC-M4-01…08.
+- **Amendment:** model proposals for runtime tests and validation (schema-validated, recorded, not
+  executed); permission-escalation detection.
+- **Acceptance:** AC-M4-01…08, AC-M4-09/10.
 
 ## M5 — AI-directed dynamic assessment engine
 
@@ -80,28 +89,34 @@ flowchart LR
   rate limiting; adapters `http`, `openapi`, `api-contract`, `browser` (Playwright), `zap`,
   `process`, `fs-observe`, `proc-observe`, `ipc-observe`, `regression`; `macos-app` (AX) behind
   permission checks; hypothesis/action loop; runtime evidence rules; cleanup inventory.
-- **Acceptance:** AC-M5-01…07.
+- **Amendment:** runtime environments (isolated replica, staging, production P1/P2, macOS isolation
+  levels and disposable VMs), policies P1–P5 with environment ceilings, approval workflow and
+  binding, bounded exploit validation, environment differences, multi-target correlation.
+- **Acceptance:** AC-M5-01…07, AC-M5-08…17.
 
 ## M6 — Web console
 
 - **Scope:** all console areas in [web-console-design.md](web-console-design.md); static export
   served by the service; Vitest + Playwright E2E; accessibility checks.
 - **Note:** a foundational monitoring page lands in M1 to validate lifecycle behaviour visually.
-- **Acceptance:** AC-M6-01…07.
+- **Amendment:** UI-11…UI-21 (web-console-design §9).
+- **Acceptance:** AC-M6-01…07, AC-M6-08…10.
 
 ## M7 — Reporting and governance
 
 - **Scope:** findings management (status changes, false positive, history), evidence viewer,
   ASVS matrix, reports (MD/JSON/CSV/HTML/SARIF), sanitized export, gate policies (default policy
   + YAML custom), risk acceptance, remediation tracking + verification, evidence integrity verify.
-- **Acceptance:** AC-M7-01…06.
+- **Amendment:** confirmation classes, validation states, production applicability, decision audit trail.
+- **Acceptance:** AC-M7-01…06, AC-M7-07…09.
 
 ## M8 — Framework validation
 
 - **Scope:** vulnerable/hardened fixtures complete; held-out evaluation; metrics harness
   (`safe self-test --suite full`); prompt-injection suite; failure/recovery campaign; SAFE
   self-assessment and fixes.
-- **Acceptance:** AC-M8-01…05 (thresholds in validation-strategy §3).
+- **Amendment:** authorization, AI-escalation/approval-forgery and production-restriction campaigns.
+- **Acceptance:** AC-M8-01…05 (thresholds in validation-strategy §3), AC-M8-06…08.
 
 ## M9 — Documentation and v1.0.0 release
 

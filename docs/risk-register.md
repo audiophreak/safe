@@ -1,0 +1,37 @@
+# Risk register
+
+Status: created 2026-12-01 (targets and testing-policy amendment); review at every milestone gate.
+Threat-level detail lives in [threat-model.md](threat-model.md); this register tracks product,
+safety and delivery risks with owners and treatment. Ratings: likelihood (L) and impact (I) on a
+1–3 scale; rating = L × I (1–2 low, 3–4 medium, 6–9 high). Status: **open** (treatment designed,
+not yet implemented), **mitigated** (treatment implemented and tested), **accepted** (owner-accepted
+residual risk).
+
+| ID | Risk | Cat. | L | I | Rating | Treatment | Threats / reqs | Milestone | Status |
+|---|---|---|---|---|---|---|---|---|---|
+| R-01 | Active discovery (P3) or exploit validation damages a shared environment (crash, corrupted data, lockouts) | Safety | 2 | 3 | 6 high | P3 risk statement; staging ceiling P4; P5 only on disposable digest-pinned environments; rate limits; abort on error bursts; cleanup inventory | T30, POL-02/04/07 | M5 | open |
+| R-02 | Production impact or data exposure through testing | Safety | 1 | 3 | 3 medium | Separate production authorization; v1 code-constant limit P1/P2; no real credentials; safe methods only | T31, POL-05/06/07 | M5 | open |
+| R-03 | AI model expands its own permissions or steers the engine outside scope | Security | 2 | 3 | 6 high | Engine-only enforcement; no permission channel for the model; escalation attempts denied/logged/phase stopped; M8 prompt-injection and escalation suites | T26, AIDYN-02/03 | M4/M5/M8 | open |
+| R-04 | Approval bypass: forged, replayed or stale approvals; action changed after approval | Security | 2 | 3 | 6 high | Authenticated owner channels only; binding hash recomputed before execution; single use; expiry; audit trail | T27–T29, APR-04…07 | M5/M8 | open |
+| R-05 | Approval fatigue leads to uninformed approvals | Human | 2 | 2 | 4 medium | Effects/side effects first; typed confirmation for P4; no batch approval in v1; per-request expiry | T35, UI-17 | M6 | open |
+| R-06 | Findings from replica/staging over- or under-state production risk | Assurance | 2 | 2 | 4 medium | Environment differences, production applicability rating, correlation basis in reports | T33, TGT-04, EVD-09 | M5/M7 | open |
+| R-07 | Replica receives production data, live credentials or reaches live integrations | Privacy | 1 | 3 | 3 medium | Replica policy (synthetic data, disposable credentials, mocks, internal network, egress allowlist); data classification recorded | T32, TGT-05 | M5 | open |
+| R-08 | Native macOS testing in the owner's session is mistaken for isolation | Safety | 2 | 3 | 6 high | Isolation levels I0–I3 with ceilings; exploit validation only in disposable VMs; wording rules in reports | T34, TGT-06 | M5 | open |
+| R-09 | Wrong target tested because a mutable reference changed (tag, image tag, DNS) | Assurance | 2 | 2 | 4 medium | Immutable identities; re-verification before runtime actions | T36, TGT-02/07 | M3/M5 | open |
+| R-10 | Simulated or skipped work presented as security assurance | Assurance | 1 | 3 | 3 medium | Mandatory `--simulate`, `NOT_ASSESSED`, NOT TESTED reasons, honesty rules in CLAUDE.md | AC-M1-14, CAP-03 | M1 | mitigated |
+| R-11 | SAFE signals or kills unrelated owner processes | Safety | 1 | 3 | 3 medium | Identity-validated signalling only; AST policy test | T6, LC-06 | M1 | mitigated |
+| R-12 | Unauthorized paid model usage | Financial | 1 | 2 | 2 low | Fail-closed billing policy; no provider in M1; D3 at M4 | BILL-01…08 | M1/M4 | mitigated for M1; open for M4 |
+| R-13 | Claude subscription integration not permitted by provider terms | Legal/policy | 2 | 2 | 4 medium | Provider-independent design; decision at M4 gate (D5); API-provider alternative | INT-01…04 | M4 | open |
+| R-14 | Same-user malware abuses SAFE's local service or state | Security | 1 | 3 | 3 medium | Documented trust boundary; out of scope for v1 | T22 | — | accepted (design) |
+| R-15 | Disk exhaustion on the development Mac during long assessments or replicas | Operational | 2 | 2 | 4 medium | Preflight, reserve pause, quotas; container/VM disk limits in M5 | T20, NFR-05 | M1/M5 | partially mitigated |
+| R-16 | Scanner/AI false negatives give false assurance | Assurance | 2 | 3 | 6 high | Coverage states, NOT TESTED, fixture metrics and thresholds, gate INSUFFICIENT EVIDENCE | VAL-02, EVD-05/06 | M3–M8 | open |
+| R-17 | Public repository leaks private data | Privacy | 1 | 3 | 3 medium | Disclosure checker (tree, history, commit metadata, artifacts), gitleaks, CI scan | PUB-02, AC-M1-13 | M1/M9 | mitigated (local) |
+| R-18 | Linux behaviour unverified until hosted CI runs | Delivery | 2 | 1 | 2 low | CI workflow defined; run on milestone tag after push authorization | ARC-06, AC-M1-10 | M1/M2 | open |
+| R-19 | Scope growth from the targets/policy amendment delays milestones | Delivery | 2 | 2 | 4 medium | Allocation fixed per milestone (schemas M2, operations M3–M7, validation M8); no premature implementation | — | M2–M8 | open |
+| R-20 | Disposable macOS VMs unavailable or constrained (licence terms, host resources) | Operational | 2 | 2 | 4 medium | I3 optional; without it native exploit validation is NOT TESTED; evaluate in M5 | TGT-06 | M5 | open |
+
+## Review log
+
+| Date | Change |
+|---|---|
+| 2026-12-01 | Register created with R-01…R-20 for the targets/testing-policy amendment and existing M0/M1 risks |

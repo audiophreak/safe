@@ -36,6 +36,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | D4 | Scanner installation method | Open (M3) |
 | D5 | Claude subscription integration policy | **Unresolved; decided at the M4 gate** (ADR-0016, INT-01…04) |
 | D6 | Publication | Open (M9) |
+| — | Production testing scope | Owner requirement 2026-12-01: separately authorized, P1/P2 only in v1; production exploitation and destructive testing disabled (ADR-0018) |
 
 ## Process deviations
 
@@ -59,6 +60,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-01 | Local validation | ruff clean; `mypy --strict` clean (40 files); **227 passed, 0 failed, 0 skipped**; branch coverage **87 %** (subprocesses included); `safe self-test` PASS |
 | 2026-12-01 | Documentation: M1 implementation, CLI reference, local API, configuration, limitations, development, naming/migration, licensing, ADR-0013…0016, traceability, threat model | Done |
 | 2026-12-01 | Local Git commits (no push) | See `git log` |
+| 2026-12-01 | Requirements amendment (owner instruction): assessment targets, testing capabilities, aggressiveness policies P1–P5, exploit-validation approvals, AI-directed testing enforcement, console additions | **Design only**: docs/targets-and-testing-policies.md, ADR-0017–0019, requirements TGT/CAP/POL/APR/AIDYN/UI-11…21/EVD-07…09, data model, threat model T26–T36, new risk register, future ACs (AC-M2-07/08 … AC-M8-06…08; existing ACs unchanged), roadmap allocation M2–M8. No engine code changed; M1 gate still pending |
+| 2026-12-01 | Disclosure checker false positive: the host's name had become the generic "Mac", matching ordinary prose | Tool now ignores generic device names (regression test added); `public_release_check.py --history` PASS |
 
 ## Verified facts (2026-12-01)
 

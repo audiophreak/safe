@@ -27,6 +27,7 @@ hosted CI has not run.
 | HOST-12 | local-hosting §5 | M6 | AC-M9-05 | Designed |
 | HOST-13 | cli-reference | M1 | AC-M1-10 | Verified (local) |
 | UI-01…UI-10 | web-console-design | M6 (foundation M1) | AC-M6-01…07 | Designed — status/event foundation and no-percentage activity indicator implemented |
+| UI-11…UI-21 | web-console-design §9 | M6 | AC-M6-08…10 | Designed |
 | LC-01/02 | assessment-lifecycle §1–2, ADR-0013 | M1 | AC-M1-01 | Verified (local) |
 | LC-03 | assessment-lifecycle §4 | M1 | AC-M1-02 | Verified (local) |
 | LC-04 | assessment-lifecycle §4–5 | M1 | AC-M1-05 | Verified (local) |
@@ -49,12 +50,18 @@ hosted CI has not run.
 | INT-02 | requirements §3.5b | M1+ | AC-M1-11 | Verified (local) — no credential code; doctor never runs `claude` |
 | INT-03 | requirements §3.5b, ADR-0016 | M4 | — | Implemented (documentation) |
 | INT-04 | requirements §3.5b | M1 | AC-M1-11 | Verified (local) |
-| DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 | Designed — manifest validation/expiry and runtime contract stand-in in M1 |
+| DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 | Designed — manifest validation/expiry and runtime contract stand-in in M1; DYN-04/06 amended 2026-12-01 |
+| TGT-01…08 | targets-and-testing-policies §2, §6, ADR-0017 | M2 (schemas), M3 (revision/artifact/image), M5 (runtime targets) | AC-M2-07/08, AC-M3-07, AC-M5-15/16/17 | Designed — M1 supports `source_repository` only |
+| CAP-01…05 | targets-and-testing-policies §1, §3, ADR-0018 | M2, M3, M5 | AC-M2-07, AC-M3-08/09 | Designed |
+| POL-01…09 | targets-and-testing-policies §4, ADR-0018 | M2 (schemas/invariants), M5 (enforcement) | AC-M2-08, AC-M5-08/09/14, AC-M6-10, AC-M8-06/08 | Designed |
+| APR-01…10 | targets-and-testing-policies §5, ADR-0019 | M2 (schemas), M5 (workflow), M6 (console), M7 (reports) | AC-M5-10…13, AC-M6-09, AC-M7-09, AC-M8-07 | Designed — M1 has no approval requests |
+| AIDYN-01…04 | targets-and-testing-policies §7, ADR-0012 | M4 (proposals), M5 (execution) | AC-M4-09/10, AC-M5-08, AC-M8-07 | Designed |
 | PROF-01…05 | macos-assessment-profile, scanner-strategy §5 | M3–M5, M10 | AC-M3-02, AC-M5-04, AC-M10-04 | Designed |
 | STD-01…04 | standards-strategy | M2 | AC-M2-01…06 | Designed |
 | DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 | Partial — depth phase sets implemented (simulated) |
 | TOOL-01…03 | scanner-strategy | M3 | AC-M3-01…05 | Partial — "failure ≠ clean" in the adapter contract (TOOL-02) |
 | EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04 | Partial — evidence metadata, hashing, content addressing |
+| EVD-07…09 | evidence-and-data-model §3a, targets-and-testing-policies §2.3, §5.4 | M2 (schemas), M5, M7 | AC-M5-12, AC-M7-07/08 | Designed |
 | GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 | Designed — outcome verdict fixed to NOT_ASSESSED in M1 |
 | DATA-01/02 | evidence-and-data-model §7, local-hosting §6 | M1 | AC-M1-09 | Verified (local) |
 | DATA-03 | evidence-and-data-model §7 | M1, M7 | AC-M7-04 | Partial — redaction implemented; retention/backup/export M7/M9 |

@@ -34,6 +34,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Default/generic device names are not personal identifiers (macOS may fall back to "Mac").
+GENERIC_HOSTNAMES = {"localhost", "mac", "macbook", "macbook-air", "macbook-pro", "imac", "mac-mini",
+                     "mac-studio", "mac-pro", "ubuntu", "debian", "fedora", "linux", "runner"}
+
 # Placeholder names allowed after /Users/ or /home/ in documentation.
 ALLOWED_HOME_NAMES = {"example", "Shared", "runner", "user", "you"}
 
@@ -92,7 +96,7 @@ def local_identifiers() -> dict[str, str]:
     with contextlib.suppress(Exception):
         ids["username"] = getpass.getuser()
     host = socket.gethostname().split(".")[0]
-    if host and host.lower() not in {"localhost"}:
+    if host and host.lower() not in GENERIC_HOSTNAMES:
         ids["hostname"] = host
     for key, label in (("user.email", "git-email"), ("user.name", "git-name")):
         try:
