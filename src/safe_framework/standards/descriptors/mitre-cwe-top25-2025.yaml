@@ -1,4 +1,5 @@
-# CWE Top 25 (2025): CWE view 1435 from the CWE downloads page (External Mappings).
+# CWE Top 25 (2025): CWE view 1435 as generated with CWE release 5.0. The URL is mutable (the view
+# is regenerated with each CWE release); the release recorded inside the document is verified.
 catalog_id: mitre-cwe-top25
 title: CWE Top 25 Most Dangerous Software Weaknesses
 version: "2025"
@@ -6,7 +7,7 @@ status: final
 kind: categories
 source_url: https://cwe.mitre.org/data/xml/views/1435.xml.zip
 homepage: https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
-expected_sha256: null
+expected_sha256: 06dd9f34f9dc64ed18c0455757f9ae18f587c6e19e79dbd2a3a1caad587d7897
 artifact_format: xml-zip
 licence: CWE-ToU
 attribution: "CWE Top 25 (2025), view 1435, The MITRE Corporation; used under the CWE Terms of Use (https://cwe.mitre.org/about/termsofuse.html)."
@@ -15,5 +16,6 @@ vendored: false
 parser: cwe_view
 parser_options:
   view_id: "1435"
+  cwe_release: "5.0"
 expected_item_count: 25
-notes: Membership only; ranks are not part of the view and are not inferred.
+notes: Membership only. The view carries no rank attribute; SAFE records no rank and never derives one from document order.

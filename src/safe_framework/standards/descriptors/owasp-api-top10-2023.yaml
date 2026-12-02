@@ -1,0 +1,51 @@
+# OWASP API Security Top 10:2023 — the ten risk documents. No 2023 tag exists; the revision is the
+# master head on 2026-12-02. Awareness categories only: no requirement text, no coverage.
+catalog_id: owasp-api-top10
+title: OWASP API Security Top 10
+version: "2023"
+status: final
+kind: categories
+source_url: https://github.com/OWASP/API-Security/tree/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en
+source_revision: OWASP/API-Security@33cea37b2ffde3e2e62f6b5d79a029a22a846633
+homepage: https://owasp.org/API-Security/
+expected_sha256: 8c8348b08657ecb96588a9f26cd8d91fb1a837293de0fd61633d32809e72ef54
+artifact_format: markdown-bundle
+licence: CC-BY-SA-4.0
+attribution: "OWASP API Security Top 10 2023, OWASP Foundation, licensed under CC BY-SA 4.0."
+redistribution: share_alike
+vendored: false
+parser: markdown_categories
+parser_options:
+  heading_pattern: '^(?P<id>API\d{1,2}:2023)\s+(?P<title>.+)$'
+expected_item_count: 10
+components:
+  - name: 0xa1-broken-object-level-authorization.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa1-broken-object-level-authorization.md
+    expected_sha256: f5a827897509a005095c306d05e56b8dc713717a78cb5360a2ba4b3c29bf4b2b
+  - name: 0xa2-broken-authentication.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa2-broken-authentication.md
+    expected_sha256: 9c15446740599f7bcf709a406ca5627028793e701dd1798ba711a95e9b933971
+  - name: 0xa3-broken-object-property-level-authorization.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa3-broken-object-property-level-authorization.md
+    expected_sha256: d316b89ee31f4689d4a4fafd1b97b62b7d05ac880945a478991ae4abf64a961d
+  - name: 0xa4-unrestricted-resource-consumption.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa4-unrestricted-resource-consumption.md
+    expected_sha256: 8df9df403fd0007bc28bd9a9a60e46739c6797b1f7135c7f0f683a7362f40e38
+  - name: 0xa5-broken-function-level-authorization.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa5-broken-function-level-authorization.md
+    expected_sha256: bdaf0f1f0ec6e527c0c30aaca50a7328ed5b3c386bf6ab86e878116f4a3dd808
+  - name: 0xa6-unrestricted-access-to-sensitive-business-flows.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows.md
+    expected_sha256: b499f299f634b20557d0f9e335b105d6a738039fe5436b3eb09fe7f74ce63a27
+  - name: 0xa7-server-side-request-forgery.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa7-server-side-request-forgery.md
+    expected_sha256: f1abf2f9d55a0b50a2004e44bc2ea95348c41452197bc5d1bc7dd71b70f52e6c
+  - name: 0xa8-security-misconfiguration.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa8-security-misconfiguration.md
+    expected_sha256: 13b9629746921f2ccd6fac1364cdfbb50f10d7b11faf668589d9994716c333de
+  - name: 0xa9-improper-inventory-management.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xa9-improper-inventory-management.md
+    expected_sha256: 8d5d7e6130fac2b28f5808508d4f90683d99ae5a37f9d3d0d9714c853c39ca4f
+  - name: 0xaa-unsafe-consumption-of-apis.md
+    source_url: https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0xaa-unsafe-consumption-of-apis.md
+    expected_sha256: b5fe9034253ca2d7f7c4c9ef0a6db2b71da1689490911a5bb1f5aad2cab78706

@@ -112,11 +112,30 @@ def log_results(engine: Engine) -> list[str]:
 
 def test_committed_descriptors_are_valid_and_licensed() -> None:
     descs = load_descriptors()
-    assert {"owasp-asvs", "mitre-cwe", "mitre-cwe-top25", "first-cvss-v4-tables"} <= set(descs)
+    assert set(descs) == {
+        "owasp-asvs",
+        "mitre-cwe",
+        "mitre-cwe-top25",
+        "first-cvss-v4-tables",
+        "owasp-top10",
+        "owasp-api-top10",
+        "owasp-wstg",
+        "owasp-masvs",
+        "safe-macos-native-baseline",
+        "safe-shell-launchagent-baseline",
+    }
     for d in descs.values():
         assert d.licence and len(d.attribution) >= 10  # AC-M2-06: licence/attribution for every catalog
         assert not d.synthetic and d.source_url.startswith("https://")
-        assert not d.vendored  # nothing vendored in M2
+        assert d.pinned and d.expected_item_count is not None  # every committed descriptor is verified
+        # Official content is never vendored; only SAFE's own Apache-2.0 baselines ship in the package.
+        assert d.vendored == (d.authority.value == "safe-authored")
+        if d.source_revision is None:
+            assert d.notes or d.authority.value == "safe-authored"  # mutable URL: limitation documented
+        if d.authority.value == "safe-authored":
+            continue  # shipped in the package; never fetched
+        for url in [d.source_url, *(c.source_url for c in d.components)]:
+            assert "/main/" not in url and "/master/" not in url and "/latest/" not in url  # no mutable refs
 
 
 def test_vendoring_refused_when_licence_forbids_redistribution() -> None:
@@ -289,7 +308,7 @@ def test_drafts_require_explicit_flag(engine: Engine, target: str) -> None:  # A
         conn.close()
 
 
-def test_m1_database_upgrades_to_v2(tmp_path: Path) -> None:
+def test_m1_database_upgrades_to_latest(tmp_path: Path) -> None:
     from safe_framework.store.db import connect
 
     conn = connect(tmp_path / "s.db", create=True)
@@ -298,7 +317,7 @@ def test_m1_database_upgrades_to_v2(tmp_path: Path) -> None:
         from safe_framework.store import repo
 
         repo.append_event(conn, None, "service", {"m1": True})
-        assert migrate(conn, backups_dir=tmp_path / "b") == [2]
+        assert migrate(conn, backups_dir=tmp_path / "b") == [m.version for m in MIGRATIONS[1:]]
         assert conn.execute("SELECT count(*) FROM events").fetchone()[0] == 1
         assert len(list((tmp_path / "b").glob("state-v1-*.db"))) == 1
     finally:
@@ -343,9 +362,15 @@ def test_coverage_produces_all_five_states(engine: Engine) -> None:  # AC-M2-04
     app, na = applicable_requirements(cat, sel, owner)
     results = [
         RequirementResult(
-            catalog_id="synthetic-reqs", requirement_id="S1.1.1", outcome="pass", evidence_ids=("evd_1",), source="test"
+            assessment_id="asm_x00000",
+            catalog_id="synthetic-reqs",
+            requirement_id="S1.1.1",
+            outcome="pass",
+            evidence_ids=("evd_1",),
+            source="test",
         ),
         RequirementResult(
+            assessment_id="asm_x00000",
             catalog_id="synthetic-reqs",
             requirement_id="S2.1.1",
             outcome="fail",
@@ -353,9 +378,15 @@ def test_coverage_produces_all_five_states(engine: Engine) -> None:  # AC-M2-04
             source="test",
         ),
         RequirementResult(
-            catalog_id="synthetic-reqs", requirement_id="S2.1.1", outcome="pass", evidence_ids=("evd_2",), source="test"
+            assessment_id="asm_x00000",
+            catalog_id="synthetic-reqs",
+            requirement_id="S2.1.1",
+            outcome="pass",
+            evidence_ids=("evd_2",),
+            source="test",
         ),
         RequirementResult(
+            assessment_id="asm_x00000",
             catalog_id="synthetic-reqs",
             requirement_id="S3.1.1",
             outcome="partial",
@@ -364,7 +395,7 @@ def test_coverage_produces_all_five_states(engine: Engine) -> None:  # AC-M2-04
             source="test",
         ),
     ]
-    matrix = coverage_matrix("asm_x", cat, app, na, results)
+    matrix = coverage_matrix("asm_x00000", cat, app, na, results)
     states = {r.requirement_id: r.state for r in matrix.rows}
     assert states == {
         "S1.1.1": CoverageState.PASS,
@@ -379,13 +410,26 @@ def test_coverage_produces_all_five_states(engine: Engine) -> None:  # AC-M2-04
 
 def test_coverage_result_rules() -> None:
     with pytest.raises(ValueError, match="positive verification evidence"):
-        RequirementResult(catalog_id="c", requirement_id="r", outcome="pass", source="t")
+        RequirementResult(assessment_id="asm_x00000", catalog_id="c", requirement_id="r", outcome="pass", source="t")
     with pytest.raises(ValueError, match="simulated"):
         RequirementResult(
-            catalog_id="c", requirement_id="r", outcome="pass", evidence_ids=("e",), simulated=True, source="t"
+            assessment_id="asm_x00000",
+            catalog_id="c",
+            requirement_id="r",
+            outcome="pass",
+            evidence_ids=("e",),
+            simulated=True,
+            source="t",
         )
     with pytest.raises(ValueError, match="gaps"):
-        RequirementResult(catalog_id="c", requirement_id="r", outcome="partial", evidence_ids=("e",), source="t")
+        RequirementResult(
+            assessment_id="asm_x00000",
+            catalog_id="c",
+            requirement_id="r",
+            outcome="partial",
+            evidence_ids=("e",),
+            source="t",
+        )
 
 
 def test_applicability_levels_sections_and_justified_additions(engine: Engine) -> None:
@@ -550,8 +594,9 @@ def _zip(name: str, data: bytes) -> bytes:
 def test_cwe_parsers() -> None:
     cat = parse(official_like("cwe_xml", "xml-zip", kind="weaknesses", version="9.9"), _zip("c.xml", CWE_XML), "0" * 64)
     assert [(i.id, i.parent_id, i.tags) for i in cat.items] == [
-        ("CWE-1001", None, ("pillar",)),
-        ("CWE-1002", "CWE-1001", ("base",)),
+        ("CWE-1001", None, ("weakness", "pillar")),
+        ("CWE-1002", "CWE-1001", ("weakness", "base")),
+        ("CWE-1435", None, ("view",)),
     ]
     with pytest.raises(ValidationFailed, match="differs from descriptor"):
         parse(official_like("cwe_xml", "xml", kind="weaknesses", version="1.0"), CWE_XML, "0" * 64)

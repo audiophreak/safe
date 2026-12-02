@@ -24,11 +24,20 @@ class CatalogStatus(StrEnum):
     DRAFT = "draft"
 
 
+class CatalogAuthority(StrEnum):
+    """Who wrote the catalog content. Only ``official`` catalogs are standards; the others are labelled."""
+
+    OFFICIAL = "official"  # published by the standards body; SAFE never edits its text
+    SAFE_AUTHORED = "safe-authored"  # SAFE's own baselines (e.g. native macOS); never presented as official
+    SYNTHETIC = "synthetic"  # tests and self-test only
+
+
 class CatalogKind(StrEnum):
     REQUIREMENTS = "requirements"  # ASVS, MASVS
     WEAKNESSES = "weaknesses"  # CWE
     CATEGORIES = "categories"  # Top 10 lists, CWE Top 25
     TEST_IDS = "test_ids"  # WSTG
+    CONTROLS = "controls"  # SAFE-authored control baselines
     SCORING_TABLES = "scoring_tables"  # CVSS 4.0 reference tables
 
 
@@ -58,7 +67,11 @@ class CatalogDescriptor(StrictModel):
     #: SHA-256 of the official artifact. ``None`` = not yet pinned: import is refused until a
     #: reviewed change records the hash of the verified official artifact.
     expected_sha256: Sha256Hex | None
-    artifact_format: Literal["csv", "json", "xml", "xml-zip", "js-bundle", "markdown-bundle"]
+    #: Immutable upstream revision the URL is bound to (e.g. ``OWASP/ASVS@<commit>``), when the
+    #: publisher offers one. ``None`` = mutable publisher URL; the content's own version is verified.
+    source_revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._/-]{1,80}@[0-9a-f]{40}$")
+    authority: CatalogAuthority = CatalogAuthority.OFFICIAL
+    artifact_format: Literal["csv", "json", "xml", "xml-zip", "js-bundle", "markdown-bundle", "yaml"]
     licence: str = Field(min_length=2, max_length=80)  # SPDX id or named terms
     attribution: str = Field(min_length=10, max_length=1000)
     redistribution: Literal["permitted_with_attribution", "share_alike", "not_permitted"]
@@ -69,6 +82,13 @@ class CatalogDescriptor(StrictModel):
     components: tuple[ArtifactComponent, ...] = ()
     parser_options: dict[str, str] = Field(default_factory=dict)
     notes: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_authority(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "authority" not in data and data.get("synthetic"):
+            return {**data, "authority": CatalogAuthority.SYNTHETIC.value}
+        return data
 
     @model_validator(mode="after")
     def _licence(self) -> CatalogDescriptor:
@@ -87,6 +107,12 @@ class CatalogDescriptor(StrictModel):
             raise ValueError("a catalog whose licence does not permit redistribution can never be vendored")
         if self.synthetic and not self.catalog_id.startswith("synthetic-"):
             raise ValueError("synthetic catalogs use the 'synthetic-' id prefix")
+        if self.synthetic != (self.authority is CatalogAuthority.SYNTHETIC):
+            raise ValueError("synthetic catalogs (and only they) have authority 'synthetic'")
+        if self.authority is CatalogAuthority.SAFE_AUTHORED and not self.catalog_id.startswith("safe-"):
+            raise ValueError("SAFE-authored catalogs use the 'safe-' id prefix")
+        if self.authority is CatalogAuthority.OFFICIAL and self.catalog_id.startswith("safe-"):
+            raise ValueError("the 'safe-' prefix is reserved for SAFE-authored catalogs")
         if not self.synthetic and self.catalog_id.startswith("synthetic-"):
             raise ValueError("the 'synthetic-' prefix is reserved for synthetic catalogs")
         return self
@@ -128,6 +154,8 @@ class NormalizedCatalog(StrictModel):
     parser: str
     parser_version: str
     synthetic: bool = False
+    authority: CatalogAuthority = CatalogAuthority.OFFICIAL
+    source_revision: str | None = None
     items: tuple[CatalogItem, ...] = ()
     data: dict[str, Any] = Field(default_factory=dict)  # e.g. CVSS scoring tables
 
@@ -145,13 +173,26 @@ class NormalizedCatalog(StrictModel):
     def item(self, item_id: str) -> CatalogItem | None:
         return next((i for i in self.items if i.id == item_id), None)
 
+    def versioned_id(self, item_id: str) -> str:
+        return versioned_id(self.catalog_id, self.version, item_id)
+
+
+def versioned_id(catalog_id: str, version: str, item_id: str) -> str:
+    """Exact, version-qualified control identifier, e.g. ``owasp-asvs@5.0.0:1.2.5``.
+
+    A bare requirement id is ambiguous across standard versions (ASVS renumbered between 4.0.3
+    and 5.0.0); every export, mapping and coverage row carries this form.
+    """
+    return f"{catalog_id}@{version}:{item_id}"
+
 
 class Provenance(StrictModel):
     catalog_id: str
     version: str
     retrieved_at: AwareDatetime
-    retrieval: Literal["https", "file"]
-    source: str = Field(max_length=2048)  # final URL, or "file:<basename>" (never a local path)
+    retrieval: Literal["https", "file", "package"]
+    source: str = Field(max_length=2048)  # final URL, "file:<basename>" or "package:<name>" (never a local path)
+    source_revision: str | None = None
     http_metadata: dict[str, str] = Field(default_factory=dict)
     original_sha256: Sha256Hex
     original_size: int = Field(ge=0)
@@ -179,8 +220,13 @@ class ResultOutcome(StrEnum):
 
 
 class RequirementResult(StrictModel):
-    """One piece of verification for one requirement. Positive outcomes require evidence."""
+    """One piece of verification for one requirement. Positive outcomes require evidence.
 
+    ``assessment_id`` binds the result (and the evidence and findings it cites) to one assessment;
+    coverage refuses results or evidence from another assessment (cross-assessment containment).
+    """
+
+    assessment_id: str = Field(pattern=r"^asm_[A-Za-z0-9]{6,64}$")
     catalog_id: str
     requirement_id: str
     outcome: ResultOutcome
@@ -211,10 +257,27 @@ class Exclusion(StrictModel):
     decided_by: Literal["owner", "profile"]
 
 
+class Applicability(StrEnum):
+    APPLICABLE = "applicable"
+    #: Selected, but whether it applies could not be determined (recorded reason). It stays in the
+    #: denominator and can never be NOT APPLICABLE until someone decides.
+    UNCERTAIN = "uncertain"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class Uncertainty(StrictModel):
+    catalog_id: str
+    requirement_id: str
+    reason: str = Field(min_length=10, max_length=2000)
+    decided_by: Literal["owner", "profile", "engine"]
+
+
 class CoverageRow(StrictModel):
     catalog_id: str
     catalog_version: str
     requirement_id: str
+    versioned_id: str
+    applicability: Applicability
     state: CoverageState
     reason: str
     evidence_ids: tuple[str, ...] = ()
@@ -224,6 +287,13 @@ class CoverageRow(StrictModel):
 
 class CoverageMatrix(StrictModel):
     assessment_id: str
+    catalog_id: str
+    catalog_version: str
+    catalog_normalized_sha256: Sha256Hex
+    catalog_original_sha256: Sha256Hex
+    catalog_authority: CatalogAuthority
+    #: Number of requirement-bearing items in the pinned catalog (the selection's universe).
+    catalog_requirement_count: int = Field(ge=0)
     rows: tuple[CoverageRow, ...]
     synthetic_catalogs: bool = False
 
@@ -232,3 +302,44 @@ class CoverageMatrix(StrictModel):
         for r in self.rows:
             out[r.state.value] += 1
         return out
+
+    def summary(self) -> dict[str, Any]:
+        """Deterministic coverage figures with their denominators stated explicitly.
+
+        Denominator for every ratio = applicable + uncertain requirements (NOT APPLICABLE rows are
+        excluded and reported separately). Ratios are exact integers plus a percentage string
+        rounded half-up to one decimal; no floating-point arithmetic is involved.
+        """
+        c = self.counts()
+        na = c[CoverageState.NOT_APPLICABLE.value]
+        denominator = len(self.rows) - na
+        uncertain = sum(1 for r in self.rows if r.applicability is Applicability.UNCERTAIN)
+        verified = c[CoverageState.PASS.value]
+        assessed = verified + c[CoverageState.FAIL.value] + c[CoverageState.PARTIALLY_VERIFIED.value]
+        return {
+            "catalog": versioned_id(self.catalog_id, self.catalog_version, "*"),
+            "catalog_requirement_count": self.catalog_requirement_count,
+            "selected": len(self.rows),
+            "not_applicable": na,
+            "denominator": denominator,
+            "denominator_definition": "selected requirements minus NOT APPLICABLE (uncertain ones included)",
+            "uncertain": uncertain,
+            "counts": c,
+            "verified": {"numerator": verified, "denominator": denominator, "percent": _percent(verified, denominator)},
+            "assessed": {"numerator": assessed, "denominator": denominator, "percent": _percent(assessed, denominator)},
+            "not_tested": {
+                "numerator": c[CoverageState.NOT_TESTED.value],
+                "denominator": denominator,
+                "percent": _percent(c[CoverageState.NOT_TESTED.value], denominator),
+            },
+        }
+
+
+def _percent(numerator: int, denominator: int) -> str | None:
+    """Exact half-up rounding of numerator/denominator*100 to one decimal (None when 0/0)."""
+    if denominator == 0:
+        return None
+    tenths, rem = divmod(numerator * 1000, denominator)
+    if rem * 2 >= denominator:
+        tenths += 1
+    return f"{tenths // 10}.{tenths % 10}"

@@ -1,27 +1,30 @@
-# FIRST CVSS v4.0 reference calculator data (macrovector lookup, max composed, max severity).
-# The algorithm is implemented in safe_framework.standards.cvss4; these tables are its data.
+# FIRST CVSS v4.0 reference calculator data (macrovector lookup, max composed, max severity) at one
+# immutable revision; SAFE's algorithm (standards/cvss4.py) was reviewed line by line against
+# cvss_score.js at the SAME revision. The repository has no tags; the revision is the main branch
+# head on 2026-12-02 (committed 2024-08-19). Git blob ids matched GitHub's listing.
 catalog_id: first-cvss-v4-tables
 title: FIRST CVSS v4.0 reference scoring tables
 version: "4.0"
 status: final
 kind: scoring_tables
-source_url: https://github.com/FIRSTdotorg/cvss-v4-calculator
+source_url: https://github.com/FIRSTdotorg/cvss-v4-calculator/tree/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a
+source_revision: FIRSTdotorg/cvss-v4-calculator@c5b0d409ae9f57c44264c6ce5f27d89298e1d32a
 homepage: https://www.first.org/cvss/v4-0/
-expected_sha256: null
+expected_sha256: fc1b217be9da103f249857c6f9e026788e2c47edac4ef4637742ea04a00fff0b
 artifact_format: js-bundle
 licence: BSD-2-Clause
-attribution: "CVSS v4.0 calculator data, FIRST.Org, Inc. and Red Hat (cvss-v4-calculator), BSD-2-Clause. CVSS is owned by FIRST and used by permission."
+attribution: "CVSS v4.0 calculator data, FIRST.Org, Inc., Red Hat and contributors (cvss-v4-calculator), BSD-2-Clause. CVSS is owned by FIRST and used by permission."
 redistribution: permitted_with_attribution
 vendored: false
 parser: cvss4_tables
 expected_item_count: 270
 components:
   - name: cvss_lookup.js
-    source_url: https://raw.githubusercontent.com/FIRSTdotorg/cvss-v4-calculator/main/cvss_lookup.js
-    expected_sha256: null
+    source_url: https://raw.githubusercontent.com/FIRSTdotorg/cvss-v4-calculator/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a/cvss_lookup.js
+    expected_sha256: d533fe625d95e15b7b488a4bf93dab5f7df16b7e38b0c8ee01281d7b31a8165e
   - name: max_composed.js
-    source_url: https://raw.githubusercontent.com/FIRSTdotorg/cvss-v4-calculator/main/max_composed.js
-    expected_sha256: null
+    source_url: https://raw.githubusercontent.com/FIRSTdotorg/cvss-v4-calculator/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a/max_composed.js
+    expected_sha256: be707cc82c17993a04a84e47b1a8aaa1d0d212b56852254659ce77fd7d959f63
   - name: max_severity.js
-    source_url: https://raw.githubusercontent.com/FIRSTdotorg/cvss-v4-calculator/main/max_severity.js
-    expected_sha256: null
+    source_url: https://raw.githubusercontent.com/FIRSTdotorg/cvss-v4-calculator/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a/max_severity.js
+    expected_sha256: f838ecb41bfd5114456e7fa7df8a8449ca2735c176867886fa34bd011dee0b24

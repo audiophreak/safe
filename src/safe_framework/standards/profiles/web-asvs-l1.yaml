@@ -1,0 +1,8 @@
+# SAFE-authored applicability profile: OWASP ASVS 5.0.0 Level 1 (cumulative: L1 requirements).
+profile_id: web-asvs-l1
+version: 1.0.0
+title: Web application — ASVS Level 1
+description: Selects every OWASP ASVS 5.0.0 requirement whose level is 1.
+selections:
+  - catalog_id: owasp-asvs
+    max_level: 1

@@ -1,0 +1,118 @@
+# SAFE-authored control baseline for shell scripts and launchd jobs (LaunchAgents / LaunchDaemons).
+# Authority: SAFE (not an official standard). Licence: Apache-2.0 (this repository).
+# Levels: 1 = every script or job; 2 = standard assurance; 3 = hardened.
+# refs.cwe lists related weaknesses in MITRE CWE; refs are SAFE-authored relations, not official mappings.
+catalog_id: safe-shell-launchagent-baseline
+version: 1.0.0
+sections:
+  - id: SAFE-SH
+    title: Shell scripts
+    controls:
+      - id: SAFE-SH-1
+        title: Explicit interpreter and fail-fast error handling
+        statement: Each script declares its interpreter explicitly and stops on unhandled command failures, unset variables and failed pipeline stages, or documents equivalent explicit error handling.
+        level: 1
+        verification: static
+        refs: {cwe: [CWE-252]}
+      - id: SAFE-SH-2
+        title: Variable expansions are quoted
+        statement: Every expansion of a variable, command substitution or argument list is quoted so that data cannot undergo word splitting or pathname expansion.
+        level: 1
+        verification: static
+        refs: {cwe: [CWE-78, CWE-88]}
+      - id: SAFE-SH-3
+        title: No dynamic command construction
+        statement: Scripts do not build commands from data with eval, nested shell invocations or string concatenation; commands and their arguments are passed as separate words.
+        level: 1
+        verification: static
+        refs: {cwe: [CWE-78, CWE-95]}
+      - id: SAFE-SH-4
+        title: Temporary files are created securely and cleaned up
+        statement: Temporary files and directories are created with unpredictable names using exclusive-creation tools and are removed by an exit handler; fixed names in shared temporary directories are not used.
+        level: 1
+        verification: static
+        refs: {cwe: [CWE-378, CWE-379, CWE-459]}
+      - id: SAFE-SH-5
+        title: Secrets stay off command lines and out of scripts
+        statement: Scripts neither contain secrets nor pass them as command-line arguments or print them; secrets are read at run time from the Keychain or from files readable only by the owning user.
+        level: 1
+        verification: static
+        refs: {cwe: [CWE-798, CWE-214]}
+      - id: SAFE-SH-6
+        title: Commands do not depend on the caller's search path
+        statement: Scripts invoke commands by absolute path or set an explicit search path, and do not rely on environment variables supplied by the caller for security decisions.
+        level: 2
+        verification: static
+        refs: {cwe: [CWE-426, CWE-427]}
+      - id: SAFE-SH-7
+        title: Destructive operations validate their targets
+        statement: Before deleting, moving or changing permissions recursively, scripts verify that the target is non-empty, lies under the expected directory and is not a symbolic link.
+        level: 2
+        verification: static
+        refs: {cwe: [CWE-73, CWE-59]}
+      - id: SAFE-SH-8
+        title: Static analysis passes without unexplained suppressions
+        statement: Scripts pass a shell static analyser at the project's configured severity, and every suppressed warning carries a written justification.
+        level: 2
+        verification: static
+      - id: SAFE-SH-9
+        title: Script files cannot be modified by other users
+        statement: Script files and every directory on their path are writable only by their owner (and root), so other users cannot alter what is executed.
+        level: 2
+        verification: configuration
+        refs: {cwe: [CWE-732, CWE-276]}
+  - id: SAFE-LA
+    title: launchd jobs (LaunchAgents and LaunchDaemons)
+    controls:
+      - id: SAFE-LA-1
+        title: Job definitions are protected
+        statement: Job property lists are owned by the account that loads them (root for system-wide locations) and are not writable by any other user.
+        level: 1
+        verification: configuration
+        refs: {cwe: [CWE-732]}
+      - id: SAFE-LA-2
+        title: Jobs run a protected program by absolute path without a shell
+        statement: ProgramArguments names a program by absolute path that is not writable by less-privileged users, and does not wrap the job in a shell command string.
+        level: 1
+        verification: configuration
+        refs: {cwe: [CWE-426, CWE-78, CWE-732]}
+      - id: SAFE-LA-3
+        title: Jobs run with least privilege
+        statement: System-wide jobs specify a non-root user and group unless a documented operation requires root, and per-user agents do not request elevated privileges.
+        level: 1
+        verification: configuration
+        refs: {cwe: [CWE-250]}
+      - id: SAFE-LA-4
+        title: Job output is written to protected locations without secrets
+        statement: StandardOutPath and StandardErrorPath point to files readable only by the job's user and administrators, and job output contains no credentials or tokens.
+        level: 2
+        verification: configuration
+        refs: {cwe: [CWE-532, CWE-276]}
+      - id: SAFE-LA-5
+        title: Job environment carries no secrets or loader overrides
+        statement: EnvironmentVariables contains no secrets and sets no dynamic-loader variables or search-path entries that point to user-writable directories.
+        level: 2
+        verification: configuration
+        refs: {cwe: [CWE-526, CWE-427]}
+      - id: SAFE-LA-6
+        title: Restart behaviour is bounded
+        statement: KeepAlive, RunAtLoad and ThrottleInterval settings prevent unbounded restart loops and resource exhaustion when the program fails repeatedly.
+        level: 2
+        verification: configuration
+        refs: {cwe: [CWE-770]}
+      - id: SAFE-LA-7
+        title: Trigger paths cannot be controlled by less-privileged users
+        statement: WatchPaths and QueueDirectories of jobs that run with more privileges than another user do not reference locations that user can write to.
+        level: 2
+        verification: configuration
+        refs: {cwe: [CWE-732]}
+      - id: SAFE-LA-8
+        title: Jobs are uniquely identified and removed cleanly
+        statement: Each job has a unique reverse-DNS label matching its property-list file name, and uninstalling the software unloads and removes every job it installed.
+        level: 2
+        verification: configuration
+      - id: SAFE-LA-9
+        title: Installed jobs match their reviewed definition
+        statement: The loaded job definition is compared with the reviewed definition after installation and after every update, and differences are reported.
+        level: 3
+        verification: dynamic

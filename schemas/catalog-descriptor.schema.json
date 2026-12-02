@@ -34,12 +34,23 @@
       "title": "ArtifactComponent",
       "type": "object"
     },
+    "CatalogAuthority": {
+      "description": "Who wrote the catalog content. Only ``official`` catalogs are standards; the others are labelled.",
+      "enum": [
+        "official",
+        "safe-authored",
+        "synthetic"
+      ],
+      "title": "CatalogAuthority",
+      "type": "string"
+    },
     "CatalogKind": {
       "enum": [
         "requirements",
         "weaknesses",
         "categories",
         "test_ids",
+        "controls",
         "scoring_tables"
       ],
       "title": "CatalogKind",
@@ -66,7 +77,8 @@
         "xml",
         "xml-zip",
         "js-bundle",
-        "markdown-bundle"
+        "markdown-bundle",
+        "yaml"
       ],
       "title": "Artifact Format",
       "type": "string"
@@ -76,6 +88,10 @@
       "minLength": 10,
       "title": "Attribution",
       "type": "string"
+    },
+    "authority": {
+      "$ref": "#/$defs/CatalogAuthority",
+      "default": "official"
     },
     "catalog_id": {
       "pattern": "^[a-z][a-z0-9-]{1,48}$",
@@ -154,6 +170,19 @@
       ],
       "title": "Redistribution",
       "type": "string"
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9._/-]{1,80}@[0-9a-f]{40}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Revision"
     },
     "source_url": {
       "pattern": "^https://[^\\s]+$",

@@ -11,14 +11,15 @@ import asyncio
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,6 +39,11 @@ from safe_framework.service.security import (
     create_session,
     revoke_session,
 )
+from safe_framework.standards.assessment import assessment_coverage
+from safe_framework.standards.descriptors import load_descriptors
+from safe_framework.standards.exports import coverage_csv, coverage_json
+from safe_framework.standards.models import CATALOG_ID_RE
+from safe_framework.standards.store import CatalogStore
 from safe_framework.store import repo
 from safe_framework.version import version_info
 
@@ -326,6 +332,59 @@ def create_app(
     @app.get("/api/v1/events/stream")
     async def global_stream(request: Request, after: int = 0) -> StreamingResponse:
         return _sse(engine, request, None, after)
+
+    # ------------------------------------------------------------------ standards (read-only)
+    # Catalog import, exclusions and uncertainty decisions are owner actions on the CLI only;
+    # the API exposes read-only views and exports.
+    @app.get("/api/v1/standards")
+    def standards() -> dict[str, Any]:
+        conn = engine.conn()
+        try:
+            imported = CatalogStore.list(conn)
+        finally:
+            conn.close()
+        return {
+            "descriptors": [
+                {
+                    "catalog_id": d.catalog_id,
+                    "version": d.version,
+                    "authority": d.authority.value,
+                    "status": d.status.value,
+                    "pinned": d.pinned,
+                    "licence": d.licence,
+                    "redistribution": d.redistribution,
+                    "attribution": d.attribution,
+                    "source_revision": d.source_revision,
+                }
+                for d in load_descriptors().values()
+            ],
+            "imported": imported,
+        }
+
+    @app.get("/api/v1/assessments/{assessment_id}/coverage", response_model=None)
+    def coverage(
+        assessment_id: str,
+        catalog: str,
+        fmt: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
+        max_level: int | None = None,
+    ) -> Response:
+        _check_id(assessment_id)
+        if not re.fullmatch(CATALOG_ID_RE, catalog) or (max_level is not None and max_level not in (1, 2, 3)):
+            raise ValidationFailed("invalid catalog id or level")
+        conn = engine.conn()
+        try:
+            cov = assessment_coverage(
+                CatalogStore(engine.layout.state_dir), conn, assessment_id, catalog, max_level=max_level
+            )
+        finally:
+            conn.close()
+        if fmt == "csv":
+            return Response(
+                coverage_csv(cov.matrix),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="coverage-{assessment_id}-{catalog}.csv"'},
+            )
+        return Response(coverage_json(cov.matrix, cov.binding), media_type="application/json")
 
     return SecurityGateway(app, settings, engine.conn)
 

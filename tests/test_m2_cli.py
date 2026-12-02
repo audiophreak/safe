@@ -22,14 +22,11 @@ def test_standards_list_shows_unpinned_descriptors(engine: Engine) -> None:
     assert "UNPINNED" in human.stdout or "pinned" in human.stdout
 
 
-def test_import_refuses_unpinned_official_descriptor(engine: Engine, tmp_path: Path) -> None:
+def test_import_refuses_a_file_that_is_not_the_official_artifact(engine: Engine, tmp_path: Path) -> None:
     f = tmp_path / "asvs.csv"
     f.write_text("req_id,req_description,L\nV1.1.1,x,1\n")
     code, data = jrun("standards", "import", "owasp-asvs", "--from-file", str(f))
-    if data and data["error"]["code"] != "catalog_unpinned":  # pinned after the owner-approved retrieval
-        assert data["error"]["code"] == "catalog_hash_mismatch" and code == 7
-    else:
-        assert code == 5
+    assert data["error"]["code"] == "catalog_hash_mismatch" and code == 6  # descriptor is pinned
     code, data = jrun("standards", "import", "owasp-asvs")
     assert code == 2 and "exactly one" in data["error"]["message"]
     code, data = jrun("standards", "import", "no-such-catalog", "--fetch")
@@ -49,11 +46,19 @@ def test_coverage_and_exclusions_cli(engine: Engine, target: str) -> None:
     )
     aid = row["id"]
     code, cov = jrun("standards", "coverage", aid, "--catalog", "synthetic-reqs")
-    assert code == 0 and cov["counts"]["NOT TESTED"] == 6 and cov["counts"]["PASS"] == 0 and cov["synthetic"]
+    counts = cov["summary"]["counts"]
+    assert code == 0 and counts["NOT TESTED"] == 6 and counts["PASS"] == 0 and cov["binding"]["synthetic_catalog"]
+    assert cov["summary"]["denominator"] == 6 and cov["summary"]["verified"]["percent"] == "0.0"
     code, _ = jrun("standards", "exclude", aid, "synthetic-reqs", "S1.1.1", "--justification", "not part of product")
     assert code == 0
     code, cov = jrun("standards", "coverage", aid, "--catalog", "synthetic-reqs", "--max-level", "1")
-    assert cov["counts"] == {"PASS": 0, "FAIL": 0, "PARTIALLY VERIFIED": 0, "NOT TESTED": 1, "NOT APPLICABLE": 1}
+    assert cov["summary"]["counts"] == {
+        "PASS": 0,
+        "FAIL": 0,
+        "PARTIALLY VERIFIED": 0,
+        "NOT TESTED": 1,
+        "NOT APPLICABLE": 1,
+    }
     code, err = jrun("standards", "exclude", aid, "synthetic-reqs", "S2.1.1", "--justification", "short")
     assert code == 2
     code, err = jrun("standards", "coverage", aid, "--catalog", "owasp-asvs")

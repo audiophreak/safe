@@ -1,0 +1,18 @@
+# SAFE-authored applicability profile for native macOS applications with helper scripts and launchd jobs.
+profile_id: macos-native-app
+version: 1.0.0
+title: Native macOS application — SAFE baselines, standard assurance
+description: >-
+  Selects the level 1 and 2 controls of the SAFE-authored native macOS baseline and the shell script
+  and launchd job baseline. These are SAFE baselines, not official standards. Whether the app uses
+  privileged helpers, URL schemes or local listeners is not known before inspection, so the
+  corresponding controls start as applicability-uncertain rather than being silently dropped.
+selections:
+  - catalog_id: safe-macos-native-baseline
+    max_level: 2
+    uncertain_ids: [SAFE-MAC-IPC-2, SAFE-MAC-IPC-3, SAFE-MAC-IPC-4, SAFE-MAC-NET-3]
+    uncertainty_reason: Depends on whether the application ships privileged helpers, URL or document handlers, or network listeners; decided after inspection.
+  - catalog_id: safe-shell-launchagent-baseline
+    max_level: 2
+    uncertain_ids: [SAFE-LA-1, SAFE-LA-2, SAFE-LA-3, SAFE-LA-4, SAFE-LA-5, SAFE-LA-6, SAFE-LA-7, SAFE-LA-8]
+    uncertainty_reason: Applies only if the application installs launchd jobs; decided after inspection.

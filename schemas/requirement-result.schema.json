@@ -13,8 +13,13 @@
   "$id": "https://schemas.safe-assessment-framework.invalid/v1/requirement-result.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "One piece of verification for one requirement. Positive outcomes require evidence.",
+  "description": "One piece of verification for one requirement. Positive outcomes require evidence.\n\n``assessment_id`` binds the result (and the evidence and findings it cites) to one assessment;\ncoverage refuses results or evidence from another assessment (cross-assessment containment).",
   "properties": {
+    "assessment_id": {
+      "pattern": "^asm_[A-Za-z0-9]{6,64}$",
+      "title": "Assessment Id",
+      "type": "string"
+    },
     "catalog_id": {
       "title": "Catalog Id",
       "type": "string"
@@ -63,6 +68,7 @@
     }
   },
   "required": [
+    "assessment_id",
     "catalog_id",
     "requirement_id",
     "outcome",

@@ -44,7 +44,14 @@ from safe_framework.paths import Layout, resolve_evidence_dir, resolve_state_dir
 from safe_framework.policy.manifest import AuthorizationManifest, canonical, ensure_current, parse_manifest
 from safe_framework.policy.resources import require_disk
 from safe_framework.policy.targets import get_target, resolve_commit, verify_target
-from safe_framework.standards.store import CatalogSelection, pin_catalogs, pinned_catalogs, resolve_selection
+from safe_framework.standards.profiles import bind_profile, check_profile_against, get_profile, profile_sha256
+from safe_framework.standards.store import (
+    CatalogSelection,
+    CatalogStore,
+    pin_catalogs,
+    pinned_catalogs,
+    resolve_selection,
+)
 from safe_framework.store import repo
 from safe_framework.store.db import connect, integrity_check, write_tx
 from safe_framework.store.migrations import migrate
@@ -145,6 +152,7 @@ def create_assessment(
     catalogs: Sequence[CatalogSelection] = (),
     allow_draft_catalogs: bool = False,
     allow_synthetic_catalogs: bool = False,
+    applicability_profile: str | None = None,
 ) -> tuple[sqlite3.Row, bool]:
     if not simulate:
         raise PrerequisiteMissing(SIMULATION_REQUIRED, code="capability_unavailable")
@@ -168,9 +176,17 @@ def create_assessment(
             for sel in catalogs
         ]
         pins = ",".join(f"{r['catalog_id']}@{r['version']}:{r['normalized_sha256']}" for r in catalog_rows)
+        profile = None
+        if applicability_profile is not None:
+            profile = get_profile(applicability_profile)
+            store = CatalogStore(engine.layout.state_dir)
+            check_profile_against(
+                profile, {r["catalog_id"]: store.load(conn, r["catalog_id"], r["version"]) for r in catalog_rows}
+            )
         fingerprint = hashlib.sha256(
             f"{target.id}|{commit}|{dep.value}|simulated|{cfg_sha}|{man_sha}".encode()
             + (f"|catalogs={pins}".encode() if pins else b"")
+            + (f"|profile={profile_sha256(profile)}".encode() if profile is not None else b"")
         ).hexdigest()
         key = idempotency_key or hashlib.sha256(f"{fingerprint}|{int(time.time() // 60)}".encode()).hexdigest()[:40]
         with write_tx(conn):
@@ -200,6 +216,8 @@ def create_assessment(
                     (repo.new_id("man"), aid, man_sha, man_json, manifest.valid_until.isoformat(), now),
                 )
             pin_catalogs(conn, aid, catalog_rows)
+            if profile is not None:
+                bind_profile(conn, aid, profile)
             conn.execute(
                 "INSERT INTO state_transitions(assessment_id, from_state, to_state, reason, actor, run_epoch,"
                 " created_at) VALUES (?,NULL,'CREATED','created',?,0,?)",
@@ -217,6 +235,7 @@ def create_assessment(
                     "mode": "simulated",
                     "commit": commit,
                     "catalogs": [f"{r['catalog_id']}@{r['version']}" for r in catalog_rows],
+                    "applicability_profile": profile.profile_id if profile is not None else None,
                 },
             )
             row = repo.get_assessment(conn, aid)
@@ -845,7 +864,16 @@ def status_dict(engine: Engine, conn: sqlite3.Connection, assessment_id: str) ->
         "snapshot_commit": row["snapshot_commit"],
         "snapshot_sha256": row["snapshot_sha256"],
         "catalog_pins": pinned_catalogs(conn, assessment_id),
+        "applicability_profile": _profile_ref(conn, assessment_id),
     }
+
+
+def _profile_ref(conn: sqlite3.Connection, assessment_id: str) -> dict[str, str] | None:
+    row = conn.execute(
+        "SELECT profile_id, profile_version, profile_sha256 FROM assessment_profile_bindings WHERE assessment_id=?",
+        (assessment_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
 
 
 def _round(v: float | None) -> float | None:

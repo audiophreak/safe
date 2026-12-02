@@ -61,6 +61,11 @@ class MappingSet(StrictModel):
         ]
         if missing:
             raise ValueError(f"mappings reference ids absent from the catalogs: {sorted(set(missing))[:5]}")
+        ambiguous = {i.id for c in (src, dst) for i in c.items if "ambiguous-id" in i.tags}
+        used = sorted({m.from_id for m in self.mappings} | {m.to_id for m in self.mappings})
+        hit = [i for i in used if i in ambiguous]
+        if hit:
+            raise ValueError(f"mappings use identifiers the official source makes ambiguous: {hit[:5]}")
 
 
 @dataclass(frozen=True)

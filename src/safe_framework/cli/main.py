@@ -273,6 +273,13 @@ def assess(
     ] = None,
     allow_draft_catalog: Annotated[bool, typer.Option("--allow-draft-catalog")] = False,
     allow_synthetic_catalog: Annotated[bool, typer.Option("--allow-synthetic-catalog")] = False,
+    applicability_profile: Annotated[
+        str | None,
+        typer.Option(
+            "--applicability-profile",
+            help="Bind a SAFE applicability profile (`safe standards profiles`); its catalogs must be pinned.",
+        ),
+    ] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Create and start an assessment (idempotent)."""
@@ -292,6 +299,7 @@ def assess(
         catalogs=selections,
         allow_draft_catalogs=allow_draft_catalog,
         allow_synthetic_catalogs=allow_synthetic_catalog,
+        applicability_profile=applicability_profile,
     )
     aid = row["id"]
     _, spawned = controller.start_assessment(eng, aid, foreground=foreground)

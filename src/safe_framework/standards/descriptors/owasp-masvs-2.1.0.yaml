@@ -1,0 +1,18 @@
+# OWASP MASVS v2.1.0 — OWASP_MASVS.yaml release asset of tag v2.1.0 (tag commit 8e133d09f4140518ed04cc254b18be9ff4990ffc).
+# GitHub release assets are not content-addressed; the document's own version field is verified.
+catalog_id: owasp-masvs
+title: OWASP Mobile Application Security Verification Standard
+version: 2.1.0
+status: final
+kind: requirements
+source_url: https://github.com/OWASP/masvs/releases/download/v2.1.0/OWASP_MASVS.yaml
+homepage: https://mas.owasp.org/MASVS/
+expected_sha256: 1175fe92ddb846c327b48f8efbd3fcb0148397cfb1ae0bb5a06f8c169e5e34a8
+artifact_format: yaml
+licence: CC-BY-SA-4.0
+attribution: "OWASP Mobile Application Security Verification Standard v2.1.0, OWASP Foundation, licensed under CC BY-SA 4.0."
+redistribution: share_alike
+vendored: false
+parser: masvs_yaml
+expected_item_count: 32
+notes: "32 items = 8 control groups + 24 controls. MASVS v2 has no verification levels (profiles moved to MASTG)."

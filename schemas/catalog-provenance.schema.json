@@ -42,7 +42,8 @@
     "retrieval": {
       "enum": [
         "https",
-        "file"
+        "file",
+        "package"
       ],
       "title": "Retrieval",
       "type": "string"
@@ -56,6 +57,18 @@
       "maxLength": 2048,
       "title": "Source",
       "type": "string"
+    },
+    "source_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Revision"
     },
     "version": {
       "title": "Version",

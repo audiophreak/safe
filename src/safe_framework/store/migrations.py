@@ -336,7 +336,36 @@ V2 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2)
+V3 = Migration(
+    version=3,
+    name="M2 applicability profile bindings and requirement applicability uncertainty",
+    statements=(
+        # The full profile is stored, so historical coverage never depends on today's packaged profile.
+        """CREATE TABLE assessment_profile_bindings (
+            assessment_id TEXT PRIMARY KEY REFERENCES assessments(id),
+            profile_id TEXT NOT NULL,
+            profile_version TEXT NOT NULL,
+            profile_sha256 TEXT NOT NULL,
+            profile_json TEXT NOT NULL,
+            bound_at TEXT NOT NULL
+        )""",
+        """CREATE TRIGGER assessment_profile_bindings_no_update BEFORE UPDATE ON assessment_profile_bindings
+           BEGIN SELECT RAISE(ABORT, 'applicability profile bindings are immutable'); END""",
+        """CREATE TRIGGER assessment_profile_bindings_no_delete BEFORE DELETE ON assessment_profile_bindings
+           BEGIN SELECT RAISE(ABORT, 'applicability profile bindings are immutable'); END""",
+        """CREATE TABLE requirement_uncertainties (
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            catalog_id TEXT NOT NULL,
+            requirement_id TEXT NOT NULL,
+            reason TEXT NOT NULL CHECK (length(reason) >= 10),
+            decided_by TEXT NOT NULL CHECK (decided_by IN ('owner')),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (assessment_id, catalog_id, requirement_id)
+        )""",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (

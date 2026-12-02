@@ -10,6 +10,12 @@ Layout (private state directory, never the repository)::
 An import is refused when the descriptor is unpinned, the artifact's SHA-256 differs from the
 descriptor, the parsed item count differs from the source's count, or a different artifact was
 already imported under the same version. Every attempt is logged in ``standards_import_log``.
+
+Installation is crash-safe: files are written and fsynced in ``<state>/standards/.staging/<token>``,
+the directory is renamed into place, and only then is the database row committed. A catalog
+directory without a database row (an interrupted import) is moved to ``.quarantine`` — never
+deleted — before a new install, and a failed commit moves the just-installed directory there too.
+``verify`` re-hashes every installed catalog against the database.
 """
 
 from __future__ import annotations
@@ -17,12 +23,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import sqlite3
 from dataclasses import dataclass
+from importlib import resources
 from pathlib import Path
 
 from safe_framework.errors import Conflict, IntegrityViolation, NotFound, PrerequisiteMissing, ValidationFailed
-from safe_framework.fsutil import atomic_write_private, ensure_private_dir, read_contained
+from safe_framework.fsutil import atomic_write_private, ensure_private_dir, fsync_dir, read_contained
 from safe_framework.schemas.common import canonical_json, sha256_of
 from safe_framework.standards.models import (
     CatalogDescriptor,
@@ -31,11 +39,21 @@ from safe_framework.standards.models import (
     Provenance,
     composite_sha256,
 )
-from safe_framework.standards.parsers import MAX_ARTIFACT_BYTES, PARSER_VERSION, parse
+from safe_framework.standards.parsers import MAX_ARTIFACT_BYTES, PARSER_VERSION, parse, split_components
 from safe_framework.store.db import write_tx
 from safe_framework.timeutil import now_iso, utcnow
 
-EXT = {"csv": "csv", "json": "json", "xml": "xml", "xml-zip": "zip", "js-bundle": "js", "markdown-bundle": "zip"}
+EXT = {
+    "csv": "csv",
+    "json": "json",
+    "xml": "xml",
+    "xml-zip": "zip",
+    "js-bundle": "js",
+    "markdown-bundle": "md",
+    "yaml": "yaml",
+}
+QUARANTINE = ".quarantine"
+STAGING = ".staging"
 
 
 @dataclass(frozen=True)
@@ -186,13 +204,18 @@ class CatalogStore:
         target = self._dir(d.catalog_id, d.version)
         ensure_private_dir(self.root)
         ensure_private_dir(self.root / d.catalog_id)
-        ensure_private_dir(target)
+        recovered = ""
+        if target.exists() or target.is_symlink():
+            # No database row exists (checked above): leftovers of an interrupted import.
+            moved = self._quarantine(target, "orphan")
+            recovered = f"recovered: interrupted install moved to {moved.name}"
         prov = Provenance(
             catalog_id=d.catalog_id,
             version=d.version,
             retrieved_at=utcnow(),
-            retrieval="https" if retrieval == "https" else "file",
+            retrieval=retrieval if retrieval in ("https", "file", "package") else "file",  # type: ignore[arg-type]
             source=source,
+            source_revision=d.source_revision,
             http_metadata=http_metadata or {},
             original_sha256=actual,
             original_size=len(data),
@@ -201,40 +224,105 @@ class CatalogStore:
             parser_version=PARSER_VERSION,
             descriptor_sha256=descriptor_sha256(d),
         )
-        # Files are fsynced before the transaction that references them (CLAUDE.md conventions).
-        atomic_write_private(target / f"original.{EXT[d.artifact_format]}", data)
-        atomic_write_private(target / "catalog.json", normalized)
-        atomic_write_private(target / "provenance.json", canonical_json(prov.model_dump(mode="json")).encode())
-        with write_tx(conn):
-            conn.execute(
-                "INSERT INTO standards_catalogs(catalog_id, version, status, kind, title, synthetic, original_sha256,"
-                " normalized_sha256, descriptor_sha256, licence, attribution, parser, parser_version, item_count,"
-                " source_url, imported_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    d.catalog_id,
-                    d.version,
-                    d.status.value,
-                    d.kind.value,
-                    d.title,
-                    int(d.synthetic),
-                    actual,
-                    norm_sha,
-                    descriptor_sha256(d),
-                    d.licence,
-                    d.attribution,
-                    d.parser,
-                    PARSER_VERSION,
-                    len(catalog.items),
-                    d.source_url,
-                    now_iso(),
-                ),
-            )
-            conn.execute(
-                "INSERT INTO standards_import_log(catalog_id, version, result, expected_sha256, actual_sha256, detail,"
-                " created_at) VALUES (?,?,'imported',?,?,'',?)",
-                (d.catalog_id, d.version, d.expected_sha256, actual, now_iso()),
-            )
+        staging = self.root / STAGING / secrets.token_hex(8)
+        ensure_private_dir(self.root / STAGING)
+        ensure_private_dir(staging)
+        try:
+            # Files are fsynced before the transaction that references them (CLAUDE.md conventions).
+            atomic_write_private(staging / f"original.{EXT[d.artifact_format]}", data)
+            atomic_write_private(staging / "catalog.json", normalized)
+            atomic_write_private(staging / "provenance.json", canonical_json(prov.model_dump(mode="json")).encode())
+            os.rename(staging, target)
+            fsync_dir(target.parent)
+        except BaseException:
+            if staging.exists():
+                self._quarantine(staging, "incomplete")
+            raise
+        try:
+            with write_tx(conn):
+                conn.execute(
+                    "INSERT INTO standards_catalogs(catalog_id, version, status, kind, title, synthetic,"
+                    " original_sha256, normalized_sha256, descriptor_sha256, licence, attribution, parser,"
+                    " parser_version, item_count, source_url, imported_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        d.catalog_id,
+                        d.version,
+                        d.status.value,
+                        d.kind.value,
+                        d.title,
+                        int(d.synthetic),
+                        actual,
+                        norm_sha,
+                        descriptor_sha256(d),
+                        d.licence,
+                        d.attribution,
+                        d.parser,
+                        PARSER_VERSION,
+                        len(catalog.items),
+                        d.source_url,
+                        now_iso(),
+                    ),
+                )
+                conn.execute(
+                    "INSERT INTO standards_import_log(catalog_id, version, result, expected_sha256, actual_sha256,"
+                    " detail, created_at) VALUES (?,?,'imported',?,?,?,?)",
+                    (d.catalog_id, d.version, d.expected_sha256, actual, recovered, now_iso()),
+                )
+        except BaseException:
+            self._quarantine(target, "rollback")  # never leave files the database does not reference
+            raise
         return ImportResult(d.catalog_id, d.version, "imported", len(catalog.items), actual, norm_sha, d.synthetic)
+
+    def _quarantine(self, path: Path, why: str) -> Path:
+        q = self.root / QUARANTINE
+        ensure_private_dir(q)
+        rel = path.relative_to(self.root)
+        dest = q / f"{'_'.join(rel.parts)}.{why}.{secrets.token_hex(4)}"
+        os.rename(path, dest)
+        fsync_dir(q)
+        return dest
+
+    def import_packaged(self, conn: sqlite3.Connection, d: CatalogDescriptor) -> ImportResult:
+        """Import a SAFE-authored catalog shipped inside the package (hash-pinned like any other)."""
+        name = d.parser_options.get("package_file", "")
+        if d.authority.value != "safe-authored" or not name or "/" in name or name.startswith("."):
+            raise ValidationFailed(f"{d.catalog_id} is not a packaged SAFE-authored catalog")
+        data = (resources.files("safe_framework.standards") / "authored" / name).read_bytes()
+        return self.import_artifact(conn, d, data, retrieval="package", source=f"package:{name}")
+
+    def verify(self, conn: sqlite3.Connection) -> list[dict[str, str]]:
+        """Re-hash every installed catalog against the database. Returns the problems found."""
+        problems: list[dict[str, str]] = []
+        rows = conn.execute(
+            "SELECT catalog_id, version, original_sha256, normalized_sha256 FROM standards_catalogs"
+            " ORDER BY catalog_id, version"
+        ).fetchall()
+        for row in rows:
+            cid, ver = row["catalog_id"], row["version"]
+            base = f"{cid}/{ver}"
+            try:
+                norm = read_contained(self.root, f"{base}/catalog.json", max_bytes=MAX_ARTIFACT_BYTES * 4)
+                if hashlib.sha256(norm).hexdigest() != row["normalized_sha256"]:
+                    problems.append({"catalog": f"{cid}@{ver}", "problem": "normalized catalog hash mismatch"})
+                    continue
+                fmt_ext = next((e for e in set(EXT.values()) if (self.root / base / f"original.{e}").is_file()), None)
+                if fmt_ext is None:
+                    problems.append({"catalog": f"{cid}@{ver}", "problem": "original artifact missing"})
+                    continue
+                orig = read_contained(self.root, f"{base}/original.{fmt_ext}", max_bytes=MAX_ARTIFACT_BYTES * 2)
+                parts = split_components(orig)
+                if parts and parts[0][0] != "artifact":
+                    # The bundler appends exactly one newline after each component.
+                    actual = composite_sha256(
+                        [(n, hashlib.sha256(b[:-1] if b.endswith(b"\n") else b).hexdigest()) for n, b in parts]
+                    )
+                else:
+                    actual = hashlib.sha256(orig).hexdigest()
+                if actual != row["original_sha256"]:
+                    problems.append({"catalog": f"{cid}@{ver}", "problem": "original artifact hash mismatch"})
+            except (OSError, ValueError) as exc:
+                problems.append({"catalog": f"{cid}@{ver}", "problem": f"unreadable: {exc.__class__.__name__}"})
+        return problems
 
     # ------------------------------------------------------------------------------- read
 

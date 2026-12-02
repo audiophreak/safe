@@ -8,13 +8,16 @@ from typing import Annotated, Any
 import typer
 
 from safe_framework.cli.common import engine, handle, out
-from safe_framework.errors import NotFound, ValidationFailed
+from safe_framework.errors import IntegrityViolation, NotFound, ValidationFailed
+from safe_framework.fsutil import atomic_write_private
 from safe_framework.standards import cvss4
-from safe_framework.standards.coverage import ApplicabilitySelection, applicable_requirements, coverage_matrix
+from safe_framework.standards.assessment import assessment_coverage
+from safe_framework.standards.cwe import check_classification
 from safe_framework.standards.descriptors import get_descriptor, load_descriptors
+from safe_framework.standards.exports import coverage_csv, coverage_document, coverage_json
 from safe_framework.standards.fetch import fetch_artifact, fetch_components
-from safe_framework.standards.models import Exclusion
-from safe_framework.standards.store import CatalogStore, file_source_label, load_pinned, pinned_catalogs
+from safe_framework.standards.profiles import load_profiles
+from safe_framework.standards.store import CatalogStore, file_source_label, pinned_catalogs
 from safe_framework.store.db import write_tx
 from safe_framework.timeutil import now_iso
 
@@ -82,21 +85,26 @@ def standards_import(
         list[str] | None, typer.Option("--component", help="NAME=PATH for multi-file artifacts (repeatable).")
     ] = None,
     fetch: Annotated[bool, typer.Option("--fetch", help="Download the official artifact over HTTPS.")] = False,
+    builtin: Annotated[
+        bool, typer.Option("--builtin", help="Import a SAFE-authored catalog shipped with SAFE.")
+    ] = False,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Import an official catalog artifact after verifying its pinned SHA-256."""
+    """Import a catalog artifact after verifying its pinned SHA-256."""
 
     @handle
     def run(as_json: bool = False) -> None:
         d = get_descriptor(catalog_id)
-        modes = sum(bool(x) for x in (from_file, component, fetch))
+        modes = sum(bool(x) for x in (from_file, component, fetch, builtin))
         if modes != 1:
-            raise ValidationFailed("choose exactly one of --from-file, --component or --fetch")
+            raise ValidationFailed("choose exactly one of --from-file, --component, --fetch or --builtin")
         eng = engine()
         store = CatalogStore(eng.layout.state_dir)
         conn = eng.conn()
         try:
-            if fetch:
+            if builtin:
+                res = store.import_packaged(conn, d)
+            elif fetch:
                 if d.components:
                     got = fetch_components(d)
                     res = store.import_components(
@@ -139,47 +147,87 @@ def standards_import(
 def standards_coverage(
     assessment_id: Annotated[str, typer.Argument()],
     catalog_id: Annotated[str, typer.Option("--catalog", help="A catalog pinned by the assessment.")],
-    max_level: Annotated[int | None, typer.Option("--max-level", min=1, max=3)] = None,
+    max_level: Annotated[
+        int | None, typer.Option("--max-level", min=1, max=3, help="Cumulative level (no bound profile only).")
+    ] = None,
+    fmt: Annotated[str, typer.Option("--format", help="summary, json or csv.")] = "summary",
+    output: Annotated[str | None, typer.Option("--output", help="Write the export to this new file.")] = None,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Coverage matrix of a pinned catalog. Without verification results every requirement is NOT TESTED."""
+    """Coverage of a pinned catalog. Without verification results every requirement is NOT TESTED."""
 
     @handle
     def run(as_json: bool = False) -> None:
+        if fmt not in ("summary", "json", "csv"):
+            raise ValidationFailed("--format is summary, json or csv")
         eng = engine()
         conn = eng.conn()
         try:
-            cats = {c.catalog_id: c for c in load_pinned(CatalogStore(eng.layout.state_dir), conn, assessment_id)}
-            if catalog_id not in cats:
-                raise NotFound(f"assessment does not pin catalog {catalog_id}", code="catalog_not_pinned")
-            cat = cats[catalog_id]
-            excl = [
-                Exclusion(
-                    catalog_id=r["catalog_id"],
-                    requirement_id=r["requirement_id"],
-                    justification=r["justification"],
-                    decided_by=r["decided_by"],
-                )
-                for r in conn.execute(
-                    "SELECT * FROM requirement_exclusions WHERE assessment_id=? AND catalog_id=?",
-                    (assessment_id, catalog_id),
-                )
-            ]
+            cov = assessment_coverage(
+                CatalogStore(eng.layout.state_dir), conn, assessment_id, catalog_id, max_level=max_level
+            )
         finally:
             conn.close()
-        sel = ApplicabilitySelection(catalog_id=catalog_id, max_level=max_level)
-        applicable, na = applicable_requirements(cat, sel, excl)
-        # M2 has no verification sources (scanners M3, AI M4, dynamic M5): no results exist yet.
-        matrix = coverage_matrix(
-            assessment_id, cat, applicable, na, [], not_tested_reason="no verification capability in this build"
-        )
-        data = {
-            "catalog": f"{cat.catalog_id}@{cat.version}",
-            "synthetic": cat.synthetic,
-            "counts": matrix.counts(),
-            "rows": [r.model_dump(mode="json") for r in matrix.rows],
-        }
-        out(data, as_json, lambda d: typer.echo(f"{d['catalog']}: {d['counts']}"))
+        if fmt == "summary":
+            doc = coverage_document(cov.matrix, cov.binding)
+            out(
+                {"binding": doc["binding"], "summary": doc["summary"]},
+                as_json,
+                lambda d: typer.echo(
+                    f"{d['summary']['catalog']}: denominator {d['summary']['denominator']} "
+                    f"(selected {d['summary']['selected']} of {d['summary']['catalog_requirement_count']}, "
+                    f"not applicable {d['summary']['not_applicable']}, uncertain {d['summary']['uncertain']}); "
+                    f"{d['summary']['counts']}"
+                ),
+            )
+            return
+        data = coverage_json(cov.matrix, cov.binding) if fmt == "json" else coverage_csv(cov.matrix)
+        if output is None:
+            typer.echo(data.decode("utf-8"), nl=False)
+            return
+        target = Path(output)
+        if target.exists() or target.is_symlink():
+            raise ValidationFailed("--output must name a new file; existing files are never overwritten")
+        atomic_write_private(target, data)
+        summary = {"written": target.name, "format": fmt, "bytes": len(data)}
+        out(summary, as_json, lambda d: typer.echo(f"wrote {d['written']}"))
+
+    run(as_json=as_json)
+
+
+@standards_app.command("uncertain")
+def standards_uncertain(
+    assessment_id: Annotated[str, typer.Argument()],
+    catalog_id: Annotated[str, typer.Argument()],
+    requirement_id: Annotated[str, typer.Argument()],
+    reason: Annotated[str, typer.Option("--reason", help="Why applicability cannot be decided yet (>= 10 chars).")],
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Record that a requirement's applicability is uncertain (it stays in the denominator)."""
+
+    @handle
+    def run(as_json: bool = False) -> None:
+        if len(reason.strip()) < 10:
+            raise ValidationFailed("an uncertainty record needs a reason of at least 10 characters")
+        eng = engine()
+        conn = eng.conn()
+        try:
+            pins = {p["catalog_id"]: p for p in pinned_catalogs(conn, assessment_id)}
+            if catalog_id not in pins:
+                raise NotFound(f"assessment does not pin catalog {catalog_id}", code="catalog_not_pinned")
+            cat = CatalogStore(eng.layout.state_dir).load(conn, catalog_id, pins[catalog_id]["version"])
+            item = cat.item(requirement_id)
+            if item is None or not item.text:
+                raise NotFound(f"{requirement_id} is not a requirement in {catalog_id}", code="requirement_not_found")
+            with write_tx(conn):
+                conn.execute(
+                    "INSERT INTO requirement_uncertainties(assessment_id, catalog_id, requirement_id, reason,"
+                    " decided_by, created_at) VALUES (?,?,?,?,'owner',?)",
+                    (assessment_id, catalog_id, requirement_id, reason.strip(), now_iso()),
+                )
+        finally:
+            conn.close()
+        out({"uncertain": requirement_id}, as_json, lambda d: typer.echo(f"recorded uncertain: {requirement_id}"))
 
     run(as_json=as_json)
 
@@ -205,8 +253,9 @@ def standards_exclude(
             if catalog_id not in pins:
                 raise NotFound(f"assessment does not pin catalog {catalog_id}", code="catalog_not_pinned")
             cat = CatalogStore(eng.layout.state_dir).load(conn, catalog_id, pins[catalog_id]["version"])
-            if cat.item(requirement_id) is None:
-                raise NotFound(f"{requirement_id} is not in {catalog_id}", code="requirement_not_found")
+            item = cat.item(requirement_id)
+            if item is None or not item.text:
+                raise NotFound(f"{requirement_id} is not a requirement in {catalog_id}", code="requirement_not_found")
             with write_tx(conn):
                 conn.execute(
                     "INSERT INTO requirement_exclusions(assessment_id, catalog_id, requirement_id, justification,"
@@ -216,6 +265,121 @@ def standards_exclude(
         finally:
             conn.close()
         out({"excluded": requirement_id}, as_json, lambda d: typer.echo(f"recorded NOT APPLICABLE: {requirement_id}"))
+
+    run(as_json=as_json)
+
+
+@standards_app.command("verify")
+def standards_verify(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Re-hash every installed catalog against the database (exit 1 on any problem)."""
+
+    @handle
+    def run(as_json: bool = False) -> None:
+        eng = engine()
+        conn = eng.conn()
+        try:
+            problems = CatalogStore(eng.layout.state_dir).verify(conn)
+            count = conn.execute("SELECT count(*) FROM standards_catalogs").fetchone()[0]
+        finally:
+            conn.close()
+        out(
+            {"catalogs_checked": count, "problems": problems},
+            as_json,
+            lambda d: typer.echo(
+                f"checked {d['catalogs_checked']} catalog version(s): "
+                + ("OK" if not d["problems"] else f"{len(d['problems'])} problem(s): {d['problems']}")
+            ),
+        )
+        if problems:
+            raise IntegrityViolation("installed catalogs failed verification", code="catalog_tampered")
+
+    run(as_json=as_json)
+
+
+@standards_app.command("licences")
+def standards_licences(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Licence, attribution and redistribution terms of every catalog SAFE knows."""
+    data = {
+        "catalogs": [
+            {
+                "catalog_id": d.catalog_id,
+                "version": d.version,
+                "authority": d.authority.value,
+                "licence": d.licence,
+                "redistribution": d.redistribution,
+                "vendored": d.vendored,
+                "attribution": d.attribution,
+                "source_url": d.source_url,
+                "source_revision": d.source_revision,
+            }
+            for d in load_descriptors().values()
+        ]
+    }
+
+    def human(d: dict[str, Any]) -> None:
+        for x in d["catalogs"]:
+            vend = "shipped with SAFE" if x["vendored"] else "imported at run time (not redistributed)"
+            head = f"{x['catalog_id']} {x['version']} [{x['authority']}] {x['licence']}"
+            typer.echo(f"{head}; {x['redistribution']}; {vend}")
+            typer.echo(f"    {x['attribution']}")
+
+    out(data, as_json, human)
+
+
+@standards_app.command("profiles")
+def standards_profiles(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """SAFE-authored applicability profiles available for `safe assess --applicability-profile`."""
+    data = {
+        "profiles": [
+            {
+                "profile_id": p.profile_id,
+                "version": p.version,
+                "title": p.title,
+                "catalogs": [s.catalog_id for s in p.selections],
+            }
+            for p in load_profiles().values()
+        ]
+    }
+
+    def human(d: dict[str, Any]) -> None:
+        for x in d["profiles"]:
+            typer.echo(f"{x['profile_id']:20} {x['version']:8} {x['title']} ({', '.join(x['catalogs'])})")
+
+    out(data, as_json, human)
+
+
+@standards_app.command("cwe")
+def standards_cwe(
+    cwe_id: Annotated[str, typer.Argument(help="e.g. CWE-79")],
+    version: Annotated[str | None, typer.Option("--version", help="CWE release (default: latest imported).")] = None,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Check whether a CWE id is a valid classification in an imported CWE release."""
+
+    @handle
+    def run(as_json: bool = False) -> None:
+        eng = engine()
+        conn = eng.conn()
+        try:
+            if version is None:
+                row = conn.execute(
+                    "SELECT version FROM standards_catalogs WHERE catalog_id='mitre-cwe' ORDER BY imported_at DESC"
+                    " LIMIT 1"
+                ).fetchone()
+                if row is None:
+                    raise NotFound("the MITRE CWE catalog is not imported", code="catalog_not_found")
+                ver = row["version"]
+            else:
+                ver = version
+            cat = CatalogStore(eng.layout.state_dir).load(conn, "mitre-cwe", ver)
+        finally:
+            conn.close()
+        res = check_classification(cat, cwe_id.upper())
+        out(
+            {**res.__dict__, "verdict": res.verdict.value, "usable": res.usable},
+            as_json,
+            lambda d: typer.echo(f"{d['cwe_id']}: {d['verdict']} — {d['reason']}"),
+        )
 
     run(as_json=as_json)
 

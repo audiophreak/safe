@@ -1,0 +1,20 @@
+# OWASP WSTG v4.2 checklist (checklist/checklist.json at the commit of tag v4.2). The official file
+# lists 98 tests under 97 ids: WSTG-INPV-13 names two different tests (buffer overflow and format
+# string injection). SAFE keeps that id as one item tagged "ambiguous-id" and invents no ids.
+catalog_id: owasp-wstg
+title: OWASP Web Security Testing Guide (checklist)
+version: "4.2"
+status: final
+kind: test_ids
+source_url: https://raw.githubusercontent.com/OWASP/wstg/dd33419e10edb22b78d89325a6c2aad9f184e3a2/checklist/checklist.json
+source_revision: OWASP/wstg@dd33419e10edb22b78d89325a6c2aad9f184e3a2
+homepage: https://owasp.org/www-project-web-security-testing-guide/v42/
+expected_sha256: 12e11356b02fc9d6ea1b65554145e14dfdffceb9829ff9d93edf14d3654bdf3c
+artifact_format: json
+licence: CC-BY-SA-4.0
+attribution: "OWASP Web Security Testing Guide v4.2, OWASP Foundation, licensed under CC BY-SA 4.0."
+redistribution: share_alike
+vendored: false
+parser: wstg_checklist
+expected_item_count: 109
+notes: "109 items = 12 categories + 97 distinct test ids (98 tests in the source)."

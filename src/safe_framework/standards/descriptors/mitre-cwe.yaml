@@ -1,17 +1,18 @@
-# MITRE CWE list (full XML). The download URL is "latest" (mutable): the pinned hash and the
-# version must be re-recorded deliberately for each CWE release; a changed file is refused.
+# MITRE CWE list 5.0 (2026-10-28), version-specific archive. The "cwec_latest" alias was
+# byte-identical on 2026-12-02. CWE 5.0 calls categories "Groupings" (schema cwe-8).
 catalog_id: mitre-cwe
 title: MITRE Common Weakness Enumeration
-version: "pending"
+version: "5.0"
 status: final
 kind: weaknesses
-source_url: https://cwe.mitre.org/data/xml/cwec_latest.xml.zip
+source_url: https://cwe.mitre.org/data/xml/cwec_v5.0.xml.zip
 homepage: https://cwe.mitre.org/data/downloads.html
-expected_sha256: null
+expected_sha256: bcda44c9abf61ff977f50c3c6649eea5a97a7b0626b0396c2c3ec4bfb973a3dc
 artifact_format: xml-zip
 licence: CWE-ToU
 attribution: "Common Weakness Enumeration (CWE), The MITRE Corporation; used under the CWE Terms of Use (https://cwe.mitre.org/about/termsofuse.html)."
 redistribution: permitted_with_attribution
 vendored: false
 parser: cwe_xml
-expected_item_count: null
+expected_item_count: 1477
+notes: "Source counts: 984 weaknesses (28 deprecated), 431 groupings (35 deprecated), 62 views (4 deprecated). MITRE publishes no checksum or signature; the URL is version-specific but not content-addressed."

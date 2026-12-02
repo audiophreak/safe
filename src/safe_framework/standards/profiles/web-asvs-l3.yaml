@@ -1,0 +1,8 @@
+# SAFE-authored applicability profile: OWASP ASVS 5.0.0 Level 3 (cumulative: all requirements).
+profile_id: web-asvs-l3
+version: 1.0.0
+title: Web application — ASVS Level 3
+description: Selects every OWASP ASVS 5.0.0 requirement (levels 1, 2 and 3).
+selections:
+  - catalog_id: owasp-asvs
+    max_level: 3
