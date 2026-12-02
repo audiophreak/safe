@@ -35,8 +35,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Default/generic device names are not personal identifiers (macOS may fall back to "Mac").
-GENERIC_HOSTNAMES = {"localhost", "mac", "macbook", "macbook-air", "macbook-pro", "imac", "mac-mini",
-                     "mac-studio", "mac-pro", "ubuntu", "debian", "fedora", "linux", "runner"}
+GENERIC_HOSTNAMES = {
+    "localhost",
+    "mac",
+    "macbook",
+    "macbook-air",
+    "macbook-pro",
+    "imac",
+    "mac-mini",
+    "mac-studio",
+    "mac-pro",
+    "ubuntu",
+    "debian",
+    "fedora",
+    "linux",
+    "runner",
+}
 
 # Placeholder names allowed after /Users/ or /home/ in documentation.
 ALLOWED_HOME_NAMES = {"example", "Shared", "runner", "user", "you"}
@@ -51,16 +65,27 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("npm-token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
     ("pypi-token", re.compile(r"\bpypi-[A-Za-z0-9_\-]{50,}")),
     ("safe-minted-token", re.compile(r"\bsafe[lsxc]_[A-Za-z0-9_\-]{40,}")),
-    ("generic-secret-assignment", re.compile(
-        r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*"
-        r"['\"]([A-Za-z0-9+/_\-]{16,})['\"]")),
+    (
+        "generic-secret-assignment",
+        re.compile(
+            r"(?i)\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*"
+            r"['\"]([A-Za-z0-9+/_\-]{16,})['\"]"
+        ),
+    ),
 ]
 
 HOME_PATH = re.compile(r"(?:/Users|/home)/([A-Za-z0-9._-]+)(?=/|\b)")
 EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
 # Reserved/placeholder domains (RFC 2606/6761) and non-personal service addresses.
-ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org", "example.net", "example.invalid", "example.test",
-                         "users.noreply.github.com", "anthropic.com")
+ALLOWED_EMAIL_DOMAINS = (
+    "example.com",
+    "example.org",
+    "example.net",
+    "example.invalid",
+    "example.test",
+    "users.noreply.github.com",
+    "anthropic.com",
+)
 LOCKFILE_ABSOLUTE_SOURCE = re.compile(r"(?:path|directory|editable)\s*=\s*\"/")
 
 FORBIDDEN_NAME_PATTERNS = [
@@ -78,7 +103,39 @@ FORBIDDEN_NAME_PATTERNS = [
     re.compile(r"(^|/)\.coverage(\..*)?$"),
     re.compile(r"(^|/)(\.venv|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|htmlcov)/"),
     re.compile(r"(^|/)Library/Application Support/SAFE/"),
+    # Assessment evidence directories (<evidence_dir>/asm_<id>/{evidence,snapshot,tmp,quarantine}/).
+    re.compile(r"(^|/)asm_[A-Za-z0-9]+/(evidence|snapshot|tmp|quarantine)/"),
+    re.compile(r"(^|/)backups/state-[^/]*\.db"),
 ]
+
+# Private network hostnames (mDNS / internal suffixes). Generic device names and code idioms such as
+# ``threading.local`` or ``.env.local`` are excluded; the generic-hostname exception applies only to
+# the *local machine's own* name, never to names written in content.
+PRIVATE_HOSTNAME = re.compile(
+    r"(?<![A-Za-z0-9.-])([A-Za-z0-9][A-Za-z0-9-]*)\.(?:local|lan|internal|corp|home\.arpa)"
+    r"(?![A-Za-z0-9(_-])"
+)
+PRIVATE_HOSTNAME_ALLOWED_LABELS = GENERIC_HOSTNAMES | {
+    "env",
+    "threading",
+    "claude",
+    "settings",
+    "example",
+    "safe",
+    "my-app",
+    "myapp",
+    "host",
+    "printer",
+    "config",
+    # synthetic fixture already in Git history (tests)
+    "alices-workstation",
+}
+
+# Owner-private terms (private project names, bundle identifiers, account names, private hosts) are kept
+# OUTSIDE the repository and loaded at run time; values are never printed. One term per line, optional
+# "class: term" prefix; blank lines and "#" comments are ignored.
+DENYLIST_ENV = "SAFE_DISCLOSURE_DENYLIST"
+DEFAULT_DENYLIST = Path.home() / "SecurityAssessments" / "planning" / "disclosure-denylist.txt"
 
 TEXT_SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".woff", ".woff2"}
 # The canonical Apache-2.0 text is third-party content and carries no identifiers.
@@ -100,8 +157,9 @@ def local_identifiers() -> dict[str, str]:
         ids["hostname"] = host
     for key, label in (("user.email", "git-email"), ("user.name", "git-name")):
         try:
-            value = subprocess.run(["git", "config", "--get", key], capture_output=True, text=True,
-                                   check=False, cwd=ROOT).stdout.strip()
+            value = subprocess.run(
+                ["git", "config", "--get", key], capture_output=True, text=True, check=False, cwd=ROOT
+            ).stdout.strip()
         except FileNotFoundError:
             value = ""
         if value:
@@ -117,6 +175,41 @@ def identifier_patterns(ids: dict[str, str]) -> list[tuple[str, re.Pattern[str]]
     return pats
 
 
+def load_denylist(path: Path | None = None) -> tuple[list[tuple[str, re.Pattern[str]]], str]:
+    """Return (patterns, source description). A missing default file is not an error."""
+    if path is None:
+        env = os.environ.get(DENYLIST_ENV)
+        path = Path(env).expanduser() if env else DEFAULT_DENYLIST
+        explicit = bool(env)
+    else:
+        explicit = True
+    if not path.is_file():
+        if explicit:
+            raise FileNotFoundError(f"private denylist not found ({DENYLIST_ENV})")
+        return [], "no private denylist configured"
+    pats: list[tuple[str, re.Pattern[str]]] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        label, sep, term = line.partition(":")
+        if not sep or " " in label.strip() or not term.strip():
+            label, term = "term", line
+        term = term.strip()
+        if len(term) < 3:
+            continue
+        # Treat spaces, hyphens and underscores as interchangeable so "Example App" also matches
+        # "example-app" and "example_app".
+        body = r"[\s_-]?".join(re.escape(part) for part in re.split(r"[\s_-]+", term))
+        pats.append(
+            (
+                f"private-term:{label.strip().lower()}",
+                re.compile(r"(?<![A-Za-z0-9])" + body + r"(?![A-Za-z0-9])", re.IGNORECASE),
+            )
+        )
+    return pats, f"private denylist: {len(pats)} term(s)"
+
+
 def scan_text(name: str, text: str, id_pats: list[tuple[str, re.Pattern[str]]]) -> list[Finding]:
     out: list[Finding] = []
     lockfile = Path(name).name in ("uv.lock", "pyproject.toml", "package-lock.json")
@@ -129,11 +222,15 @@ def scan_text(name: str, text: str, id_pats: list[tuple[str, re.Pattern[str]]]) 
             domain = m.group(1).lower()
             if not any(domain == d or domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS):
                 out.append(Finding(where, "email-address"))
+        for m in PRIVATE_HOSTNAME.finditer(line):
+            if m.group(1).lower() not in PRIVATE_HOSTNAME_ALLOWED_LABELS:
+                out.append(Finding(where, "private-hostname"))
         if lockfile and LOCKFILE_ABSOLUTE_SOURCE.search(line):
             out.append(Finding(where, "absolute-local-path-in-packaging-metadata"))
         for label, pat in id_pats:
             if pat.search(line):
-                out.append(Finding(where, f"local-identifier:{label}"))
+                kind = label if label.startswith("private-term:") else f"local-identifier:{label}"
+                out.append(Finding(where, kind))
         for label, pat in SECRET_PATTERNS:
             if pat.search(line):
                 out.append(Finding(where, f"secret-pattern:{label}"))
@@ -150,8 +247,9 @@ def is_git_repo() -> bool:
 
 def tree_files() -> list[str]:
     if is_git_repo():
-        res = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"],
-                             capture_output=True, check=True, cwd=ROOT)
+        res = subprocess.run(
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True, check=True, cwd=ROOT
+        )
         return [p for p in res.stdout.decode().split("\0") if p]
     files = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
@@ -191,16 +289,18 @@ def check_tree(id_pats) -> list[Finding]:
 
 def check_history(id_pats) -> list[Finding]:
     findings: list[Finding] = []
-    objs = subprocess.run(["git", "rev-list", "--all", "--objects"], capture_output=True, text=True,
-                          check=True, cwd=ROOT).stdout.splitlines()
+    objs = subprocess.run(
+        ["git", "rev-list", "--all", "--objects"], capture_output=True, text=True, check=True, cwd=ROOT
+    ).stdout.splitlines()
     seen: set[str] = set()
     for line in objs:
         sha, _, name = line.partition(" ")
         if not name or sha in seen:
             continue
         seen.add(sha)
-        kind = subprocess.run(["git", "cat-file", "-t", sha], capture_output=True, text=True,
-                              check=True, cwd=ROOT).stdout.strip()
+        kind = subprocess.run(
+            ["git", "cat-file", "-t", sha], capture_output=True, text=True, check=True, cwd=ROOT
+        ).stdout.strip()
         if kind != "blob":
             continue
         if forbidden_name(name):
@@ -218,8 +318,9 @@ def check_history(id_pats) -> list[Finding]:
 def check_commit_metadata(id_pats) -> list[Finding]:
     """Author/committer e-mail addresses must be public (noreply or reserved) identities."""
     findings: list[Finding] = []
-    res = subprocess.run(["git", "log", "--all", "--format=%H%x09%ae%x09%ce"], capture_output=True, text=True,
-                         check=True, cwd=ROOT)
+    res = subprocess.run(
+        ["git", "log", "--all", "--format=%H%x09%ae%x09%ce"], capture_output=True, text=True, check=True, cwd=ROOT
+    )
     for line in res.stdout.splitlines():
         sha, author, committer = line.split("\t")
         for role, email in (("author", author), ("committer", committer)):
@@ -311,6 +412,14 @@ def main() -> int:
     args = ap.parse_args()
 
     id_pats = identifier_patterns(local_identifiers())
+    try:
+        deny_pats, deny_msg = load_denylist()
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"GAP      {exc}")
+        print("RESULT   INCOMPLETE (a mandatory check did not run; this is not a pass)")
+        return 2
+    id_pats += deny_pats
+    print(f"INFO     {deny_msg}")
     findings = check_tree(id_pats) + check_workflows()
     incomplete: list[str] = []
     if args.history:
@@ -340,8 +449,9 @@ def main() -> int:
     if incomplete:
         print("RESULT   INCOMPLETE (a mandatory check did not run; this is not a pass)")
         return 2
-    scope = "tree" + (" + history + commit metadata" if args.history else "") + (
-        " + artifacts" if args.artifacts else "")
+    scope = (
+        "tree" + (" + history + commit metadata" if args.history else "") + (" + artifacts" if args.artifacts else "")
+    )
     print(f"RESULT   PASS ({scope}, workflows, gitleaks)")
     return 0
 

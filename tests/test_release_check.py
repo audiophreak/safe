@@ -104,3 +104,115 @@ def test_generic_hostnames_are_not_identifiers(prc: ModuleType, monkeypatch: pyt
     assert "hostname" not in prc.local_identifiers()
     monkeypatch.setattr(prc.socket, "gethostname", lambda: "alices-workstation.local")
     assert prc.local_identifiers()["hostname"] == "alices-workstation"
+
+
+# --- Negative regressions: the generic-hostname exception must not weaken other detection ------------
+# Every sensitive string below is assembled at run time so this file itself stays clean.
+
+
+@pytest.fixture
+def generic_host(prc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Simulate a machine whose own hostname is the generic "Mac" and a known local user."""
+    monkeypatch.setattr(prc.socket, "gethostname", lambda: "Mac")
+    monkeypatch.setattr(prc.getpass, "getuser", lambda: "jdoe" + "42")
+    ids = prc.local_identifiers()
+    assert "hostname" not in ids
+    return ids
+
+
+def test_generic_host_still_detects_personal_paths(prc: ModuleType, generic_host: dict[str, str]) -> None:
+    pats = prc.identifier_patterns(generic_host)
+    for path in ("/Users/" + "jdoe42" + "/Projects/app", "/home/" + "carol" + "/src", "/Users/" + "Mac" + "/x"):
+        assert "home-directory-path" in kinds(prc.scan_text("d.md", f"see {path}\n", pats)), path
+    # the generic word itself in prose is not a finding
+    assert not kinds(prc.scan_text("d.md", "Runs on a Mac or a MacBook Pro.\n", pats))
+
+
+def test_generic_host_still_detects_private_hostnames(prc: ModuleType, generic_host: dict[str, str]) -> None:
+    pats = prc.identifier_patterns(generic_host)
+    for host in ("carols-studio" + ".local", "build-07" + ".internal", "nas" + ".home.arpa", "db1" + ".corp"):
+        assert "private-hostname" in kinds(prc.scan_text("d.md", f"ssh {host}\n", pats)), host
+    for ok in ("Mac.local", "threading.local()", ".env.local", "config.local.*", "app.localhost"):
+        assert "private-hostname" not in kinds(prc.scan_text("d.md", f"{ok}\n", pats)), ok
+    # A non-generic machine name is still a local identifier.
+    real = prc.identifier_patterns({"hostname": "carols-" + "studio"})
+    assert "local-identifier:hostname" in kinds(prc.scan_text("d.md", "built on Carols-Studio\n", real))
+
+
+def test_generic_host_still_detects_private_app_identifiers(prc: ModuleType, tmp_path: Path) -> None:
+    deny = tmp_path / "deny.txt"
+    deny.write_text("# private\nprivate-app: Orchid " + "Ledger\naccount: acct-" + "778899\nnobody\n")
+    pats, msg = prc.load_denylist(deny)
+    assert "3 term(s)" in msg
+    found = kinds(prc.scan_text("d.md", "the orchid-ledger app; ORCHID_LEDGER; acct-778899; nobody\n", pats))
+    assert found == {"private-term:private-app", "private-term:account", "private-term:term"}
+    assert not kinds(prc.scan_text("d.md", "orchidledgers and nobodyelse\n", pats))
+
+
+def test_denylist_missing_default_is_not_an_error_but_explicit_is(
+    prc: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(prc.DENYLIST_ENV, raising=False)
+    monkeypatch.setattr(prc, "DEFAULT_DENYLIST", tmp_path / "absent.txt")
+    assert prc.load_denylist() == ([], "no private denylist configured")
+    monkeypatch.setenv(prc.DENYLIST_ENV, str(tmp_path / "absent.txt"))
+    with pytest.raises(FileNotFoundError):
+        prc.load_denylist()
+
+
+def test_generic_host_still_detects_credentials_and_tokens(prc: ModuleType, generic_host: dict[str, str]) -> None:
+    pats = prc.identifier_patterns(generic_host)
+    samples = {
+        "secret-pattern:github-token": "ghp_" + "a" * 36,
+        "secret-pattern:anthropic-key": "sk-" + "ant-" + "b" * 30,
+        "secret-pattern:aws-access-key": "AKIA" + "C" * 16,
+        "secret-pattern:safe-minted-token": "safec_" + "d" * 43,
+        "secret-pattern:private-key": "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+        "secret-pattern:generic-secret-assignment": "password = '" + "e" * 20 + "'",
+    }
+    for kind, value in samples.items():
+        assert kind in kinds(prc.scan_text("c.py", f"x {value}\n", pats)), kind
+
+
+def test_generic_host_still_detects_account_information(prc: ModuleType, generic_host: dict[str, str]) -> None:
+    ids = dict(generic_host, **{"git-email": "jdoe" + "@" + "mail.example-isp.net", "git-name": "Jane " + "Doe"})
+    pats = prc.identifier_patterns(ids)
+    mail = "jdoe" + "@" + "mail.example-isp.net"
+    found = kinds(prc.scan_text("a.md", f"by Jane Doe <{mail}>, user jdoe42\n", pats))
+    assert {
+        "email-address",
+        "local-identifier:git-email",
+        "local-identifier:git-name",
+        "local-identifier:username",
+    } <= found
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "state.db",
+        "run/service.lock",
+        "launch-token",
+        "backups/state-20261201.db",
+        "x/asm_" + "a1b2c3/evidence/finding.json",
+        "asm_" + "a1b2c3/snapshot/src/app.py",
+        "asm_" + "a1b2c3/quarantine/blob",
+        "SecurityAssessments/planning/notes.md",
+        "reports-private/r.html",
+        "Library/Application Support/SAFE/config.toml",
+    ],
+)
+def test_generic_host_still_flags_runtime_artifacts_and_evidence(
+    prc: ModuleType, generic_host: dict[str, str], name: str
+) -> None:
+    assert prc.forbidden_name(name)
+
+
+def test_evidence_in_built_artifact_is_flagged(prc: ModuleType, generic_host: dict[str, str], tmp_path: Path) -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("pkg/asm_" + "zz9/evidence/e.json", "{}")
+        z.writestr("pkg/notes.txt", "host carols-studio" + ".local\n")
+    (tmp_path / "pkg-0.1-py3-none-any.whl").write_bytes(buf.getvalue())
+    found = kinds(prc.check_artifacts(tmp_path, prc.identifier_patterns(generic_host)))
+    assert {"forbidden-file", "private-hostname"} <= found
