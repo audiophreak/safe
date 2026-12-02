@@ -1,0 +1,89 @@
+{
+  "$defs": {
+    "DifferenceDimension": {
+      "enum": [
+        "code_version",
+        "artifact_digest",
+        "configuration",
+        "feature_flags",
+        "data",
+        "external_integrations",
+        "credentials",
+        "network_exposure",
+        "scale_resources",
+        "platform_virtualization",
+        "time_dependent_state"
+      ],
+      "title": "DifferenceDimension",
+      "type": "string"
+    },
+    "DifferenceImpact": {
+      "enum": [
+        "none",
+        "may_affect_findings",
+        "invalidates_class"
+      ],
+      "title": "DifferenceImpact",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/environment-difference.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "affected_finding_classes": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "title": "Affected Finding Classes",
+      "type": "array"
+    },
+    "assessed_summary": {
+      "maxLength": 300,
+      "title": "Assessed Summary",
+      "type": "string"
+    },
+    "differing_keys": {
+      "default": [],
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "title": "Differing Keys",
+      "type": "array"
+    },
+    "dimension": {
+      "$ref": "#/$defs/DifferenceDimension"
+    },
+    "environment_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Environment Id",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "impact": {
+      "$ref": "#/$defs/DifferenceImpact"
+    },
+    "reference_summary": {
+      "maxLength": 300,
+      "title": "Reference Summary",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "environment_id",
+    "dimension",
+    "reference_summary",
+    "assessed_summary",
+    "impact"
+  ],
+  "title": "EnvironmentDifference",
+  "type": "object"
+}

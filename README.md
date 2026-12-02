@@ -64,6 +64,7 @@ Naming: product **SAFE**, command `safe`, web interface **SAFE Console**, Python
 | Topic | Document |
 |---|---|
 | M1 implementation | [docs/m1-implementation.md](docs/m1-implementation.md) |
+| M2 implementation (standards engine, amendment schemas) | [docs/m2-implementation.md](docs/m2-implementation.md) |
 | CLI reference (M1) | [docs/cli-reference.md](docs/cli-reference.md) |
 | Local API (M1) | [docs/local-api.md](docs/local-api.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |

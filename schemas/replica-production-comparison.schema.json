@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "ComparisonStatus": {
+      "enum": [
+        "equal",
+        "different",
+        "unknown"
+      ],
+      "title": "ComparisonStatus",
+      "type": "string"
+    },
+    "DifferenceDimension": {
+      "enum": [
+        "code_version",
+        "artifact_digest",
+        "configuration",
+        "feature_flags",
+        "data",
+        "external_integrations",
+        "credentials",
+        "network_exposure",
+        "scale_resources",
+        "platform_virtualization",
+        "time_dependent_state"
+      ],
+      "title": "DifferenceDimension",
+      "type": "string"
+    },
+    "DifferenceImpact": {
+      "enum": [
+        "none",
+        "may_affect_findings",
+        "invalidates_class"
+      ],
+      "title": "DifferenceImpact",
+      "type": "string"
+    },
+    "DimensionComparison": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_finding_classes": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "title": "Affected Finding Classes",
+          "type": "array"
+        },
+        "assessed_value_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Assessed Value Sha256"
+        },
+        "dimension": {
+          "$ref": "#/$defs/DifferenceDimension"
+        },
+        "impact": {
+          "$ref": "#/$defs/DifferenceImpact"
+        },
+        "limitation": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Limitation",
+          "type": "string"
+        },
+        "reference_source": {
+          "$ref": "#/$defs/ValueSource"
+        },
+        "reference_value_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reference Value Sha256"
+        },
+        "status": {
+          "$ref": "#/$defs/ComparisonStatus"
+        }
+      },
+      "required": [
+        "dimension",
+        "reference_value_sha256",
+        "reference_source",
+        "assessed_value_sha256",
+        "status",
+        "impact"
+      ],
+      "title": "DimensionComparison",
+      "type": "object"
+    },
+    "ValueSource": {
+      "description": "How a reference value in a comparison was obtained (TGT-10).",
+      "enum": [
+        "deployment_manifest",
+        "registry",
+        "version_endpoint",
+        "measured",
+        "operator_declaration",
+        "unknown"
+      ],
+      "title": "ValueSource",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/replica-production-comparison.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "TGT-10: explicit, complete comparison of a stand-in environment against production.",
+  "properties": {
+    "compared_at": {
+      "format": "date-time",
+      "title": "Compared At",
+      "type": "string"
+    },
+    "dimensions": {
+      "items": {
+        "$ref": "#/$defs/DimensionComparison"
+      },
+      "title": "Dimensions",
+      "type": "array"
+    },
+    "environment_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Environment Id",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "reference_target_identity_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Reference Target Identity Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "environment_id",
+    "reference_target_identity_id",
+    "compared_at",
+    "dimensions"
+  ],
+  "title": "ReplicaProductionComparison",
+  "type": "object"
+}

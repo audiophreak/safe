@@ -1,0 +1,205 @@
+{
+  "$defs": {
+    "ArtifactComponent": {
+      "additionalProperties": false,
+      "description": "One file of a multi-file official artifact (e.g. the three CVSS v4.0 table sources).",
+      "properties": {
+        "expected_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expected Sha256"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "source_url": {
+          "pattern": "^https://[^\\s]+$",
+          "title": "Source Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source_url",
+        "expected_sha256"
+      ],
+      "title": "ArtifactComponent",
+      "type": "object"
+    },
+    "CatalogKind": {
+      "enum": [
+        "requirements",
+        "weaknesses",
+        "categories",
+        "test_ids",
+        "scoring_tables"
+      ],
+      "title": "CatalogKind",
+      "type": "string"
+    },
+    "CatalogStatus": {
+      "enum": [
+        "final",
+        "draft"
+      ],
+      "title": "CatalogStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/catalog-descriptor.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Committed, reviewed description of an official artifact (``standards/descriptors``).",
+  "properties": {
+    "artifact_format": {
+      "enum": [
+        "csv",
+        "json",
+        "xml",
+        "xml-zip",
+        "js-bundle",
+        "markdown-bundle"
+      ],
+      "title": "Artifact Format",
+      "type": "string"
+    },
+    "attribution": {
+      "maxLength": 1000,
+      "minLength": 10,
+      "title": "Attribution",
+      "type": "string"
+    },
+    "catalog_id": {
+      "pattern": "^[a-z][a-z0-9-]{1,48}$",
+      "title": "Catalog Id",
+      "type": "string"
+    },
+    "components": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArtifactComponent"
+      },
+      "title": "Components",
+      "type": "array"
+    },
+    "expected_item_count": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Item Count"
+    },
+    "expected_sha256": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Sha256"
+    },
+    "homepage": {
+      "pattern": "^https://[^\\s]+$",
+      "title": "Homepage",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/CatalogKind"
+    },
+    "licence": {
+      "maxLength": 80,
+      "minLength": 2,
+      "title": "Licence",
+      "type": "string"
+    },
+    "notes": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Notes",
+      "type": "string"
+    },
+    "parser": {
+      "pattern": "^[a-z0-9_]{2,40}$",
+      "title": "Parser",
+      "type": "string"
+    },
+    "parser_options": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Parser Options",
+      "type": "object"
+    },
+    "redistribution": {
+      "enum": [
+        "permitted_with_attribution",
+        "share_alike",
+        "not_permitted"
+      ],
+      "title": "Redistribution",
+      "type": "string"
+    },
+    "source_url": {
+      "pattern": "^https://[^\\s]+$",
+      "title": "Source Url",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/CatalogStatus"
+    },
+    "synthetic": {
+      "default": false,
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title",
+      "type": "string"
+    },
+    "vendored": {
+      "default": false,
+      "title": "Vendored",
+      "type": "boolean"
+    },
+    "version": {
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]{0,31}$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "catalog_id",
+    "title",
+    "version",
+    "status",
+    "kind",
+    "source_url",
+    "homepage",
+    "expected_sha256",
+    "artifact_format",
+    "licence",
+    "attribution",
+    "redistribution",
+    "parser"
+  ],
+  "title": "CatalogDescriptor",
+  "type": "object"
+}

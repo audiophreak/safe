@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "OperationRiskClass": {
+      "description": "What an operation does to the target (§2.6); decides the minimum isolation.",
+      "enum": [
+        "R0_inspect",
+        "R1_observe",
+        "R2_probe",
+        "R3_validate"
+      ],
+      "title": "OperationRiskClass",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/operation-spec.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A planned operation's risk classification (ISO-01/02).",
+  "properties": {
+    "description": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Description",
+      "type": "string"
+    },
+    "executes_target_code": {
+      "title": "Executes Target Code",
+      "type": "boolean"
+    },
+    "modifies_target_state": {
+      "default": false,
+      "title": "Modifies Target State",
+      "type": "boolean"
+    },
+    "name": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "risk_class": {
+      "$ref": "#/$defs/OperationRiskClass"
+    }
+  },
+  "required": [
+    "name",
+    "risk_class",
+    "executes_target_code"
+  ],
+  "title": "OperationSpec",
+  "type": "object"
+}

@@ -1,0 +1,21 @@
+{
+  "data_classification": "internal",
+  "display_name": "Example source_repository",
+  "id": "tid_sourcerepository01",
+  "identity": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "kind": "source_repository",
+    "snapshot_manifest_sha256": "1c27324f013705cbf0c49f3d3bb103c7069ed5988889d426c10cfc25684f0a31",
+    "st_dev": 1,
+    "st_ino": 2,
+    "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "locator": "~/Projects/example-app",
+  "ownership": {
+    "attested_at": "2026-12-02T10:00:00+00:00",
+    "attested_by": "example owner",
+    "statement": "I own and may test this target."
+  },
+  "recorded_at": "2026-12-02T10:00:00+00:00",
+  "verification_method": "local_git_objects"
+}

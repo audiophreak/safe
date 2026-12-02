@@ -1,0 +1,21 @@
+{
+  "basis": "digest_equal",
+  "confidence": "HIGH",
+  "created_at": "2026-12-02T10:05:00+00:00",
+  "finding_id": "SAFE-ABCDEFGHIJKLMNOP",
+  "id": "cor_example01",
+  "links": [
+    {
+      "evidence_ids": [
+        "evd_src001"
+      ],
+      "target_identity_id": "tid_src001"
+    },
+    {
+      "evidence_ids": [
+        "evd_rep001"
+      ],
+      "target_identity_id": "tid_rep001"
+    }
+  ]
+}

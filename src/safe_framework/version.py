@@ -8,7 +8,7 @@ import sys
 from importlib import metadata
 
 DISTRIBUTION = "safe-assessment-framework"
-MILESTONE = "M1"
+MILESTONE = "M2"
 SCHEMA_VERSION = 1  # interchange schema version (ADR-0008)
 
 try:

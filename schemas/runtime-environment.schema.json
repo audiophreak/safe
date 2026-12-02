@@ -1,0 +1,380 @@
+{
+  "$defs": {
+    "Baseline": {
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint_sha256": {
+          "title": "Fingerprint Sha256",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "snapshot_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Snapshot Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "fingerprint_sha256",
+        "recorded_at"
+      ],
+      "title": "Baseline",
+      "type": "object"
+    },
+    "CredentialsKind": {
+      "enum": [
+        "disposable",
+        "shared",
+        "none"
+      ],
+      "title": "CredentialsKind",
+      "type": "string"
+    },
+    "DataSetKind": {
+      "enum": [
+        "synthetic",
+        "masked",
+        "production"
+      ],
+      "title": "DataSetKind",
+      "type": "string"
+    },
+    "EnvironmentClass": {
+      "description": "Where a runtime target runs. Static targets have no environment class.",
+      "enum": [
+        "isolated_replica",
+        "staging",
+        "production",
+        "macos_native"
+      ],
+      "title": "EnvironmentClass",
+      "type": "string"
+    },
+    "EnvironmentLifecycle": {
+      "additionalProperties": false,
+      "description": "ENV-01…05: provision → baseline → (reset)* → cleanup, with recovery after interruption.",
+      "properties": {
+        "baseline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Baseline"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cleanup_failures": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Cleanup Failures",
+          "type": "array"
+        },
+        "inventory": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InventoryEntry"
+          },
+          "title": "Inventory",
+          "type": "array"
+        },
+        "resets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ResetRecord"
+          },
+          "title": "Resets",
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/LifecycleState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "EnvironmentLifecycle",
+      "type": "object"
+    },
+    "IntegrationMode": {
+      "enum": [
+        "live",
+        "mocked",
+        "disabled"
+      ],
+      "title": "IntegrationMode",
+      "type": "string"
+    },
+    "InventoryEntry": {
+      "additionalProperties": false,
+      "description": "ENV-01: recorded durably *before* the resource exists.",
+      "properties": {
+        "created_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Created At"
+        },
+        "destroyed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destroyed At"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "object"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "resource_id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "resource_kind": {
+          "$ref": "#/$defs/ResourceKind"
+        },
+        "verified_absent": {
+          "default": false,
+          "title": "Verified Absent",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "resource_kind",
+        "resource_id",
+        "recorded_at"
+      ],
+      "title": "InventoryEntry",
+      "type": "object"
+    },
+    "IsolationLevel": {
+      "description": "Native macOS isolation levels (§2.5). Not to be confused with milestones.",
+      "enum": [
+        "I0",
+        "I1",
+        "I2",
+        "I3"
+      ],
+      "title": "IsolationLevel",
+      "type": "string"
+    },
+    "LifecycleState": {
+      "enum": [
+        "planned",
+        "provisioning",
+        "baseline_recorded",
+        "in_use",
+        "resetting",
+        "recovering",
+        "cleaning",
+        "cleaned",
+        "cleanup_failed"
+      ],
+      "title": "LifecycleState",
+      "type": "string"
+    },
+    "ResetRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "^(requires_clean_state|after_state_modification|recovery|operator)$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "verified_fingerprint_sha256": {
+          "title": "Verified Fingerprint Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "reason",
+        "verified_fingerprint_sha256"
+      ],
+      "title": "ResetRecord",
+      "type": "object"
+    },
+    "ResourceKind": {
+      "enum": [
+        "container",
+        "network",
+        "volume",
+        "vm",
+        "vm_snapshot",
+        "user_account",
+        "credential",
+        "file_tree"
+      ],
+      "title": "ResourceKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/runtime-environment.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "configuration_fingerprint": {
+      "title": "Configuration Fingerprint",
+      "type": "string"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    },
+    "credentials_kind": {
+      "$ref": "#/$defs/CredentialsKind"
+    },
+    "data_set_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Data Set Id"
+    },
+    "data_set_kind": {
+      "$ref": "#/$defs/DataSetKind"
+    },
+    "destroyed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Destroyed At"
+    },
+    "digest_pinned": {
+      "title": "Digest Pinned",
+      "type": "boolean"
+    },
+    "disposable": {
+      "title": "Disposable",
+      "type": "boolean"
+    },
+    "environment_class": {
+      "$ref": "#/$defs/EnvironmentClass"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "integrations": {
+      "patternProperties": {
+        "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$": {
+          "$ref": "#/$defs/IntegrationMode"
+        }
+      },
+      "title": "Integrations",
+      "type": "object"
+    },
+    "isolation_level": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IsolationLevel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "lifecycle": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EnvironmentLifecycle"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "network_policy_id": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Network Policy Id"
+    },
+    "target_identity_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Target Identity Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "target_identity_id",
+    "environment_class",
+    "disposable",
+    "digest_pinned",
+    "configuration_fingerprint",
+    "data_set_kind",
+    "credentials_kind"
+  ],
+  "title": "RuntimeEnvironment",
+  "type": "object"
+}

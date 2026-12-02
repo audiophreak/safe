@@ -1,0 +1,184 @@
+{
+  "$defs": {
+    "CatalogItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "levels": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Levels",
+          "type": "array"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "refs": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Refs",
+          "type": "object"
+        },
+        "section_path": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Section Path",
+          "type": "array"
+        },
+        "status": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Status",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 20000,
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "CatalogItem",
+      "type": "object"
+    },
+    "CatalogKind": {
+      "enum": [
+        "requirements",
+        "weaknesses",
+        "categories",
+        "test_ids",
+        "scoring_tables"
+      ],
+      "title": "CatalogKind",
+      "type": "string"
+    },
+    "CatalogStatus": {
+      "enum": [
+        "final",
+        "draft"
+      ],
+      "title": "CatalogStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/normalized-catalog.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attribution": {
+      "title": "Attribution",
+      "type": "string"
+    },
+    "catalog_id": {
+      "pattern": "^[a-z][a-z0-9-]{1,48}$",
+      "title": "Catalog Id",
+      "type": "string"
+    },
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    },
+    "items": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CatalogItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/CatalogKind"
+    },
+    "licence": {
+      "title": "Licence",
+      "type": "string"
+    },
+    "original_sha256": {
+      "title": "Original Sha256",
+      "type": "string"
+    },
+    "parser": {
+      "title": "Parser",
+      "type": "string"
+    },
+    "parser_version": {
+      "title": "Parser Version",
+      "type": "string"
+    },
+    "source_url": {
+      "title": "Source Url",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/CatalogStatus"
+    },
+    "synthetic": {
+      "default": false,
+      "title": "Synthetic",
+      "type": "boolean"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z._-]{0,31}$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "catalog_id",
+    "version",
+    "status",
+    "kind",
+    "title",
+    "licence",
+    "attribution",
+    "source_url",
+    "original_sha256",
+    "parser",
+    "parser_version"
+  ],
+  "title": "NormalizedCatalog",
+  "type": "object"
+}

@@ -43,6 +43,21 @@ status were confirmed from those pages/search results on the date above; items m
 | CycloneDX | **1.7** (Oct 2025; ECMA-424 2nd ed., Dec 2025) | https://cyclonedx.org/specification/overview/ | Apache-2.0 | JSON Schema | SBOM output (primary) |
 | SPDX | 2.3 widely supported; 3.0.x current (re-verify) | https://spdx.dev/ | CC BY 3.0 / community | JSON | SBOM output (secondary, optional) |
 
+### 2.1 M2 re-verification (2026-12-02, read-only page checks)
+
+- ASVS 5.0.0: the official CSV is in the `v5.0.0` tag at `5.0/docs_en/…_5.0.0_en.csv`; its header is
+  `chapter_id,chapter_name,section_id,section_name,req_id,req_description,L`. JSON exports exist too
+  (`…_en.json`, `…flat.json`).
+- CWE: the downloads page shows list version 5.0, offered as `cwec_latest.xml.zip` (a mutable URL, so
+  the pinned hash and version are re-recorded deliberately). The 2025 Top 25 is published as **view
+  1435** (XML/CSV). That view gives membership only, with no ranks.
+- CVSS v4.0: FIRST's reference calculator is `FIRSTdotorg/cvss-v4-calculator` (BSD-2-Clause). Its
+  tables are in `cvss_lookup.js`, `max_composed.js` and `max_severity.js`. Example vectors with scores
+  are on https://www.first.org/cvss/v4-0/examples.
+- OWASP Top 10 2025 is final (`OWASP/Top10`, `2025/docs/en`). API Top 10 2023 is in
+  `editions/2023/en`. The WSTG checklist JSON is on `master` (version not verified). MASVS v2.1.0 has
+  controls only as Markdown at the tag (YAML on `master`).
+
 ## 3. Catalog import mechanism (M2)
 
 ```mermaid
@@ -57,6 +72,9 @@ flowchart LR
 
 - **Descriptor (committed):** catalog ID, version, publication status (`final`/`draft`), source
   URL, expected SHA-256 of the original artifact, licence SPDX ID, attribution text, parser ID.
+  Implemented in M2 as `src/safe_framework/standards/descriptors/*.yaml` (inside the package so it
+  ships with SAFE). Multi-file artifacts list their components, each with its own hash, and the
+  descriptor carries the composite hash.
 - **Provenance record (private state):** retrieval time, final URL, HTTP metadata, hashes of
   original and normalized forms, parser version.
 - **Immutability:** an imported catalog version is never modified; updates create a new version.

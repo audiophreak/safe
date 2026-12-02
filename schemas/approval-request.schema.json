@@ -1,0 +1,535 @@
+{
+  "$defs": {
+    "ApprovalState": {
+      "enum": [
+        "PENDING",
+        "APPROVED",
+        "EXECUTING",
+        "EXECUTED",
+        "DECLINED_REPORT_ONLY",
+        "DENIED",
+        "REVOKED",
+        "EXPIRED",
+        "SUPERSEDED",
+        "CANCELLED"
+      ],
+      "title": "ApprovalState",
+      "type": "string"
+    },
+    "BoundTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "environment_class": {
+          "$ref": "#/$defs/EnvironmentClass"
+        },
+        "immutable_identity": {
+          "maxLength": 200,
+          "minLength": 16,
+          "title": "Immutable Identity",
+          "type": "string"
+        },
+        "isolation_level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsolationLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_identity_id": {
+          "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+          "title": "Target Identity Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_identity_id",
+        "immutable_identity",
+        "environment_class"
+      ],
+      "title": "BoundTarget",
+      "type": "object"
+    },
+    "Capability": {
+      "enum": [
+        "sast",
+        "sca",
+        "secrets",
+        "iac_config",
+        "container_scanning",
+        "ai_whitebox_review",
+        "dast_passive",
+        "dast_active",
+        "api_security",
+        "iast",
+        "fuzzing",
+        "ai_adversarial",
+        "exploit_validation",
+        "security_regression"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "DataModification": {
+      "enum": [
+        "none",
+        "test_data_only",
+        "creates_records",
+        "modifies_records"
+      ],
+      "title": "DataModification",
+      "type": "string"
+    },
+    "EnvironmentClass": {
+      "description": "Where a runtime target runs. Static targets have no environment class.",
+      "enum": [
+        "isolated_replica",
+        "staging",
+        "production",
+        "macos_native"
+      ],
+      "title": "EnvironmentClass",
+      "type": "string"
+    },
+    "IsolationLevel": {
+      "description": "Native macOS isolation levels (§2.5). Not to be confused with milestones.",
+      "enum": [
+        "I0",
+        "I1",
+        "I2",
+        "I3"
+      ],
+      "title": "IsolationLevel",
+      "type": "string"
+    },
+    "OperationRiskClass": {
+      "description": "What an operation does to the target (§2.6); decides the minimum isolation.",
+      "enum": [
+        "R0_inspect",
+        "R1_observe",
+        "R2_probe",
+        "R3_validate"
+      ],
+      "title": "OperationRiskClass",
+      "type": "string"
+    },
+    "PolicyLevel": {
+      "enum": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5"
+      ],
+      "title": "PolicyLevel",
+      "type": "string"
+    },
+    "ProcedureSpec": {
+      "additionalProperties": false,
+      "description": "Canonical action specification; its SHA-256 is part of the binding (APR-04).",
+      "properties": {
+        "adapter": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Adapter",
+          "type": "string"
+        },
+        "adapter_version": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Adapter Version",
+          "type": "string"
+        },
+        "operation": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Operation",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "payload_class": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Payload Class",
+          "type": "string"
+        },
+        "requires_clean_state": {
+          "default": true,
+          "title": "Requires Clean State",
+          "type": "boolean"
+        },
+        "steps": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "adapter",
+        "adapter_version",
+        "operation",
+        "payload_class",
+        "steps"
+      ],
+      "title": "ProcedureSpec",
+      "type": "object"
+    },
+    "Proposer": {
+      "additionalProperties": false,
+      "properties": {
+        "effective_model": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective Model"
+        },
+        "id": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "adapter",
+            "model"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_session_id_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Session Id Sha256"
+        },
+        "requested_model": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requested Model"
+        },
+        "version": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "version"
+      ],
+      "title": "Proposer",
+      "type": "object"
+    },
+    "RequiredPermissions": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "$ref": "#/$defs/Capability"
+        },
+        "destinations": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Destinations",
+          "type": "array"
+        },
+        "identities_used": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "title": "Identities Used",
+          "type": "array"
+        },
+        "policy_level": {
+          "$ref": "#/$defs/PolicyLevel"
+        }
+      },
+      "required": [
+        "capability",
+        "policy_level"
+      ],
+      "title": "RequiredPermissions",
+      "type": "object"
+    },
+    "ResourceLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_cpu_seconds": {
+          "anyOf": [
+            {
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cpu Seconds"
+        },
+        "max_duration_seconds": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Max Duration Seconds",
+          "type": "integer"
+        },
+        "max_memory_bytes": {
+          "anyOf": [
+            {
+              "minimum": 1048576,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Memory Bytes"
+        },
+        "max_payload_bytes": {
+          "maximum": 10485760,
+          "minimum": 1,
+          "title": "Max Payload Bytes",
+          "type": "integer"
+        },
+        "max_requests": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Requests",
+          "type": "integer"
+        },
+        "max_requests_per_second": {
+          "exclusiveMinimum": 0,
+          "maximum": 50,
+          "title": "Max Requests Per Second",
+          "type": "number"
+        }
+      },
+      "required": [
+        "max_requests",
+        "max_requests_per_second",
+        "max_duration_seconds",
+        "max_payload_bytes"
+      ],
+      "title": "ResourceLimits",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/approval-request.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "approval_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "assessment_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Assessment Id",
+      "type": "string"
+    },
+    "binding_sha256": {
+      "title": "Binding Sha256",
+      "type": "string"
+    },
+    "confidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "confidence_rationale": {
+      "maxLength": 1000,
+      "minLength": 5,
+      "title": "Confidence Rationale",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "data_modification": {
+      "$ref": "#/$defs/DataModification"
+    },
+    "evidence_ids": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "expected_effects": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Expected Effects",
+      "type": "array"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "finding_id": {
+      "pattern": "^SAFE-[A-Z2-7]{16}$",
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "manifest_sha256": {
+      "title": "Manifest Sha256",
+      "type": "string"
+    },
+    "max_executions": {
+      "default": 1,
+      "maximum": 5,
+      "minimum": 1,
+      "title": "Max Executions",
+      "type": "integer"
+    },
+    "nonce": {
+      "pattern": "^[0-9a-f]{32,64}$",
+      "title": "Nonce",
+      "type": "string"
+    },
+    "not_covered": {
+      "default": [],
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Not Covered",
+      "type": "array"
+    },
+    "operation_risk_class": {
+      "$ref": "#/$defs/OperationRiskClass"
+    },
+    "policy": {
+      "$ref": "#/$defs/PolicyLevel"
+    },
+    "potential_side_effects": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Potential Side Effects",
+      "type": "array"
+    },
+    "preliminary_severity": {
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "INFO"
+      ],
+      "title": "Preliminary Severity",
+      "type": "string"
+    },
+    "procedure": {
+      "$ref": "#/$defs/ProcedureSpec"
+    },
+    "procedure_sha256": {
+      "title": "Procedure Sha256",
+      "type": "string"
+    },
+    "proposer": {
+      "$ref": "#/$defs/Proposer"
+    },
+    "required_permissions": {
+      "$ref": "#/$defs/RequiredPermissions"
+    },
+    "resource_limits": {
+      "$ref": "#/$defs/ResourceLimits"
+    },
+    "run_epoch": {
+      "minimum": 0,
+      "title": "Run Epoch",
+      "type": "integer"
+    },
+    "state": {
+      "$ref": "#/$defs/ApprovalState",
+      "default": "PENDING"
+    },
+    "target": {
+      "$ref": "#/$defs/BoundTarget"
+    }
+  },
+  "required": [
+    "approval_id",
+    "assessment_id",
+    "run_epoch",
+    "finding_id",
+    "evidence_ids",
+    "preliminary_severity",
+    "confidence",
+    "confidence_rationale",
+    "procedure",
+    "procedure_sha256",
+    "target",
+    "required_permissions",
+    "operation_risk_class",
+    "expected_effects",
+    "potential_side_effects",
+    "data_modification",
+    "resource_limits",
+    "expires_at",
+    "manifest_sha256",
+    "policy",
+    "proposer",
+    "nonce",
+    "binding_sha256",
+    "created_at"
+  ],
+  "title": "ApprovalRequest",
+  "type": "object"
+}

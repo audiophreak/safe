@@ -21,7 +21,7 @@ from safe_framework.store.migrations import LATEST_VERSION, MIGRATIONS, Migratio
 
 def test_init_creates_private_layout(safe_env: dict[str, Path]) -> None:
     eng, report = controller.initialize()
-    assert report["migrations_applied"] == [1]
+    assert report["migrations_applied"] == [m.version for m in MIGRATIONS]
     for d in (eng.layout.state_dir, eng.layout.run_dir, eng.layout.logs_dir, eng.layout.evidence_dir):
         assert d.stat().st_mode & 0o777 == 0o700
     for f in (eng.layout.db_file, eng.layout.config_file):
@@ -60,15 +60,15 @@ def test_migration_failure_rolls_back(tmp_path: Path, request: pytest.FixtureReq
     db = tmp_path / "s.db"
     conn = connect(db, create=True)
     request.addfinalizer(conn.close)
-    broken = Migration(2, "broken", ("CREATE TABLE half_done (x INTEGER)", "THIS IS NOT SQL"))
+    broken = Migration(LATEST_VERSION + 1, "broken", ("CREATE TABLE half_done (x INTEGER)", "THIS IS NOT SQL"))
     migrate(conn, backups_dir=None)
     with pytest.raises(sqlite3.OperationalError):
         migrate(conn, backups_dir=tmp_path / "b", migrations=(*MIGRATIONS, broken))
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "half_done" not in tables
-    assert current_version(conn) == 1
+    assert current_version(conn) == LATEST_VERSION
     # the pre-migration backup exists and is private
-    backups = list((tmp_path / "b").glob("state-v1-*.db"))
+    backups = list((tmp_path / "b").glob(f"state-v{LATEST_VERSION}-*.db"))
     assert len(backups) == 1 and backups[0].stat().st_mode & 0o777 == 0o600
 
 
@@ -82,7 +82,7 @@ def test_migration_failure_in_hook_rolls_back(tmp_path: Path, request: pytest.Fi
     with pytest.raises(RuntimeError):
         migrate(conn, backups_dir=None, before_commit=boom)
     assert current_version(conn) == 0
-    assert migrate(conn, backups_dir=None) == [1]
+    assert migrate(conn, backups_dir=None) == [m.version for m in MIGRATIONS]
     assert migrate(conn, backups_dir=None) == []
 
 
@@ -96,7 +96,7 @@ def test_checksum_drift_and_newer_schema_refused(tmp_path: Path, request: pytest
     conn.execute("INSERT INTO schema_migrations VALUES (99, 'future', 'x', 'now')")
     with pytest.raises(StateCorruption, match="newer"):
         migrate(conn, backups_dir=None)
-    assert LATEST_VERSION == 1
+    assert LATEST_VERSION == 2  # M1 schema + M2 standards catalogs
 
 
 def test_write_tx_rolls_back_on_error(engine: controller.Engine) -> None:
@@ -173,7 +173,7 @@ def test_backup_written_before_migrating_populated_db(tmp_path: Path, request: p
     conn = connect(tmp_path / "s.db", create=True)
     request.addfinalizer(conn.close)
     migrate(conn, backups_dir=None)
-    extra = Migration(2, "add index", ("CREATE INDEX events_type ON events(type)",))
-    assert migrate(conn, backups_dir=tmp_path / "b", migrations=(*MIGRATIONS, extra)) == [2]
+    extra = Migration(LATEST_VERSION + 1, "add index", ("CREATE INDEX events_type ON events(type)",))
+    assert migrate(conn, backups_dir=tmp_path / "b", migrations=(*MIGRATIONS, extra)) == [LATEST_VERSION + 1]
     assert len(list((tmp_path / "b").glob("*.db"))) == 1
     assert os.stat(tmp_path / "b").st_mode & 0o777 == 0o700

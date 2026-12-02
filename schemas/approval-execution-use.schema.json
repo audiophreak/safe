@@ -1,0 +1,45 @@
+{
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/approval-execution-use.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A consumed use of an approval, written atomically with the execution record (APR-12).",
+  "properties": {
+    "approval_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "assessment_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Assessment Id",
+      "type": "string"
+    },
+    "binding_sha256": {
+      "title": "Binding Sha256",
+      "type": "string"
+    },
+    "nonce": {
+      "title": "Nonce",
+      "type": "string"
+    },
+    "run_epoch": {
+      "title": "Run Epoch",
+      "type": "integer"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_id",
+    "nonce",
+    "assessment_id",
+    "run_epoch",
+    "binding_sha256",
+    "started_at"
+  ],
+  "title": "ExecutionUse",
+  "type": "object"
+}

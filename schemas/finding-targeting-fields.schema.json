@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "ProductionApplicability": {
+      "enum": [
+        "applies_as_tested",
+        "likely_applies",
+        "uncertain",
+        "not_applicable_to_production"
+      ],
+      "title": "ProductionApplicability",
+      "type": "string"
+    },
+    "ValidationState": {
+      "enum": [
+        "NOT_REQUESTED",
+        "AWAITING_APPROVAL",
+        "APPROVED",
+        "VALIDATING",
+        "VALIDATED",
+        "REFUTED",
+        "INCONCLUSIVE",
+        "DECLINED_REPORT_ONLY",
+        "DENIED",
+        "EXPIRED",
+        "SUPERSEDED",
+        "CANCELLED",
+        "REVOKED"
+      ],
+      "title": "ValidationState",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/finding-targeting-fields.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "environment_difference_ids": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+        "type": "string"
+      },
+      "title": "Environment Difference Ids",
+      "type": "array"
+    },
+    "finding_id": {
+      "pattern": "^SAFE-[A-Z2-7]{16}$",
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "production_applicability": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProductionApplicability"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "runtime_confirmation_evidence_ids": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+        "type": "string"
+      },
+      "title": "Runtime Confirmation Evidence Ids",
+      "type": "array"
+    },
+    "runtime_evidence": {
+      "default": false,
+      "title": "Runtime Evidence",
+      "type": "boolean"
+    },
+    "target_identity_ids": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Target Identity Ids",
+      "type": "array"
+    },
+    "validation_state": {
+      "$ref": "#/$defs/ValidationState",
+      "default": "NOT_REQUESTED"
+    },
+    "verification_status": {
+      "pattern": "^(CONFIRMED_RUNTIME|CONFIRMED_SOURCE|SUSPECTED|SCANNER_OBSERVATION|UNTESTED_HYPOTHESIS|CONTROL_DEFICIENCY|NOT_APPLICABLE|NOT_TESTED)$",
+      "title": "Verification Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "finding_id",
+    "verification_status",
+    "target_identity_ids"
+  ],
+  "title": "FindingTargetingFields",
+  "type": "object"
+}

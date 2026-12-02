@@ -1,0 +1,107 @@
+{
+  "authorized_at": "2026-12-02T10:00:00+00:00",
+  "authorized_by": "example owner",
+  "destinations": {
+    "destinations": [
+      {
+        "allowed_addresses": [
+          "127.0.0.1/32"
+        ],
+        "host": "127.0.0.1",
+        "methods": [
+          "GET",
+          "POST"
+        ],
+        "port": 8080,
+        "scheme": "http",
+        "target_name": "replica"
+      },
+      {
+        "allowed_addresses": [
+          "203.0.113.0/24"
+        ],
+        "host": "app.example.com",
+        "methods": [
+          "GET",
+          "HEAD"
+        ],
+        "port": 443,
+        "scheme": "https",
+        "target_name": "prod"
+      }
+    ]
+  },
+  "environments": [
+    {
+      "digest_pinned": true,
+      "disposable": true,
+      "environment_class": "isolated_replica",
+      "id": "replica-env",
+      "policy_ceiling": "P5",
+      "synthetic_data": true,
+      "targets": [
+        "replica"
+      ]
+    },
+    {
+      "environment_class": "production",
+      "id": "prod-env",
+      "policy_ceiling": "P2",
+      "targets": [
+        "prod"
+      ]
+    }
+  ],
+  "p5_rules": [
+    {
+      "data_constraints": "synthetic seed data only",
+      "environment_id": "replica-env",
+      "id": "canary-injection",
+      "max_actions": 20,
+      "stop_conditions": [
+        "any 5xx burst",
+        "canary not observed"
+      ],
+      "targets": [
+        "replica"
+      ],
+      "technique_classes": [
+        "injection_canary",
+        "read_only_proof"
+      ],
+      "window_end": "2026-12-02T10:10:00+00:00",
+      "window_start": "2026-12-02T10:05:00+00:00"
+    }
+  ],
+  "production_authorization": {
+    "abort_procedure": "Stop SAFE with `safe stop`; notify the on-call contact.",
+    "allowed_checks": [
+      "security-headers",
+      "tls-configuration"
+    ],
+    "attestation_statement": "I am authorized to run passive checks against this production system.",
+    "contact": "ops on-call (example)",
+    "hosts": [
+      "app.example.com"
+    ],
+    "max_requests_per_second": 1.0,
+    "owner_attestation": true,
+    "policy_ceiling": "P2",
+    "real_user_accounts_excluded": true,
+    "window_end": "2026-12-02T10:10:00+00:00",
+    "window_start": "2026-12-02T10:05:00+00:00"
+  },
+  "schema_version": 2,
+  "scope": "Synthetic example: replica and production verification of example-app.",
+  "targets": [
+    {
+      "locator": "replica:example-app",
+      "name": "replica"
+    },
+    {
+      "locator": "https://app.example.com",
+      "name": "prod"
+    }
+  ],
+  "valid_until": "2026-12-09T10:00:00+00:00"
+}

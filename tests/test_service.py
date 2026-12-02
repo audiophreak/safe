@@ -152,10 +152,13 @@ def test_service_end_to_end(service: dict[str, Any]) -> None:
 
 
 def httpx_down(url: str) -> bool:
-    try:
-        httpx.get(f"{url}/api/v1/health", timeout=0.5)
-    except httpx.HTTPError:
-        return True
+    # An explicit client is closed deterministically even when the request fails mid-shutdown
+    # (the module-level httpx.get could leave a socket for the garbage collector: ResourceWarning).
+    with httpx.Client(timeout=0.5) as client:
+        try:
+            client.get(f"{url}/api/v1/health")
+        except httpx.HTTPError:
+            return True
     return False
 
 

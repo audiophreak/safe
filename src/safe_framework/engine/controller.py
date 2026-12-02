@@ -15,7 +15,7 @@ import signal
 import sqlite3
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -44,6 +44,7 @@ from safe_framework.paths import Layout, resolve_evidence_dir, resolve_state_dir
 from safe_framework.policy.manifest import AuthorizationManifest, canonical, ensure_current, parse_manifest
 from safe_framework.policy.resources import require_disk
 from safe_framework.policy.targets import get_target, resolve_commit, verify_target
+from safe_framework.standards.store import CatalogSelection, pin_catalogs, pinned_catalogs, resolve_selection
 from safe_framework.store import repo
 from safe_framework.store.db import connect, integrity_check, write_tx
 from safe_framework.store.migrations import migrate
@@ -141,6 +142,9 @@ def create_assessment(
     idempotency_key: str | None = None,
     manifest: AuthorizationManifest | None = None,
     actor: str = "cli",
+    catalogs: Sequence[CatalogSelection] = (),
+    allow_draft_catalogs: bool = False,
+    allow_synthetic_catalogs: bool = False,
 ) -> tuple[sqlite3.Row, bool]:
     if not simulate:
         raise PrerequisiteMissing(SIMULATION_REQUIRED, code="capability_unavailable")
@@ -159,8 +163,14 @@ def create_assessment(
         man_json, man_sha = canonical(manifest) if manifest is not None else (None, None)
         if manifest is not None:
             ensure_current(manifest)
+        catalog_rows = [
+            resolve_selection(conn, sel, allow_draft=allow_draft_catalogs, allow_synthetic=allow_synthetic_catalogs)
+            for sel in catalogs
+        ]
+        pins = ",".join(f"{r['catalog_id']}@{r['version']}:{r['normalized_sha256']}" for r in catalog_rows)
         fingerprint = hashlib.sha256(
             f"{target.id}|{commit}|{dep.value}|simulated|{cfg_sha}|{man_sha}".encode()
+            + (f"|catalogs={pins}".encode() if pins else b"")
         ).hexdigest()
         key = idempotency_key or hashlib.sha256(f"{fingerprint}|{int(time.time() // 60)}".encode()).hexdigest()[:40]
         with write_tx(conn):
@@ -189,6 +199,7 @@ def create_assessment(
                     " created_at) VALUES (?,?,?,?,?,?)",
                     (repo.new_id("man"), aid, man_sha, man_json, manifest.valid_until.isoformat(), now),
                 )
+            pin_catalogs(conn, aid, catalog_rows)
             conn.execute(
                 "INSERT INTO state_transitions(assessment_id, from_state, to_state, reason, actor, run_epoch,"
                 " created_at) VALUES (?,NULL,'CREATED','created',?,0,?)",
@@ -205,6 +216,7 @@ def create_assessment(
                     "depth": dep.value,
                     "mode": "simulated",
                     "commit": commit,
+                    "catalogs": [f"{r['catalog_id']}@{r['version']}" for r in catalog_rows],
                 },
             )
             row = repo.get_assessment(conn, aid)
@@ -832,6 +844,7 @@ def status_dict(engine: Engine, conn: sqlite3.Connection, assessment_id: str) ->
         "recent_warnings": warnings,
         "snapshot_commit": row["snapshot_commit"],
         "snapshot_sha256": row["snapshot_sha256"],
+        "catalog_pins": pinned_catalogs(conn, assessment_id),
     }
 
 

@@ -1,0 +1,104 @@
+{
+  "compared_at": "2026-12-02T10:05:00+00:00",
+  "dimensions": [
+    {
+      "assessed_value_sha256": "ae221dec4f249a5c28a1ab49e1703428e1bdbaba1847845178704eeb64f8780f",
+      "dimension": "code_version",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "ae221dec4f249a5c28a1ab49e1703428e1bdbaba1847845178704eeb64f8780f",
+      "status": "equal"
+    },
+    {
+      "assessed_value_sha256": "55d0fff0f496a179f8f4bebe726af88440ba59a7409302c17da74ead9a9248e7",
+      "dimension": "artifact_digest",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "55d0fff0f496a179f8f4bebe726af88440ba59a7409302c17da74ead9a9248e7",
+      "status": "equal"
+    },
+    {
+      "assessed_value_sha256": "b7d64a9221007dfd5390f7df6cd5b8f3ea4f82faa1237141e35ebf161f5511a1",
+      "dimension": "configuration",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "b7d64a9221007dfd5390f7df6cd5b8f3ea4f82faa1237141e35ebf161f5511a1",
+      "status": "equal"
+    },
+    {
+      "assessed_value_sha256": "0c7ad3fe46c0f2f28b5dcdc2dceaf2c109b393345b43f7da47fbd3106788bb9b",
+      "dimension": "feature_flags",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "0c7ad3fe46c0f2f28b5dcdc2dceaf2c109b393345b43f7da47fbd3106788bb9b",
+      "status": "equal"
+    },
+    {
+      "assessed_value_sha256": "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7",
+      "dimension": "data",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7",
+      "status": "equal"
+    },
+    {
+      "affected_finding_classes": [
+        "payment-flow"
+      ],
+      "assessed_value_sha256": "ec864fe99b539704b8872ac591067ef22d836a8d942087f2dba274b301ebe6e5",
+      "dimension": "external_integrations",
+      "impact": "may_affect_findings",
+      "limitation": "payments are mocked",
+      "reference_source": "operator_declaration",
+      "reference_value_sha256": "247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed",
+      "status": "different"
+    },
+    {
+      "assessed_value_sha256": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "dimension": "credentials",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "631aada47deaf488bb72eee0873a20472c8f43ff960f2188f66cc41eb3f35428",
+      "status": "equal"
+    },
+    {
+      "assessed_value_sha256": "ef8a152bb1b6b11c23cb5c792307bf824621bc5650797ec6b44a83816a4de3a2",
+      "dimension": "network_exposure",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "ef8a152bb1b6b11c23cb5c792307bf824621bc5650797ec6b44a83816a4de3a2",
+      "status": "equal"
+    },
+    {
+      "affected_finding_classes": [
+        "rate-limiting"
+      ],
+      "assessed_value_sha256": "81db8ebbbbc69c6c6ad4a6aa92b76e0c08af547da236b9e2c9dbe1d8285a8130",
+      "dimension": "scale_resources",
+      "impact": "may_affect_findings",
+      "limitation": "production scale unknown",
+      "reference_source": "unknown",
+      "reference_value_sha256": null,
+      "status": "unknown"
+    },
+    {
+      "assessed_value_sha256": "9a7017cc9ccfa6fbbf2d503f6b74d920bdc41c815add91f00620d52966c27d32",
+      "dimension": "platform_virtualization",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "9a7017cc9ccfa6fbbf2d503f6b74d920bdc41c815add91f00620d52966c27d32",
+      "status": "equal"
+    },
+    {
+      "assessed_value_sha256": "1eb496d0ea5746748b2b20125af3fd36fd94a15a05ca407688a33ff355e4bc0c",
+      "dimension": "time_dependent_state",
+      "impact": "none",
+      "reference_source": "deployment_manifest",
+      "reference_value_sha256": "1eb496d0ea5746748b2b20125af3fd36fd94a15a05ca407688a33ff355e4bc0c",
+      "status": "equal"
+    }
+  ],
+  "environment_id": "env_replica01",
+  "id": "cmp_replica01",
+  "reference_target_identity_id": "tid_prod001"
+}

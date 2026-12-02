@@ -1,13 +1,14 @@
-# Known limitations and open security concerns (M1)
+# Known limitations and open security concerns (M1–M2)
 
-Status as of 2026-12-01. Each item states what is true today; none is hidden behind a capability
+Status as of 2026-12-02. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
 
 ## Capability limitations
 
 1. **No security analysis exists yet.** All analysis phases are simulated; outcomes are
    `COMPLETED_WITH_LIMITATIONS` with `security_verdict = NOT_ASSESSED`. Scanners M3, AI M4,
-   standards M2, dynamic testing M5, reports/gates M7. **[future]**
+   dynamic testing M5, reports/gates M7. The M2 standards engine records catalogs, pins and coverage
+   but has no verification sources: every requirement is NOT TESTED. **[future]**
 2. **No real model provider.** Only the offline fake provider exists; billing rules are enforced
    in code but only exercised with synthetic configurations. Provider-side usage observation,
    ledgers and cancellation guarantees are M4 (LC-12). **[future]**
@@ -18,17 +19,26 @@ claim. Items marked **[future]** are planned for a later milestone.
 5. **Temporary console page** (`/`) is an M1 monitoring aid, not the SAFE Console. **[future: M6]**
 6. **CPU/memory watchdogs and macOS memory-pressure pausing** are designed (resource-management §2)
    but not implemented; only disk safeguards are. Sleep prevention (RES-02) is not implemented. **[future]**
-7. **JSON Schema export** of the Pydantic models (ADR-0008, `schemas/`) is not generated yet. **[future: M2/M7]**
+7. **JSON Schemas** are generated (M2) for the amendment, manifest and catalog models only; the
+   finding/report interchange schemas follow with findings in M7. Fixtures are validated through
+   Pydantic (source of truth); no independent JSON Schema validator is installed. **[future: M7]**
 8. **JSONL mirror of the event log** in the evidence directory (lifecycle §5) is not implemented;
    the SQLite event log is the single source. **[future: M7]**
 9. **No LaunchAgent**, `safe migrate`, `backup/restore`, `data purge`, `uninstall`. Migrations run
    automatically (with backup) when SAFE opens the database. **[future: M6/M9]**
 
-10a. **Targets, testing policies and exploit-validation approvals** (requirements amendment
-    2026-12-01: TGT, CAP, POL, APR, AIDYN) are **designed only**. M1 registers source repositories
-    only, has no aggressiveness levels, no runtime testing and no approval requests; its manifest
-    validator still accepts only loopback/private/test hosts. Schemas arrive in M2, operations in
-    M3–M7, validation in M8. **[future]**
+10a. **Targets, testing policies and exploit-validation approvals** (TGT, CAP, POL, APR, AIDYN, NET,
+    ENV, ISO): the **schemas and pure decision functions exist (M2)**; nothing operational does. SAFE
+    still registers source repositories only, runs no runtime testing, requests no approvals and
+    the engine accepts only v1 manifests for assessments (v2 is a validated schema, not yet wired
+    into assessment creation). Operations M3–M7, validation M8. **[future]**
+10b. **Official standards catalogs are not imported yet** (M2): descriptors are committed unpinned;
+    import is refused until the owner-approved retrieval records the official SHA-256. ASVS, CWE,
+    CWE Top 25 (membership only — view 1435 carries no ranks) and CVSS tables have parsers; OWASP Top 10
+    2025, API Top 10 2023, WSTG 4.2 and MASVS 2.1.0 descriptors await their official file lists.
+    `safe standards cvss` refuses to score without the official FIRST tables. **[pending owner approval]**
+10c. **CWE XML hardening** uses the standard-library parser with DTD/entity declarations refused
+    before parsing (no `defusedxml` dependency). **[accepted for M2]**
 
 ## Security limitations
 

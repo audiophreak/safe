@@ -1,0 +1,17 @@
+# MITRE CWE list (full XML). The download URL is "latest" (mutable): the pinned hash and the
+# version must be re-recorded deliberately for each CWE release; a changed file is refused.
+catalog_id: mitre-cwe
+title: MITRE Common Weakness Enumeration
+version: "pending"
+status: final
+kind: weaknesses
+source_url: https://cwe.mitre.org/data/xml/cwec_latest.xml.zip
+homepage: https://cwe.mitre.org/data/downloads.html
+expected_sha256: null
+artifact_format: xml-zip
+licence: CWE-ToU
+attribution: "Common Weakness Enumeration (CWE), The MITRE Corporation; used under the CWE Terms of Use (https://cwe.mitre.org/about/termsofuse.html)."
+redistribution: permitted_with_attribution
+vendored: false
+parser: cwe_xml
+expected_item_count: null

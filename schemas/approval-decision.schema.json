@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "DecisionKind": {
+      "enum": [
+        "approve",
+        "report_only",
+        "deny",
+        "stop_assessment",
+        "revoke"
+      ],
+      "title": "DecisionKind",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/approval-decision.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Append-only owner decision. Only authenticated owner channels exist (APR-07).",
+  "properties": {
+    "approval_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "binding_sha256": {
+      "title": "Binding Sha256",
+      "type": "string"
+    },
+    "channel": {
+      "enum": [
+        "console_session",
+        "cli_tty"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "decided_at": {
+      "format": "date-time",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/DecisionKind"
+    },
+    "note": {
+      "default": "",
+      "maxLength": 1000,
+      "title": "Note",
+      "type": "string"
+    },
+    "session_id_sha256": {
+      "title": "Session Id Sha256",
+      "type": "string"
+    },
+    "typed_confirmation": {
+      "default": false,
+      "title": "Typed Confirmation",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "approval_id",
+    "decision",
+    "channel",
+    "session_id_sha256",
+    "binding_sha256",
+    "decided_at"
+  ],
+  "title": "ApprovalDecision",
+  "type": "object"
+}

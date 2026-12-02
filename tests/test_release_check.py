@@ -216,3 +216,9 @@ def test_evidence_in_built_artifact_is_flagged(prc: ModuleType, generic_host: di
     (tmp_path / "pkg-0.1-py3-none-any.whl").write_bytes(buf.getvalue())
     found = kinds(prc.check_artifacts(tmp_path, prc.identifier_patterns(generic_host)))
     assert {"forbidden-file", "private-hostname"} <= found
+
+
+def test_version_pins_are_not_emails_but_addresses_are(prc: ModuleType) -> None:
+    assert not kinds(prc.scan_text("d.md", "pin catalog@1.0 or example-app@v1.2.0 or pkg@2.14.3\n", []))
+    for addr in ("jane" + "@" + "mail.example-isp.net", "ops" + "@" + "corp.co.uk", "a.b" + "@" + "x.io"):
+        assert "email-address" in kinds(prc.scan_text("d.md", f"contact {addr}\n", [])), addr

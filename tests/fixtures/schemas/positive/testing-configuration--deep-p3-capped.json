@@ -1,0 +1,23 @@
+{
+  "capabilities": [
+    "sast",
+    "dast_passive"
+  ],
+  "ceiling_source": "environment",
+  "depth": "deep",
+  "effective_ceiling": "P2",
+  "plan": [
+    {
+      "capability": "dast_passive",
+      "effective_policy": "P2",
+      "operational_in_milestone": "M5",
+      "permitted": true,
+      "reasons": [
+        "not_implemented_in_this_build"
+      ],
+      "runs_in_this_build": false,
+      "target_identity_id": "tid_stg001"
+    }
+  ],
+  "policy": "P3"
+}

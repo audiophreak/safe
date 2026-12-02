@@ -1,0 +1,9 @@
+{
+  "approval_id": "apr_example01",
+  "binding_sha256": "ff217e0bfcd25fb57e414dfa8b11c32a55be852875265c05f7f3d9d5e062c705",
+  "channel": "console_session",
+  "decided_at": "2026-12-02T10:05:00+00:00",
+  "decision": "revoke",
+  "session_id_sha256": "3f3af1ecebbd1410ab417ec0d27bbfcb5d340e177ae159b59fc8626c2dfd9175",
+  "typed_confirmation": false
+}

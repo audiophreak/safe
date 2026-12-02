@@ -1,0 +1,11 @@
+{
+  "affected_finding_classes": [
+    "payment-flow"
+  ],
+  "assessed_summary": "payments: recorded mock",
+  "dimension": "external_integrations",
+  "environment_id": "env_replica01",
+  "id": "dif_payments01",
+  "impact": "may_affect_findings",
+  "reference_summary": "payments: live provider"
+}

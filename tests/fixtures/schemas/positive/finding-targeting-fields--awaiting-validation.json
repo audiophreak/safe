@@ -1,0 +1,14 @@
+{
+  "environment_difference_ids": [
+    "dif_payments01"
+  ],
+  "finding_id": "SAFE-ABCDEFGHIJKLMNOP",
+  "production_applicability": "uncertain",
+  "runtime_evidence": true,
+  "target_identity_ids": [
+    "tid_src001",
+    "tid_rep001"
+  ],
+  "validation_state": "AWAITING_APPROVAL",
+  "verification_status": "SUSPECTED"
+}

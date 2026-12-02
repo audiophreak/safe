@@ -9,9 +9,10 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M1 — Core assessment engine** |
-| M1 state | Implemented and locally validated; **awaiting owner review at the M1 acceptance gate** |
-| Next milestone | M2 / M3 (not started; requires owner approval) |
+| Current milestone | **M2 — Security standards engine and amendment schemas** |
+| M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
+| M2 state | Implemented and locally validated; **AC-M2-01/03 await owner-approved retrieval of the official catalog artifacts**; then the M2 acceptance gate |
+| Next milestone | M3 (not started; requires owner approval at the M2 gate) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -24,7 +25,9 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | Milestone | Owner decision | Date |
 |---|---|---|
 | M0 | Conditionally accepted (independent architecture review); reconciliation and M1 authorized | 2026-12-01 |
-| M1 | Pending (acceptance gate) | — |
+| M1 | Accepted, with the documented exception for hosted CI and Linux validation | 2026-12-02 |
+| Design amendment (targets, policies, approvals) | Accepted after independent review; M2 authorized without an extra checkpoint | 2026-12-02 |
+| M2 | Pending (acceptance gate) | — |
 
 ## Owner decisions
 
@@ -63,6 +66,22 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-01 | Requirements amendment (owner instruction): assessment targets, testing capabilities, aggressiveness policies P1–P5, exploit-validation approvals, AI-directed testing enforcement, console additions | **Design only**: docs/targets-and-testing-policies.md, ADR-0017–0019, requirements TGT/CAP/POL/APR/AIDYN/UI-11…21/EVD-07…09, data model, threat model T26–T36, new risk register, future ACs (AC-M2-07/08 … AC-M8-06…08; existing ACs unchanged), roadmap allocation M2–M8. No engine code changed; M1 gate still pending |
 | 2026-12-01 | Disclosure checker false positive: the host's name had become the generic "Mac", matching ordinary prose | Tool now ignores generic device names (regression test added); `public_release_check.py --history` PASS |
 
+## M2 progress ledger
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-02 | Baseline reconciliation: 18 modified + 5 new files of the design amendment verified (ADR-0017…0019, eight target kinds, four axes, P1–P5, I0–I3, correlation, applicability, approvals, production limits, T26–T36, R-01…R-20, AC-M2-07/08 and future ACs present) | Committed locally (`18fc5af`) |
+| 2026-12-02 | Disclosure checker: negative regressions proving the generic-hostname exception does not weaken detection of personal paths, private hostnames, private application identifiers (owner-private denylist outside the repo), credentials/tokens, account information, runtime artifacts and evidence | Added private-hostname, denylist and evidence-directory detection; 41 checker tests pass; committed (`b2b1da7`) |
+| 2026-12-02 | Full M1 regression before M2 | ruff/mypy clean; **245 passed, 0 failed, 0 skipped**; coverage 87 %; first disclosure run FAILED on the new tests' own synthetic strings → fixed (strings split); disclosure `--history` PASS; self-test PASS; CLI honesty exit 5 |
+| 2026-12-02 | Owner's additional requirements documented: APR-11…13, TGT-09/10, NET-01…05, ENV-01…05, ISO-01…03; ACs AC-M2-09, AC-M5-18…22, AC-M8-09/10; threats T37–T40; risks R-21…R-23; ADR amendments | Done |
+| 2026-12-02 | Amendment schemas (`safe_framework.schemas`), v1 code ceilings, pure decision functions, JSON Schema export (`schemas/`) | Done; 23 positive fixtures, 69 negative cases (AC-M2-07/08/09) |
+| 2026-12-02 | Standards engine: descriptors, verified import, parsers (ASVS CSV, CWE XML, CWE view, Markdown categories, CVSS tables), HTTPS fetch allowlist, migration v2 with immutable catalogs and pins, applicability, coverage, mappings, CVSS v4.0 algorithm aligned with the FIRST reference, CLI | Done; verified with synthetic catalogs |
+| 2026-12-02 | Read-only checks of official sources (no downloads): ASVS CSV header, CWE view 1435, FIRST calculator files and licence, sizes by HEAD request | Recorded in standards-strategy §2.1 |
+| 2026-12-02 | Disclosure check flagged `id@1.0` version pins in new tests as e-mail addresses | E-mail pattern now requires an alphabetic top-level label; regression test proves real addresses are still detected |
+| 2026-12-02 | One run hit an intermittent ResourceWarning in the M1 test `test_service_end_to_end` (shutdown probe via module-level `httpx.get`) | Probe now uses an explicitly closed client; 5 repeated runs and the next full run passed |
+| 2026-12-02 | Local validation (`~/Claude/safe-m2-validate.sh`) | ruff/format clean; `mypy --strict` clean (60 files); schemas drift-free; **419 passed, 0 failed, 3 skipped** (official-artifact tests: NOT validated); branch coverage 88 %; disclosure `--history` PASS; self-test PASS; CLI honesty exit 5 |
+| 2026-12-02 | Official artifact retrieval (AC-M2-01/03) | **Pending owner approval** (download request) |
+
 ## Verified facts (2026-12-01)
 
 - Development host: macOS 27 on Apple silicon; Python 3.14.10; SQLite 3.54.1; uv 0.13.10; git present;
@@ -80,7 +99,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 ## Resumption instructions
 
-1. Read this file, then `docs/m1-implementation.md`, `docs/known-limitations.md`,
+1. Read this file, then `docs/m1-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
    `docs/milestone-roadmap.md` and `docs/acceptance-criteria.md`.
 2. Do not start a milestone whose gate is not recorded as owner-approved in "Gate approvals".
 3. Validate locally before changing anything: commands in `docs/development.md`.

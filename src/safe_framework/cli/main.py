@@ -13,74 +13,30 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
-from functools import wraps
 from pathlib import Path
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any
 
 import typer
 
+from safe_framework.cli.common import CTX, FINAL, JsonOpt, engine, handle, out
 from safe_framework.engine import controller
 from safe_framework.engine.states import AssessmentState
 from safe_framework.errors import ExitCode, NotFound, PrerequisiteMissing, SafeError, ValidationFailed
-from safe_framework.redaction import redact, redact_text
+from safe_framework.redaction import redact_text
+from safe_framework.standards.store import CatalogSelection
 from safe_framework.version import __version__, version_info
 
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
     pretty_exceptions_enable=False,
-    help="SAFE — Security Assessment Framework for Everyone (M1: engine, simulated phases only).",
+    help=(
+        "SAFE — Security Assessment Framework for Everyone "
+        "(M2: engine + standards catalogs; simulated phases, no security analysis)."
+    ),
 )
 target_app = typer.Typer(no_args_is_help=True, help="Register and manage authorized target repositories.")
 app.add_typer(target_app, name="target")
-
-JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output on stdout.")]
-F = TypeVar("F", bound=Callable[..., Any])
-FINAL = {"COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "INTERRUPTED", "STOPPED"}
-
-
-class Ctx:
-    state_dir: str | None = None
-    evidence_dir: str | None = None
-
-
-CTX = Ctx()
-
-
-def out(data: Any, as_json: bool, human: Callable[[Any], None] | None = None) -> None:
-    if as_json:
-        typer.echo(json.dumps(redact(data), indent=2, sort_keys=True, default=str))
-    elif human is not None:
-        human(data)
-    else:
-        typer.echo(json.dumps(redact(data), indent=2, sort_keys=True, default=str))
-
-
-def handle[F: Callable[..., Any]](fn: F) -> F:
-    """Map SafeError to documented exit codes; never print stack traces or secrets."""
-
-    @wraps(fn)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        as_json = bool(kwargs.get("as_json", False))
-        try:
-            return fn(*args, **kwargs)
-        except SafeError as exc:
-            err = redact(exc.to_dict())
-            if as_json:
-                typer.echo(json.dumps({"error": err}, indent=2))
-            else:
-                typer.echo(f"error [{err['code']}]: {err['message']}", err=True)
-            raise typer.Exit(int(exc.exit_code)) from None
-        except KeyboardInterrupt:
-            typer.echo("interrupted (the assessment itself keeps running unless it was a foreground run)", err=True)
-            raise typer.Exit(int(ExitCode.INTERRUPTED)) from None
-
-    return wrapper  # type: ignore[return-value]
-
-
-def engine() -> controller.Engine:
-    return controller.open_engine(CTX.state_dir, CTX.evidence_dir)
 
 
 def _version_callback(value: bool) -> None:
@@ -311,6 +267,12 @@ def assess(
     wait: Annotated[bool, typer.Option("--wait", help="Wait for the final state.")] = False,
     timeout: Annotated[float | None, typer.Option("--timeout", help="Seconds to wait with --wait.")] = None,
     strict: Annotated[bool, typer.Option("--strict", help="Exit 8 when completed with limitations.")] = False,
+    catalog: Annotated[
+        list[str] | None,
+        typer.Option("--catalog", help="Pin an imported standards catalog: ID or ID@VERSION (repeatable)."),
+    ] = None,
+    allow_draft_catalog: Annotated[bool, typer.Option("--allow-draft-catalog")] = False,
+    allow_synthetic_catalog: Annotated[bool, typer.Option("--allow-synthetic-catalog")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Create and start an assessment (idempotent)."""
@@ -318,8 +280,18 @@ def assess(
         raise ValidationFailed("depth must be quick, standard or deep")
     eng = engine()
     manifest = _load_manifest(authorization)
+    selections = [CatalogSelection(c.partition("@")[0], c.partition("@")[2] or None) for c in (catalog or [])]
     row, created = controller.create_assessment(
-        eng, target, depth, simulate=simulate, ref=ref, idempotency_key=idempotency_key, manifest=manifest
+        eng,
+        target,
+        depth,
+        simulate=simulate,
+        ref=ref,
+        idempotency_key=idempotency_key,
+        manifest=manifest,
+        catalogs=selections,
+        allow_draft_catalogs=allow_draft_catalog,
+        allow_synthetic_catalogs=allow_synthetic_catalog,
     )
     aid = row["id"]
     _, spawned = controller.start_assessment(eng, aid, foreground=foreground)
@@ -647,6 +619,12 @@ def self_test(
     out(report, as_json, human)
     if not report["passed"]:
         raise typer.Exit(int(ExitCode.ERROR))
+
+
+from safe_framework.cli.standards_cmd import schemas_app, standards_app  # noqa: E402
+
+app.add_typer(standards_app, name="standards")
+app.add_typer(schemas_app, name="schemas")
 
 
 def main() -> None:

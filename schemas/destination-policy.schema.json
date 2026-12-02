@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "Destination": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_addresses": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Addresses",
+          "type": "array"
+        },
+        "host": {
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9.\\-\\[\\]:]+$",
+          "title": "Host",
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Methods",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "path_prefixes": {
+          "default": [
+            "/"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Path Prefixes",
+          "type": "array"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "scheme": {
+          "enum": [
+            "http",
+            "https"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        },
+        "target_name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Target Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_name",
+        "scheme",
+        "host",
+        "port",
+        "methods",
+        "allowed_addresses"
+      ],
+      "title": "Destination",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/destination-policy.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "destinations": {
+      "items": {
+        "$ref": "#/$defs/Destination"
+      },
+      "minItems": 1,
+      "title": "Destinations",
+      "type": "array"
+    },
+    "dns": {
+      "const": "proxy_resolved_pinned_per_action",
+      "default": "proxy_resolved_pinned_per_action",
+      "title": "Dns",
+      "type": "string"
+    },
+    "redirects": {
+      "const": "reevaluate_never_follow",
+      "default": "reevaluate_never_follow",
+      "title": "Redirects",
+      "type": "string"
+    },
+    "stop_on_unexpected_response": {
+      "const": true,
+      "default": true,
+      "title": "Stop On Unexpected Response",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "destinations"
+  ],
+  "title": "DestinationPolicy",
+  "type": "object"
+}

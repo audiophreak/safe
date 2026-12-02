@@ -18,6 +18,7 @@ uv run mypy                                        # mypy --strict over src/safe
 uv run pytest                                      # full suite (~2 min; spawns synthetic processes only)
 uv run pytest -m "not slow"                        # fast subset
 uv run pytest --cov --cov-report=term              # with branch coverage (includes subprocesses)
+uv run safe schemas export --check                 # (M2) committed JSON Schemas match the models
 python3 tools/public_release_check.py --history    # disclosure check: tree + history + commit metadata
 uv run safe self-test                              # installation self-test (temporary SAFE home)
 ```

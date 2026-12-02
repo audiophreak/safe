@@ -1,0 +1,22 @@
+{
+  "data_classification": "internal",
+  "display_name": "Example production_environment",
+  "id": "tid_productionenvironmen01",
+  "identity": {
+    "base_urls": [
+      "https://app.example.com"
+    ],
+    "build_id_sha256": "08bd4cf8f7704a3426d05c2a60ae4ff32b7b9c618c224caf0de4af89130971b5",
+    "kind": "production_environment",
+    "production_authorization_sha256": "ab13a2344cb2433b5335a0ecce1f30db672d44cc60964b51d837551e4b10c3b3",
+    "tls_certificate_sha256": "6626a6bff801a8f0f28740c8ec33681ae3c832b49108326ba5523ad43411ff62"
+  },
+  "locator": "https://app.example.com",
+  "ownership": {
+    "attested_at": "2026-12-02T10:00:00+00:00",
+    "attested_by": "example owner",
+    "statement": "I own and may test this target."
+  },
+  "recorded_at": "2026-12-02T10:00:00+00:00",
+  "verification_method": "runtime_fingerprint"
+}

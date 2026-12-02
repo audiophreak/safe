@@ -75,6 +75,8 @@ Creates (idempotently) and starts an assessment.
 | `--foreground` | off | Run the runner inside this process (headless/CI); Ctrl-C interrupts (resumable) |
 | `--wait [--timeout S]` | off | Wait for a final state; exit code per table |
 | `--strict` | off | Exit 8 for COMPLETED_WITH_LIMITATIONS |
+| `--catalog ID[@VERSION]` | — | (M2) Pin an imported standards catalog version to the assessment (repeatable); without a version the newest imported **final** version is pinned |
+| `--allow-draft-catalog` / `--allow-synthetic-catalog` | off | (M2) Drafts and synthetic test catalogs are pinned only with these flags |
 
 ### `safe status [ID] [--service] [--watch] [--json]`
 Without ID: lists assessments. With ID: state, reason, run epoch, **activity indicator**
@@ -121,6 +123,30 @@ identity-validated* service process). Running assessments continue unless `--sto
 Creates a temporary private SAFE home with a synthetic Git fixture and checks lifecycle, idempotency,
 stop/resume determinism, snapshot containment and the API gateway; removes the temporary home
 afterwards. Measures engine behaviour only — **not** security detection. `--suite full` arrives in M8.
+
+### `safe standards list [--json]` (M2)
+Committed catalog descriptors (pinned or **UNPINNED**) and imported catalog versions.
+
+### `safe standards import ID (--from-file FILE | --component NAME=FILE … | --fetch)` (M2)
+Imports an official artifact after verifying its SHA-256 against the descriptor. Refuses unpinned
+descriptors (exit 5, `catalog_unpinned`), hash mismatches (exit 7, `catalog_hash_mismatch`), item-count
+mismatches (exit 2) and a different artifact under an already imported version (exit 6). `--fetch`
+downloads over HTTPS from allowlisted official hosts only; it is an explicit owner action.
+
+### `safe standards coverage ASSESSMENT --catalog ID [--max-level N] [--json]` (M2)
+Coverage matrix of a catalog pinned by the assessment. In M2 there are no verification sources, so
+every applicable requirement is NOT TESTED; owner exclusions appear as NOT APPLICABLE.
+
+### `safe standards exclude ASSESSMENT CATALOG REQUIREMENT --justification TEXT` (M2)
+Records an owner NOT APPLICABLE decision (justification ≥ 10 characters; immutable).
+
+### `safe standards cvss VECTOR [--json]` (M2)
+Scores a CVSS v4.0 vector deterministically with the imported FIRST reference tables (exit 3 when the
+tables are not imported).
+
+### `safe schemas export [--dir DIR] [--check]` (M2)
+Writes the JSON Schemas (draft 2020-12) generated from the Pydantic models; `--check` reports drift
+and exits 1 when any schema file is missing, stale or unexpected.
 
 ### `safe version [--json]`
 Version, milestone, interchange schema version, Python, SQLite and platform facts.

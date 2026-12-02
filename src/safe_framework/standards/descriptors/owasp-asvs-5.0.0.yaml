@@ -1,0 +1,17 @@
+# OWASP ASVS 5.0.0 — official release CSV (tag v5.0.0). Pinned hash is recorded only after the
+# official artifact has been retrieved and verified (see docs/standards-catalogs.md).
+catalog_id: owasp-asvs
+title: OWASP Application Security Verification Standard
+version: 5.0.0
+status: final
+kind: requirements
+source_url: https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv
+homepage: https://owasp.org/www-project-application-security-verification-standard/
+expected_sha256: null
+artifact_format: csv
+licence: CC-BY-SA-4.0
+attribution: "OWASP Application Security Verification Standard 5.0.0, OWASP Foundation, licensed under CC BY-SA 4.0."
+redistribution: share_alike
+vendored: false
+parser: asvs_csv
+expected_item_count: null

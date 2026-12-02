@@ -1,0 +1,543 @@
+{
+  "$defs": {
+    "ApprovalDefaults": {
+      "additionalProperties": false,
+      "properties": {
+        "expiry_seconds": {
+          "default": 3600,
+          "maximum": 86400,
+          "minimum": 60,
+          "title": "Expiry Seconds",
+          "type": "integer"
+        },
+        "max_executions": {
+          "default": 1,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Max Executions",
+          "type": "integer"
+        }
+      },
+      "title": "ApprovalDefaults",
+      "type": "object"
+    },
+    "Destination": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_addresses": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Addresses",
+          "type": "array"
+        },
+        "host": {
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9.\\-\\[\\]:]+$",
+          "title": "Host",
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Methods",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "path_prefixes": {
+          "default": [
+            "/"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Path Prefixes",
+          "type": "array"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "scheme": {
+          "enum": [
+            "http",
+            "https"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        },
+        "target_name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Target Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_name",
+        "scheme",
+        "host",
+        "port",
+        "methods",
+        "allowed_addresses"
+      ],
+      "title": "Destination",
+      "type": "object"
+    },
+    "DestinationPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "destinations": {
+          "items": {
+            "$ref": "#/$defs/Destination"
+          },
+          "minItems": 1,
+          "title": "Destinations",
+          "type": "array"
+        },
+        "dns": {
+          "const": "proxy_resolved_pinned_per_action",
+          "default": "proxy_resolved_pinned_per_action",
+          "title": "Dns",
+          "type": "string"
+        },
+        "redirects": {
+          "const": "reevaluate_never_follow",
+          "default": "reevaluate_never_follow",
+          "title": "Redirects",
+          "type": "string"
+        },
+        "stop_on_unexpected_response": {
+          "const": true,
+          "default": true,
+          "title": "Stop On Unexpected Response",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "destinations"
+      ],
+      "title": "DestinationPolicy",
+      "type": "object"
+    },
+    "EnvironmentAuthorization": {
+      "additionalProperties": false,
+      "properties": {
+        "digest_pinned": {
+          "default": false,
+          "title": "Digest Pinned",
+          "type": "boolean"
+        },
+        "disposable": {
+          "default": false,
+          "title": "Disposable",
+          "type": "boolean"
+        },
+        "environment_class": {
+          "$ref": "#/$defs/EnvironmentClass"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "isolation_level": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsolationLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "policy_ceiling": {
+          "$ref": "#/$defs/PolicyLevel"
+        },
+        "synthetic_data": {
+          "default": false,
+          "title": "Synthetic Data",
+          "type": "boolean"
+        },
+        "targets": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "environment_class",
+        "policy_ceiling",
+        "targets"
+      ],
+      "title": "EnvironmentAuthorization",
+      "type": "object"
+    },
+    "EnvironmentClass": {
+      "description": "Where a runtime target runs. Static targets have no environment class.",
+      "enum": [
+        "isolated_replica",
+        "staging",
+        "production",
+        "macos_native"
+      ],
+      "title": "EnvironmentClass",
+      "type": "string"
+    },
+    "IsolationLevel": {
+      "description": "Native macOS isolation levels (§2.5). Not to be confused with milestones.",
+      "enum": [
+        "I0",
+        "I1",
+        "I2",
+        "I3"
+      ],
+      "title": "IsolationLevel",
+      "type": "string"
+    },
+    "ManifestTargetV2": {
+      "additionalProperties": false,
+      "properties": {
+        "locator": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Locator",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "target_identity_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Identity Id"
+        }
+      },
+      "required": [
+        "name",
+        "locator"
+      ],
+      "title": "ManifestTargetV2",
+      "type": "object"
+    },
+    "P5Rule": {
+      "additionalProperties": false,
+      "description": "POL-08: bounds for autonomous validation in disposable environments only.",
+      "properties": {
+        "data_constraints": {
+          "maxLength": 1000,
+          "minLength": 5,
+          "title": "Data Constraints",
+          "type": "string"
+        },
+        "environment_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Environment Id",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "max_actions": {
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Max Actions",
+          "type": "integer"
+        },
+        "stop_conditions": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Stop Conditions",
+          "type": "array"
+        },
+        "targets": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "technique_classes": {
+          "items": {
+            "$ref": "#/$defs/TechniqueClass"
+          },
+          "minItems": 1,
+          "title": "Technique Classes",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "window_end": {
+          "format": "date-time",
+          "title": "Window End",
+          "type": "string"
+        },
+        "window_start": {
+          "format": "date-time",
+          "title": "Window Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "environment_id",
+        "technique_classes",
+        "targets",
+        "max_actions",
+        "data_constraints",
+        "window_start",
+        "window_end",
+        "stop_conditions"
+      ],
+      "title": "P5Rule",
+      "type": "object"
+    },
+    "PolicyLevel": {
+      "enum": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5"
+      ],
+      "title": "PolicyLevel",
+      "type": "string"
+    },
+    "ProductionAuthorization": {
+      "additionalProperties": false,
+      "description": "POL-05/06/07: separate from the ordinary manifest; P1/P2 only in v1.",
+      "properties": {
+        "abort_procedure": {
+          "maxLength": 2000,
+          "minLength": 10,
+          "title": "Abort Procedure",
+          "type": "string"
+        },
+        "allowed_checks": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Allowed Checks",
+          "type": "array"
+        },
+        "attestation_statement": {
+          "maxLength": 2000,
+          "minLength": 20,
+          "title": "Attestation Statement",
+          "type": "string"
+        },
+        "contact": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Contact",
+          "type": "string"
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Hosts",
+          "type": "array"
+        },
+        "max_requests_per_second": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 1.0,
+          "title": "Max Requests Per Second",
+          "type": "number"
+        },
+        "owner_attestation": {
+          "const": true,
+          "title": "Owner Attestation",
+          "type": "boolean"
+        },
+        "policy_ceiling": {
+          "$ref": "#/$defs/PolicyLevel",
+          "default": "P1"
+        },
+        "real_user_accounts_excluded": {
+          "const": true,
+          "title": "Real User Accounts Excluded",
+          "type": "boolean"
+        },
+        "stop_on_error_burst": {
+          "const": true,
+          "default": true,
+          "title": "Stop On Error Burst",
+          "type": "boolean"
+        },
+        "window_end": {
+          "format": "date-time",
+          "title": "Window End",
+          "type": "string"
+        },
+        "window_start": {
+          "format": "date-time",
+          "title": "Window Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hosts",
+        "owner_attestation",
+        "attestation_statement",
+        "window_start",
+        "window_end",
+        "allowed_checks",
+        "contact",
+        "abort_procedure",
+        "real_user_accounts_excluded"
+      ],
+      "title": "ProductionAuthorization",
+      "type": "object"
+    },
+    "TechniqueClass": {
+      "description": "Validation technique classes a P5 rule may pre-authorize. Destructive classes exist only so\nthat they can be named and refused (POL-09).",
+      "enum": [
+        "read_only_proof",
+        "injection_canary",
+        "authz_bypass_test_identity",
+        "ssrf_internal_canary",
+        "path_traversal_canary_file",
+        "deserialization_canary",
+        "command_execution_canary",
+        "data_destruction",
+        "denial_of_service",
+        "persistence",
+        "lateral_movement",
+        "credential_harvesting"
+      ],
+      "title": "TechniqueClass",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/authorization-manifest-v2.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "approval_defaults": {
+      "$ref": "#/$defs/ApprovalDefaults"
+    },
+    "authorized_at": {
+      "format": "date-time",
+      "title": "Authorized At",
+      "type": "string"
+    },
+    "authorized_by": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Authorized By",
+      "type": "string"
+    },
+    "destinations": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DestinationPolicy"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "environments": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EnvironmentAuthorization"
+      },
+      "title": "Environments",
+      "type": "array"
+    },
+    "max_requests_per_second": {
+      "default": 5.0,
+      "exclusiveMinimum": 0,
+      "maximum": 100,
+      "title": "Max Requests Per Second",
+      "type": "number"
+    },
+    "p5_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/P5Rule"
+      },
+      "title": "P5 Rules",
+      "type": "array"
+    },
+    "production_authorization": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ProductionAuthorization"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "schema_version": {
+      "const": 2,
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "scope": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Scope",
+      "type": "string"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/ManifestTargetV2"
+      },
+      "minItems": 1,
+      "title": "Targets",
+      "type": "array"
+    },
+    "valid_until": {
+      "format": "date-time",
+      "title": "Valid Until",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scope",
+    "authorized_by",
+    "authorized_at",
+    "valid_until",
+    "targets"
+  ],
+  "title": "AuthorizationManifestV2",
+  "type": "object"
+}

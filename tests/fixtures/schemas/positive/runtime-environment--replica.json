@@ -1,0 +1,51 @@
+{
+  "configuration_fingerprint": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+  "credentials_kind": "disposable",
+  "data_set_id": "seed-v1",
+  "data_set_kind": "synthetic",
+  "digest_pinned": true,
+  "disposable": true,
+  "environment_class": "isolated_replica",
+  "id": "env_replica01",
+  "integrations": {
+    "email": "disabled",
+    "payments": "mocked"
+  },
+  "lifecycle": {
+    "baseline": {
+      "fingerprint_sha256": "8ba8496a2525ae171ffd104d632dede6ef418d9b95962a9d88e2fcdbc8d48d24",
+      "recorded_at": "2026-12-02T10:05:00+00:00",
+      "snapshot_id": "baseline-1"
+    },
+    "inventory": [
+      {
+        "created_at": "2026-12-02T10:05:00+00:00",
+        "labels": {
+          "safe.assessment": "asm_example01"
+        },
+        "recorded_at": "2026-12-02T10:00:00+00:00",
+        "resource_id": "safe-net-1",
+        "resource_kind": "network"
+      },
+      {
+        "created_at": "2026-12-02T10:05:00+00:00",
+        "labels": {
+          "safe.assessment": "asm_example01"
+        },
+        "recorded_at": "2026-12-02T10:00:00+00:00",
+        "resource_id": "safe-web-1",
+        "resource_kind": "container"
+      }
+    ],
+    "resets": [
+      {
+        "at": "2026-12-02T10:10:00+00:00",
+        "reason": "after_state_modification",
+        "verified_fingerprint_sha256": "8ba8496a2525ae171ffd104d632dede6ef418d9b95962a9d88e2fcdbc8d48d24"
+      }
+    ],
+    "state": "in_use"
+  },
+  "network_policy_id": "internal-only",
+  "target_identity_id": "tid_rep001"
+}

@@ -272,7 +272,71 @@ V1 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (V1,)
+V2 = Migration(
+    version=2,
+    name="M2 standards catalogs, assessment pins and requirement exclusions",
+    statements=(
+        """CREATE TABLE standards_catalogs (
+            catalog_id TEXT NOT NULL,
+            version TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('final','draft')),
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            synthetic INTEGER NOT NULL CHECK (synthetic IN (0,1)),
+            original_sha256 TEXT NOT NULL,
+            normalized_sha256 TEXT NOT NULL,
+            descriptor_sha256 TEXT NOT NULL,
+            licence TEXT NOT NULL,
+            attribution TEXT NOT NULL,
+            parser TEXT NOT NULL,
+            parser_version TEXT NOT NULL,
+            item_count INTEGER NOT NULL,
+            source_url TEXT NOT NULL,
+            imported_at TEXT NOT NULL,
+            PRIMARY KEY (catalog_id, version)
+        )""",
+        # Imported catalog versions are immutable (standards-strategy §3): updates create versions.
+        """CREATE TRIGGER standards_catalogs_no_update BEFORE UPDATE ON standards_catalogs
+           BEGIN SELECT RAISE(ABORT, 'imported catalog versions are immutable'); END""",
+        """CREATE TABLE standards_import_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            catalog_id TEXT NOT NULL,
+            version TEXT NOT NULL,
+            result TEXT NOT NULL CHECK (result IN ('imported','unchanged','hash_mismatch','unpinned',
+                                                   'parse_failed','count_mismatch','conflict')),
+            expected_sha256 TEXT,
+            actual_sha256 TEXT,
+            detail TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE assessment_catalog_pins (
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            catalog_id TEXT NOT NULL,
+            version TEXT NOT NULL,
+            normalized_sha256 TEXT NOT NULL,
+            pinned_at TEXT NOT NULL,
+            PRIMARY KEY (assessment_id, catalog_id),
+            FOREIGN KEY (catalog_id, version) REFERENCES standards_catalogs(catalog_id, version)
+        )""",
+        """CREATE TRIGGER standards_catalogs_no_delete_pinned BEFORE DELETE ON standards_catalogs
+           WHEN EXISTS (SELECT 1 FROM assessment_catalog_pins p
+                        WHERE p.catalog_id = OLD.catalog_id AND p.version = OLD.version)
+           BEGIN SELECT RAISE(ABORT, 'catalog version is pinned by an assessment'); END""",
+        """CREATE TRIGGER assessment_catalog_pins_no_update BEFORE UPDATE ON assessment_catalog_pins
+           BEGIN SELECT RAISE(ABORT, 'catalog pins are immutable'); END""",
+        """CREATE TABLE requirement_exclusions (
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            catalog_id TEXT NOT NULL,
+            requirement_id TEXT NOT NULL,
+            justification TEXT NOT NULL CHECK (length(justification) >= 10),
+            decided_by TEXT NOT NULL CHECK (decided_by IN ('owner','profile')),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (assessment_id, catalog_id, requirement_id)
+        )""",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -1,0 +1,84 @@
+{
+  "assessment_id": "asm_example01",
+  "identities": [
+    {
+      "data_classification": "internal",
+      "display_name": "Example source_repository",
+      "id": "tid_src001",
+      "identity": {
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kind": "source_repository",
+        "snapshot_manifest_sha256": "1c27324f013705cbf0c49f3d3bb103c7069ed5988889d426c10cfc25684f0a31",
+        "st_dev": 1,
+        "st_ino": 2,
+        "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "locator": "~/Projects/example-app",
+      "ownership": {
+        "attested_at": "2026-12-02T10:00:00+00:00",
+        "attested_by": "example owner",
+        "statement": "I own and may test this target."
+      },
+      "recorded_at": "2026-12-02T10:00:00+00:00",
+      "verification_method": "local_git_objects"
+    },
+    {
+      "data_classification": "internal",
+      "display_name": "Example container_image",
+      "id": "tid_img001",
+      "identity": {
+        "kind": "container_image",
+        "manifest_digest": "sha256:b29814cf5792e684cd75d6a7fce7a67a11887e312f87ca2ac2496d81f365ff72",
+        "platform": "linux/arm64"
+      },
+      "locator": "registry.example.test/example-app:1.2.0",
+      "ownership": {
+        "attested_at": "2026-12-02T10:00:00+00:00",
+        "attested_by": "example owner",
+        "statement": "I own and may test this target."
+      },
+      "recorded_at": "2026-12-02T10:00:00+00:00",
+      "verification_method": "registry_digest"
+    },
+    {
+      "data_classification": "internal",
+      "display_name": "Example isolated_replica",
+      "id": "tid_rep001",
+      "identity": {
+        "deployment_manifest_sha256": "b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae",
+        "image_digests": {
+          "web": "sha256:b29814cf5792e684cd75d6a7fce7a67a11887e312f87ca2ac2496d81f365ff72"
+        },
+        "kind": "isolated_replica",
+        "network_policy_id": "internal-only",
+        "runtime_config_fingerprint": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+        "synthetic_data_set_id": "seed-v1"
+      },
+      "locator": "replica:example-app",
+      "ownership": {
+        "attested_at": "2026-12-02T10:00:00+00:00",
+        "attested_by": "example owner",
+        "statement": "I own and may test this target."
+      },
+      "recorded_at": "2026-12-02T10:00:00+00:00",
+      "verification_method": "runtime_fingerprint"
+    }
+  ],
+  "targets": [
+    {
+      "assessment_id": "asm_example01",
+      "role": "source",
+      "target_identity_id": "tid_src001"
+    },
+    {
+      "assessment_id": "asm_example01",
+      "role": "build",
+      "target_identity_id": "tid_img001"
+    },
+    {
+      "assessment_id": "asm_example01",
+      "role": "runtime",
+      "target_identity_id": "tid_rep001"
+    }
+  ]
+}

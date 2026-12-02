@@ -1,0 +1,753 @@
+{
+  "$defs": {
+    "ArtifactFile": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "minimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "size_bytes"
+      ],
+      "title": "ArtifactFile",
+      "type": "object"
+    },
+    "ArtifactIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "code_signature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CodeSignature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "file_type": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "File Type",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/ArtifactFile"
+          },
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        },
+        "kind": {
+          "const": "artifact",
+          "default": "artifact",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provenance_attestation_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provenance Attestation Sha256"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "files",
+        "file_type"
+      ],
+      "title": "ArtifactIdentity",
+      "type": "object"
+    },
+    "AssessmentTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "assessment_id": {
+          "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+          "title": "Assessment Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/TargetRole"
+        },
+        "target_identity_id": {
+          "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+          "title": "Target Identity Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessment_id",
+        "target_identity_id",
+        "role"
+      ],
+      "title": "AssessmentTarget",
+      "type": "object"
+    },
+    "CodeSignature": {
+      "additionalProperties": false,
+      "properties": {
+        "ad_hoc": {
+          "default": false,
+          "title": "Ad Hoc",
+          "type": "boolean"
+        },
+        "cdhash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cdhash"
+        },
+        "entitlements_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entitlements Sha256"
+        },
+        "hardened_runtime": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hardened Runtime"
+        },
+        "notarization": {
+          "$ref": "#/$defs/NotarizationStatus",
+          "default": "unknown"
+        },
+        "team_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z0-9]{10}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Team Id"
+        }
+      },
+      "title": "CodeSignature",
+      "type": "object"
+    },
+    "ContainerImageIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "config_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Config Digest"
+        },
+        "kind": {
+          "const": "container_image",
+          "default": "container_image",
+          "title": "Kind",
+          "type": "string"
+        },
+        "manifest_digest": {
+          "title": "Manifest Digest",
+          "type": "string"
+        },
+        "platform": {
+          "pattern": "^[a-z0-9]+/[a-z0-9]+(?:/[a-z0-9]+)?$",
+          "title": "Platform",
+          "type": "string"
+        },
+        "provenance_verified": {
+          "default": false,
+          "title": "Provenance Verified",
+          "type": "boolean"
+        },
+        "sbom_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sbom Digest"
+        }
+      },
+      "required": [
+        "manifest_digest",
+        "platform"
+      ],
+      "title": "ContainerImageIdentity",
+      "type": "object"
+    },
+    "DataClassification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "production_data"
+      ],
+      "title": "DataClassification",
+      "type": "string"
+    },
+    "GitRevisionIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "title": "Commit",
+          "type": "string"
+        },
+        "kind": {
+          "const": "git_revision",
+          "default": "git_revision",
+          "title": "Kind",
+          "type": "string"
+        },
+        "signature_status": {
+          "$ref": "#/$defs/SignatureStatus",
+          "default": "unsigned"
+        },
+        "snapshot_manifest_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snapshot Manifest Sha256"
+        },
+        "tag_object": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tag Object"
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "title": "GitRevisionIdentity",
+      "type": "object"
+    },
+    "IsolatedReplicaIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "deployment_manifest_sha256": {
+          "title": "Deployment Manifest Sha256",
+          "type": "string"
+        },
+        "image_digests": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$": {
+              "type": "string"
+            }
+          },
+          "title": "Image Digests",
+          "type": "object"
+        },
+        "kind": {
+          "const": "isolated_replica",
+          "default": "isolated_replica",
+          "title": "Kind",
+          "type": "string"
+        },
+        "network_policy_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Network Policy Id",
+          "type": "string"
+        },
+        "runtime_config_fingerprint": {
+          "title": "Runtime Config Fingerprint",
+          "type": "string"
+        },
+        "synthetic_data_set_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Synthetic Data Set Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "image_digests",
+        "deployment_manifest_sha256",
+        "runtime_config_fingerprint",
+        "synthetic_data_set_id",
+        "network_policy_id"
+      ],
+      "title": "IsolatedReplicaIdentity",
+      "type": "object"
+    },
+    "IsolationLevel": {
+      "description": "Native macOS isolation levels (§2.5). Not to be confused with milestones.",
+      "enum": [
+        "I0",
+        "I1",
+        "I2",
+        "I3"
+      ],
+      "title": "IsolationLevel",
+      "type": "string"
+    },
+    "MacOSAppIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "build_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Build Commit"
+        },
+        "bundle_sha256": {
+          "title": "Bundle Sha256",
+          "type": "string"
+        },
+        "code_signature": {
+          "$ref": "#/$defs/CodeSignature"
+        },
+        "isolation_level": {
+          "$ref": "#/$defs/IsolationLevel"
+        },
+        "kind": {
+          "const": "macos_app_isolated",
+          "default": "macos_app_isolated",
+          "title": "Kind",
+          "type": "string"
+        },
+        "vm_image_digest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vm Image Digest"
+        }
+      },
+      "required": [
+        "bundle_sha256",
+        "code_signature",
+        "isolation_level"
+      ],
+      "title": "MacOSAppIdentity",
+      "type": "object"
+    },
+    "NotarizationStatus": {
+      "enum": [
+        "stapled",
+        "online_verified",
+        "not_notarized",
+        "unknown"
+      ],
+      "title": "NotarizationStatus",
+      "type": "string"
+    },
+    "OwnershipAttestation": {
+      "additionalProperties": false,
+      "properties": {
+        "attested_at": {
+          "format": "date-time",
+          "title": "Attested At",
+          "type": "string"
+        },
+        "attested_by": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Attested By",
+          "type": "string"
+        },
+        "statement": {
+          "maxLength": 2000,
+          "minLength": 10,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attested_by",
+        "attested_at",
+        "statement"
+      ],
+      "title": "OwnershipAttestation",
+      "type": "object"
+    },
+    "ProductionEnvironmentIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "base_urls": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Base Urls",
+          "type": "array"
+        },
+        "build_id_sha256": {
+          "title": "Build Id Sha256",
+          "type": "string"
+        },
+        "kind": {
+          "const": "production_environment",
+          "default": "production_environment",
+          "title": "Kind",
+          "type": "string"
+        },
+        "production_authorization_sha256": {
+          "title": "Production Authorization Sha256",
+          "type": "string"
+        },
+        "resolved_addresses": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Resolved Addresses",
+          "type": "array"
+        },
+        "tls_certificate_sha256": {
+          "title": "Tls Certificate Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "base_urls",
+        "tls_certificate_sha256",
+        "build_id_sha256",
+        "production_authorization_sha256"
+      ],
+      "title": "ProductionEnvironmentIdentity",
+      "type": "object"
+    },
+    "SignatureStatus": {
+      "enum": [
+        "unsigned",
+        "verified",
+        "unverified",
+        "invalid"
+      ],
+      "title": "SignatureStatus",
+      "type": "string"
+    },
+    "SourceRepositoryIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "title": "Commit",
+          "type": "string"
+        },
+        "kind": {
+          "const": "source_repository",
+          "default": "source_repository",
+          "title": "Kind",
+          "type": "string"
+        },
+        "snapshot_manifest_sha256": {
+          "title": "Snapshot Manifest Sha256",
+          "type": "string"
+        },
+        "st_dev": {
+          "minimum": 0,
+          "title": "St Dev",
+          "type": "integer"
+        },
+        "st_ino": {
+          "minimum": 0,
+          "title": "St Ino",
+          "type": "integer"
+        },
+        "tree": {
+          "title": "Tree",
+          "type": "string"
+        }
+      },
+      "required": [
+        "st_dev",
+        "st_ino",
+        "commit",
+        "tree",
+        "snapshot_manifest_sha256"
+      ],
+      "title": "SourceRepositoryIdentity",
+      "type": "object"
+    },
+    "StagingEnvironmentIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "base_urls": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Base Urls",
+          "type": "array"
+        },
+        "build_id_sha256": {
+          "title": "Build Id Sha256",
+          "type": "string"
+        },
+        "kind": {
+          "const": "staging_environment",
+          "default": "staging_environment",
+          "title": "Kind",
+          "type": "string"
+        },
+        "non_production_attestation": {
+          "const": true,
+          "title": "Non Production Attestation",
+          "type": "boolean"
+        },
+        "resolved_addresses": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Resolved Addresses",
+          "type": "array"
+        },
+        "tls_certificate_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tls Certificate Sha256"
+        }
+      },
+      "required": [
+        "base_urls",
+        "build_id_sha256",
+        "non_production_attestation"
+      ],
+      "title": "StagingEnvironmentIdentity",
+      "type": "object"
+    },
+    "TargetIdentity": {
+      "additionalProperties": false,
+      "description": "TGT-01/02: one immutable identity of one target, with the locator used to reach it.",
+      "properties": {
+        "data_classification": {
+          "$ref": "#/$defs/DataClassification"
+        },
+        "display_name": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "identity": {
+          "discriminator": {
+            "mapping": {
+              "artifact": "#/$defs/ArtifactIdentity",
+              "container_image": "#/$defs/ContainerImageIdentity",
+              "git_revision": "#/$defs/GitRevisionIdentity",
+              "isolated_replica": "#/$defs/IsolatedReplicaIdentity",
+              "macos_app_isolated": "#/$defs/MacOSAppIdentity",
+              "production_environment": "#/$defs/ProductionEnvironmentIdentity",
+              "source_repository": "#/$defs/SourceRepositoryIdentity",
+              "staging_environment": "#/$defs/StagingEnvironmentIdentity"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SourceRepositoryIdentity"
+            },
+            {
+              "$ref": "#/$defs/GitRevisionIdentity"
+            },
+            {
+              "$ref": "#/$defs/ArtifactIdentity"
+            },
+            {
+              "$ref": "#/$defs/ContainerImageIdentity"
+            },
+            {
+              "$ref": "#/$defs/IsolatedReplicaIdentity"
+            },
+            {
+              "$ref": "#/$defs/StagingEnvironmentIdentity"
+            },
+            {
+              "$ref": "#/$defs/ProductionEnvironmentIdentity"
+            },
+            {
+              "$ref": "#/$defs/MacOSAppIdentity"
+            }
+          ],
+          "title": "Identity"
+        },
+        "locator": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Locator",
+          "type": "string"
+        },
+        "ownership": {
+          "$ref": "#/$defs/OwnershipAttestation"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "verification_method": {
+          "$ref": "#/$defs/VerificationMethod"
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "locator",
+        "identity",
+        "ownership",
+        "data_classification",
+        "recorded_at",
+        "verification_method"
+      ],
+      "title": "TargetIdentity",
+      "type": "object"
+    },
+    "TargetRole": {
+      "enum": [
+        "source",
+        "build",
+        "runtime",
+        "reference"
+      ],
+      "title": "TargetRole",
+      "type": "string"
+    },
+    "VerificationMethod": {
+      "enum": [
+        "local_git_objects",
+        "file_hash",
+        "registry_digest",
+        "runtime_fingerprint",
+        "code_signature",
+        "operator_declaration"
+      ],
+      "title": "VerificationMethod",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/assessment-target-set.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "TGT-03: the authorized targets of one assessment with their roles.",
+  "properties": {
+    "assessment_id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Assessment Id",
+      "type": "string"
+    },
+    "identities": {
+      "items": {
+        "$ref": "#/$defs/TargetIdentity"
+      },
+      "minItems": 1,
+      "title": "Identities",
+      "type": "array"
+    },
+    "targets": {
+      "items": {
+        "$ref": "#/$defs/AssessmentTarget"
+      },
+      "minItems": 1,
+      "title": "Targets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "assessment_id",
+    "identities",
+    "targets"
+  ],
+  "title": "AssessmentTargetSet",
+  "type": "object"
+}

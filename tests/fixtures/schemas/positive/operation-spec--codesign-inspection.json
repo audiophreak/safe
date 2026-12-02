@@ -1,0 +1,6 @@
+{
+  "description": "verify the code signature of a copied app bundle",
+  "executes_target_code": false,
+  "name": "codesign-verify",
+  "risk_class": "R0_inspect"
+}

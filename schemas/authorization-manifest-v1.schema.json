@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "ManifestTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Base Url",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "base_url"
+      ],
+      "title": "ManifestTarget",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/authorization-manifest-v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authorized_at": {
+      "format": "date-time",
+      "title": "Authorized At",
+      "type": "string"
+    },
+    "authorized_by": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Authorized By",
+      "type": "string"
+    },
+    "dynamic_testing": {
+      "default": false,
+      "title": "Dynamic Testing",
+      "type": "boolean"
+    },
+    "egress_allowlist": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Egress Allowlist",
+      "type": "array"
+    },
+    "max_requests_per_second": {
+      "default": 5.0,
+      "exclusiveMinimum": 0,
+      "maximum": 100,
+      "title": "Max Requests Per Second",
+      "type": "number"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "scope": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Scope",
+      "type": "string"
+    },
+    "targets": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ManifestTarget"
+      },
+      "title": "Targets",
+      "type": "array"
+    },
+    "valid_until": {
+      "format": "date-time",
+      "title": "Valid Until",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scope",
+    "authorized_by",
+    "authorized_at",
+    "valid_until"
+  ],
+  "title": "AuthorizationManifest",
+  "type": "object"
+}

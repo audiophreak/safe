@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "Capability": {
+      "enum": [
+        "sast",
+        "sca",
+        "secrets",
+        "iac_config",
+        "container_scanning",
+        "ai_whitebox_review",
+        "dast_passive",
+        "dast_active",
+        "api_security",
+        "iast",
+        "fuzzing",
+        "ai_adversarial",
+        "exploit_validation",
+        "security_regression"
+      ],
+      "title": "Capability",
+      "type": "string"
+    },
+    "Depth": {
+      "enum": [
+        "quick",
+        "standard",
+        "deep"
+      ],
+      "title": "Depth",
+      "type": "string"
+    },
+    "ExclusionReason": {
+      "enum": [
+        "not_applicable_to_target_kind",
+        "policy_below_minimum",
+        "environment_ceiling",
+        "manifest_ceiling",
+        "production_v1_restriction",
+        "isolation_insufficient",
+        "not_authorized",
+        "not_implemented_in_this_build"
+      ],
+      "title": "ExclusionReason",
+      "type": "string"
+    },
+    "PlanEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "$ref": "#/$defs/Capability"
+        },
+        "effective_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PolicyLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operational_in_milestone": {
+          "title": "Operational In Milestone",
+          "type": "string"
+        },
+        "permitted": {
+          "title": "Permitted",
+          "type": "boolean"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ExclusionReason"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "runs_in_this_build": {
+          "title": "Runs In This Build",
+          "type": "boolean"
+        },
+        "target_identity_id": {
+          "title": "Target Identity Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "capability",
+        "target_identity_id",
+        "permitted",
+        "effective_policy",
+        "operational_in_milestone",
+        "runs_in_this_build"
+      ],
+      "title": "PlanEntry",
+      "type": "object"
+    },
+    "PolicyLevel": {
+      "enum": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5"
+      ],
+      "title": "PolicyLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/testing-configuration.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Four independent axes (§1). Depth never raises policy; policy never widens the manifest.",
+  "properties": {
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/Capability"
+      },
+      "minItems": 1,
+      "title": "Capabilities",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "ceiling_source": {
+      "pattern": "^(selected|environment|manifest)$",
+      "title": "Ceiling Source",
+      "type": "string"
+    },
+    "depth": {
+      "$ref": "#/$defs/Depth"
+    },
+    "effective_ceiling": {
+      "$ref": "#/$defs/PolicyLevel"
+    },
+    "plan": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PlanEntry"
+      },
+      "title": "Plan",
+      "type": "array"
+    },
+    "policy": {
+      "$ref": "#/$defs/PolicyLevel"
+    }
+  },
+  "required": [
+    "depth",
+    "capabilities",
+    "policy",
+    "effective_ceiling",
+    "ceiling_source"
+  ],
+  "title": "TestingConfiguration",
+  "type": "object"
+}

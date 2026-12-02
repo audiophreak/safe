@@ -1,0 +1,23 @@
+{
+  "data_classification": "internal",
+  "display_name": "Example isolated_replica",
+  "id": "tid_isolatedreplica01",
+  "identity": {
+    "deployment_manifest_sha256": "b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae",
+    "image_digests": {
+      "web": "sha256:b29814cf5792e684cd75d6a7fce7a67a11887e312f87ca2ac2496d81f365ff72"
+    },
+    "kind": "isolated_replica",
+    "network_policy_id": "internal-only",
+    "runtime_config_fingerprint": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "synthetic_data_set_id": "seed-v1"
+  },
+  "locator": "replica:example-app",
+  "ownership": {
+    "attested_at": "2026-12-02T10:00:00+00:00",
+    "attested_by": "example owner",
+    "statement": "I own and may test this target."
+  },
+  "recorded_at": "2026-12-02T10:00:00+00:00",
+  "verification_method": "runtime_fingerprint"
+}

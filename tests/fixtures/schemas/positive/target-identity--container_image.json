@@ -1,0 +1,18 @@
+{
+  "data_classification": "internal",
+  "display_name": "Example container_image",
+  "id": "tid_containerimage01",
+  "identity": {
+    "kind": "container_image",
+    "manifest_digest": "sha256:b29814cf5792e684cd75d6a7fce7a67a11887e312f87ca2ac2496d81f365ff72",
+    "platform": "linux/arm64"
+  },
+  "locator": "registry.example.test/example-app:1.2.0",
+  "ownership": {
+    "attested_at": "2026-12-02T10:00:00+00:00",
+    "attested_by": "example owner",
+    "statement": "I own and may test this target."
+  },
+  "recorded_at": "2026-12-02T10:00:00+00:00",
+  "verification_method": "registry_digest"
+}

@@ -5,10 +5,10 @@ milestone(s), acceptance tests in [acceptance-criteria.md](acceptance-criteria.m
 
 Status values: **Designed** (documented only) · **Partial** (some of it implemented; the rest
 named) · **Implemented** (code exists; not yet independently verified) · **Verified (local)**
-(implemented and covered by passing local tests, 2026-12-01). Nothing is "Verified (CI)" yet:
+(implemented and covered by passing local tests; dates per row). Nothing is "Verified (CI)" yet:
 hosted CI has not run.
 
-| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-01) |
+| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-02) |
 |---|---|---|---|---|
 | ARC-01 | architecture §2, m1-implementation §2 | M1–M7 | AC-M1-10, AC-M8-05 | Partial — engine components separated (CLI, service, controller, runner, store, policy, supervision, adapters); standards/findings/reporting/governance later |
 | ARC-02 | architecture §1, ADR-0003, ADR-0014 | M1, M6 | AC-M6-01, AC-M6-06 | Verified (local) — one controller for CLI and API |
@@ -51,17 +51,22 @@ hosted CI has not run.
 | INT-03 | requirements §3.5b, ADR-0016 | M4 | — | Implemented (documentation) |
 | INT-04 | requirements §3.5b | M1 | AC-M1-11 | Verified (local) |
 | DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 | Designed — manifest validation/expiry and runtime contract stand-in in M1; DYN-04/06 amended 2026-12-01 |
-| TGT-01…08 | targets-and-testing-policies §2, §6, ADR-0017 | M2 (schemas), M3 (revision/artifact/image), M5 (runtime targets) | AC-M2-07/08, AC-M3-07, AC-M5-15/16/17 | Designed — M1 supports `source_repository` only |
-| CAP-01…05 | targets-and-testing-policies §1, §3, ADR-0018 | M2, M3, M5 | AC-M2-07, AC-M3-08/09 | Designed |
-| POL-01…09 | targets-and-testing-policies §4, ADR-0018 | M2 (schemas/invariants), M5 (enforcement) | AC-M2-08, AC-M5-08/09/14, AC-M6-10, AC-M8-06/08 | Designed |
-| APR-01…10 | targets-and-testing-policies §5, ADR-0019 | M2 (schemas), M5 (workflow), M6 (console), M7 (reports) | AC-M5-10…13, AC-M6-09, AC-M7-09, AC-M8-07 | Designed — M1 has no approval requests |
+| TGT-01…08 | targets-and-testing-policies §2, §6, ADR-0017 | M2 (schemas), M3 (revision/artifact/image), M5 (runtime targets) | AC-M2-07/08, AC-M3-07, AC-M5-15/16/17 | Partial — schemas + invariants Verified (local, M2); operations from M3 (engine registers `source_repository` only) |
+| CAP-01…05 | targets-and-testing-policies §1, §3, ADR-0018 | M2, M3, M5 | AC-M2-07, AC-M3-08/09 | Partial — capability catalogue and effective-plan computation Verified (local, M2); no capability runs yet |
+| POL-01…09 | targets-and-testing-policies §4, ADR-0018 | M2 (schemas/invariants), M5 (enforcement) | AC-M2-08, AC-M5-08/09/14, AC-M6-10, AC-M8-06/08 | Partial — code ceilings and manifest-v2 invariants Verified (local, M2); runtime enforcement M5 |
+| APR-01…10 | targets-and-testing-policies §5, ADR-0019 | M2 (schemas), M5 (workflow), M6 (console), M7 (reports) | AC-M2-07/08, AC-M5-10…13, AC-M6-09, AC-M7-09, AC-M8-07 | Partial — request/decision schemas and binding Verified (local, M2); no workflow |
+| TGT-09/10 | targets-and-testing-policies §2.1 | M2 (schemas), M5 | AC-M2-09, AC-M5-18, AC-M5-22 | Partial — binding schema Verified (local, M2); enforcement M5 |
+| APR-11…13 | targets-and-testing-policies §5.6 | M2 (schemas), M5 | AC-M2-09, AC-M5-19, AC-M8-09 | Partial — nonce/expiry/revocation/replay decision logic Verified (local, M2); workflow M5 |
+| NET-01…05 | targets-and-testing-policies §4.4 | M2 (schemas), M5 | AC-M2-09, AC-M5-20, AC-M8-09 | Partial — destination policy and per-hop decision Verified (local, M2); proxy M5 |
+| ENV-01…05 | targets-and-testing-policies §2.7 | M2 (schemas), M5 | AC-M2-09, AC-M5-21, AC-M8-10 | Partial — lifecycle/inventory invariants Verified (local, M2); operations M5 |
+| ISO-01…03 | targets-and-testing-policies §2.6 | M2 (schemas), M5 | AC-M2-09, AC-M5-17, AC-M8-10 | Partial — risk classes and minimum isolation Verified (local, M2); enforcement M5 |
 | AIDYN-01…04 | targets-and-testing-policies §7, ADR-0012 | M4 (proposals), M5 (execution) | AC-M4-09/10, AC-M5-08, AC-M8-07 | Designed |
 | PROF-01…05 | macos-assessment-profile, scanner-strategy §5 | M3–M5, M10 | AC-M3-02, AC-M5-04, AC-M10-04 | Designed |
-| STD-01…04 | standards-strategy | M2 | AC-M2-01…06 | Designed |
+| STD-01…04 | standards-strategy, m2-implementation | M2 | AC-M2-01…06 | Partial — import pipeline, pinning, applicability, coverage, mappings and CVSS algorithm Verified (local) with synthetic catalogs; official artifacts not yet imported (AC-M2-01/03 pending owner-approved retrieval) |
 | DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 | Partial — depth phase sets implemented (simulated) |
 | TOOL-01…03 | scanner-strategy | M3 | AC-M3-01…05 | Partial — "failure ≠ clean" in the adapter contract (TOOL-02) |
-| EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04 | Partial — evidence metadata, hashing, content addressing |
-| EVD-07…09 | evidence-and-data-model §3a, targets-and-testing-policies §2.3, §5.4 | M2 (schemas), M5, M7 | AC-M5-12, AC-M7-07/08 | Designed |
+| EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04 | Partial — evidence metadata, hashing, content addressing; coverage rule "absence ≠ PASS" Verified (local, M2) |
+| EVD-07…09 | evidence-and-data-model §3a, targets-and-testing-policies §2.3, §5.4 | M2 (schemas), M5, M7 | AC-M2-07, AC-M5-12, AC-M7-07/08 | Partial — finding targeting fields and applicability rating Verified (local, M2) |
 | GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 | Designed — outcome verdict fixed to NOT_ASSESSED in M1 |
 | DATA-01/02 | evidence-and-data-model §7, local-hosting §6 | M1 | AC-M1-09 | Verified (local) |
 | DATA-03 | evidence-and-data-model §7 | M1, M7 | AC-M7-04 | Partial — redaction implemented; retention/backup/export M7/M9 |

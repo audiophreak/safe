@@ -75,7 +75,8 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 HOME_PATH = re.compile(r"(?:/Users|/home)/([A-Za-z0-9._-]+)(?=/|\b)")
-EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)\b")
+# The top-level label must be alphabetic: "pkg@1.2.0" (a version pin) is not an e-mail address.
+EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,63})\b")
 # Reserved/placeholder domains (RFC 2606/6761) and non-personal service addresses.
 ALLOWED_EMAIL_DOMAINS = (
     "example.com",

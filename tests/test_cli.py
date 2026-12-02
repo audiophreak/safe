@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from safe_framework.cli.main import app
 from safe_framework.engine.controller import Engine
+from safe_framework.store.migrations import MIGRATIONS
 from tests.conftest import BASE_CONFIG, deep_merge, write_config
 
 runner = CliRunner()
@@ -32,7 +33,7 @@ def test_version() -> None:
     r = run("--version")
     assert r.exit_code == 0 and r.stdout.startswith("safe ")
     code, data = jrun("version")
-    assert code == 0 and data["product"] == "SAFE" and data["milestone"] == "M1"
+    assert code == 0 and data["product"] == "SAFE" and data["milestone"] == "M2"
 
 
 def test_not_initialized_is_prerequisite_error(safe_env: dict[str, Path]) -> None:
@@ -42,7 +43,7 @@ def test_not_initialized_is_prerequisite_error(safe_env: dict[str, Path]) -> Non
 
 def test_init_and_target_commands(safe_env: dict[str, Path], fixture_repo: Path) -> None:
     code, data = jrun("init")
-    assert code == 0 and data["migrations_applied"] == [1]
+    assert code == 0 and data["migrations_applied"] == [m.version for m in MIGRATIONS]
     code, data = jrun("init")
     assert code == 0 and data["created"] == []
     assert run("target", "add", str(fixture_repo), "--name", "example-app").exit_code == 2  # no --attest

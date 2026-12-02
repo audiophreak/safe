@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "CorrelationBasis": {
+      "enum": [
+        "provenance_verified",
+        "digest_equal",
+        "version_match",
+        "declared"
+      ],
+      "title": "CorrelationBasis",
+      "type": "string"
+    },
+    "CorrelationLink": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ids": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "target_identity_id": {
+          "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+          "title": "Target Identity Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_identity_id",
+        "evidence_ids"
+      ],
+      "title": "CorrelationLink",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/correlation.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "TGT-03/08: evidence for one finding linked across targets on an explicit basis.",
+  "properties": {
+    "assumption": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Assumption",
+      "type": "string"
+    },
+    "basis": {
+      "$ref": "#/$defs/CorrelationBasis"
+    },
+    "confidence": {
+      "pattern": "^(HIGH|MEDIUM|LOW)$",
+      "title": "Confidence",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "finding_id": {
+      "pattern": "^SAFE-[A-Z2-7]{16}$",
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9]{1,15}_[A-Za-z0-9]{6,64}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "links": {
+      "items": {
+        "$ref": "#/$defs/CorrelationLink"
+      },
+      "minItems": 2,
+      "title": "Links",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "finding_id",
+    "links",
+    "basis",
+    "confidence",
+    "created_at"
+  ],
+  "title": "Correlation",
+  "type": "object"
+}

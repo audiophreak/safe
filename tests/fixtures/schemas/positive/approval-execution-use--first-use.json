@@ -1,0 +1,8 @@
+{
+  "approval_id": "apr_example01",
+  "assessment_id": "asm_example01",
+  "binding_sha256": "ff217e0bfcd25fb57e414dfa8b11c32a55be852875265c05f7f3d9d5e062c705",
+  "nonce": "ffffffffffffffffffffffffffffffff",
+  "run_epoch": 1,
+  "started_at": "2026-12-02T10:05:00+00:00"
+}

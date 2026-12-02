@@ -1,0 +1,69 @@
+{
+  "approval_id": "apr_example01",
+  "assessment_id": "asm_example01",
+  "binding_sha256": "ff217e0bfcd25fb57e414dfa8b11c32a55be852875265c05f7f3d9d5e062c705",
+  "confidence": "MEDIUM",
+  "confidence_rationale": "scanner signal plus source path",
+  "created_at": "2026-12-02T10:00:00+00:00",
+  "data_modification": "none",
+  "evidence_ids": [
+    "evd_rep001"
+  ],
+  "expected_effects": [
+    "two read-only requests"
+  ],
+  "expires_at": "2026-12-02T10:10:00+00:00",
+  "finding_id": "SAFE-ABCDEFGHIJKLMNOP",
+  "manifest_sha256": "05b3abf2579a5eb66403cd78be557fd860633a1fe2103c7642030defe32c657f",
+  "max_executions": 1,
+  "nonce": "ffffffffffffffffffffffffffffffff",
+  "operation_risk_class": "R3_validate",
+  "policy": "P4",
+  "potential_side_effects": [
+    "error log entries"
+  ],
+  "preliminary_severity": "HIGH",
+  "procedure": {
+    "adapter": "http-validator",
+    "adapter_version": "0.0.0",
+    "operation": "sqli-canary",
+    "parameters": {
+      "param": "q",
+      "path": "/search"
+    },
+    "payload_class": "boolean-canary",
+    "requires_clean_state": true,
+    "steps": [
+      "send canary request",
+      "compare responses"
+    ]
+  },
+  "procedure_sha256": "5ed9bb16fa2c71426ac92c236a3ba4ab0e933c0f7c7609157f761b8200d5bc86",
+  "proposer": {
+    "id": "http-validator",
+    "kind": "adapter",
+    "version": "0.0.0"
+  },
+  "required_permissions": {
+    "capability": "exploit_validation",
+    "destinations": [
+      "http://127.0.0.1:8080"
+    ],
+    "identities_used": [
+      "test-user-a"
+    ],
+    "policy_level": "P4"
+  },
+  "resource_limits": {
+    "max_duration_seconds": 60,
+    "max_payload_bytes": 2048,
+    "max_requests": 10,
+    "max_requests_per_second": 1.0
+  },
+  "run_epoch": 1,
+  "target": {
+    "environment_class": "isolated_replica",
+    "immutable_identity": "sha256:b29814cf5792e684cd75d6a7fce7a67a11887e312f87ca2ac2496d81f365ff72",
+    "target_identity_id": "tid_rep001"
+  }
+}

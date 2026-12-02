@@ -1,0 +1,80 @@
+{
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/catalog-provenance.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "catalog_id": {
+      "title": "Catalog Id",
+      "type": "string"
+    },
+    "descriptor_sha256": {
+      "title": "Descriptor Sha256",
+      "type": "string"
+    },
+    "http_metadata": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Http Metadata",
+      "type": "object"
+    },
+    "normalized_sha256": {
+      "title": "Normalized Sha256",
+      "type": "string"
+    },
+    "original_sha256": {
+      "title": "Original Sha256",
+      "type": "string"
+    },
+    "original_size": {
+      "minimum": 0,
+      "title": "Original Size",
+      "type": "integer"
+    },
+    "parser": {
+      "title": "Parser",
+      "type": "string"
+    },
+    "parser_version": {
+      "title": "Parser Version",
+      "type": "string"
+    },
+    "retrieval": {
+      "enum": [
+        "https",
+        "file"
+      ],
+      "title": "Retrieval",
+      "type": "string"
+    },
+    "retrieved_at": {
+      "format": "date-time",
+      "title": "Retrieved At",
+      "type": "string"
+    },
+    "source": {
+      "maxLength": 2048,
+      "title": "Source",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "catalog_id",
+    "version",
+    "retrieved_at",
+    "retrieval",
+    "source",
+    "original_sha256",
+    "original_size",
+    "normalized_sha256",
+    "parser",
+    "parser_version",
+    "descriptor_sha256"
+  ],
+  "title": "Provenance",
+  "type": "object"
+}

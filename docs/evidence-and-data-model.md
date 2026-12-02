@@ -2,8 +2,8 @@
 
 Status: M0 design, amended 2026-12-01 for multi-target assessments, testing policies and
 exploit-validation approvals (logical model in [targets-and-testing-policies.md](targets-and-testing-policies.md)
-§6; schemas in M2). Pydantic models are the source of truth from M1; JSON Schemas (2020-12) are
-generated into `schemas/` and versioned. M1 implements the operational subset listed in
+§6; schemas implemented in M2 in `safe_framework.schemas`). Pydantic models are the source of truth from M1; JSON Schemas (2020-12) are
+generated into `schemas/` (`safe schemas export`) and versioned. M1 implements the operational subset listed in
 [m1-implementation.md](m1-implementation.md) §3.
 
 ## 1. Entities
