@@ -195,5 +195,8 @@ def run_self_test(*, keep: bool = False) -> dict[str, Any]:
         "checks": checks,
         "duration_s": round(time.monotonic() - started, 1),
         "kept_home": str(home) if keep else None,
-        "note": "engine validation only; no security detection capability is measured (scanner detection is measured by the M3 fixture tests, not by the self-test)",
+        "note": (
+            "engine validation only; no security detection capability is measured "
+            "(scanner detection is measured by the M3 fixture tests, not by the self-test)"
+        ),
     }
