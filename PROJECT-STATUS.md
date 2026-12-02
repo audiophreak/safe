@@ -11,7 +11,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 |---|---|
 | Current milestone | **M2 — Security standards engine and amendment schemas** |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
-| M2 state | Implemented and locally validated; **AC-M2-01/03 await owner-approved retrieval of the official catalog artifacts**; then the M2 acceptance gate |
+| M2 state | Implemented, reconciled against the owner's M2 capability list and locally validated **with the official artifacts**; **at the M2 acceptance gate** (owner review; see docs/m2-implementation.md §6) |
 | Next milestone | M3 (not started; requires owner approval at the M2 gate) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
@@ -80,7 +80,20 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | Disclosure check flagged `id@1.0` version pins in new tests as e-mail addresses | E-mail pattern now requires an alphabetic top-level label; regression test proves real addresses are still detected |
 | 2026-12-02 | One run hit an intermittent ResourceWarning in the M1 test `test_service_end_to_end` (shutdown probe via module-level `httpx.get`) | Probe now uses an explicitly closed client; 5 repeated runs and the next full run passed |
 | 2026-12-02 | Local validation (`~/Claude/safe-m2-validate.sh`) | ruff/format clean; `mypy --strict` clean (60 files); schemas drift-free; **419 passed, 0 failed, 3 skipped** (official-artifact tests: NOT validated); branch coverage 88 %; disclosure `--history` PASS; self-test PASS; CLI honesty exit 5 |
-| 2026-12-02 | Official artifact retrieval (AC-M2-01/03) | **Pending owner approval** (download request) |
+| 2026-12-02 | Official artifact retrieval (AC-M2-01/03) | Owner authorized the seven files plus additional official artifacts (< 25 MiB extra) |
+| 2026-12-02 | Baseline re-verified: commits `18fc5af`, `b2b1da7`, `7d7a1f0`, `84a222c` present; tree clean; no remote | Verified |
+| 2026-12-02 | Fetch script review | The curl script followed redirects without host checks and had no timeouts; replaced by `~/Claude/safe-m2-fetch-official.py` (per-source host allowlist re-checked per redirect, HTTPS only, timeouts, size caps, atomic no-overwrite install, 0600/0700, no execution, Git blob id cross-check, private manifest) |
+| 2026-12-02 | Acquisition (45 files, 5.45 MiB) into the private artifacts directory | All installed; Git blob ids matched GitHub's listings at the pinned commits; no publisher checksums or signatures exist |
+| 2026-12-02 | Finding: ASVS `v5.0.0` is a mutable branch (commits on the retrieval day), not the release tag | Descriptor rebound to tag `v5.0.0_release`, commit `5cf9b03`; the test forbids `main`/`master`/`latest` URLs |
+| 2026-12-02 | ASVS 5.0.0 cross-check | CSV = nested JSON = flat JSON: 345 requirements, 17 chapters, 80 sections, L1 70 / L2 183 / L3 92; release asset differs only in CRLF line endings |
+| 2026-12-02 | CWE 5.0 | 984 weaknesses, 431 groupings (renamed from categories in schema cwe-8), 62 views, 67 deprecated; parser rewritten (kinds, usage, deprecation references) |
+| 2026-12-02 | FIRST CVSS v4.0 | Tables and `cvss_score.js` pinned at `c5b0d409`; SAFE algorithm reviewed line by line (no difference found); 63/64 published example scores match; the 64th (log4shell "Base" 8.2) proven to be a page error from FIRST's lookup table (9.2) |
+| 2026-12-02 | Category catalogs | Top 10 2025 and API Top 10 2023 pinned at commits (no tags exist); WSTG 4.2 checklist (tag) has a duplicated official id `WSTG-INPV-13` (kept as ambiguous); MASVS 2.1.0 release YAML (24 controls) |
+| 2026-12-02 | Requirements reconciliation (owner list of 31 capabilities) | docs/m2-requirements-reconciliation.md; omissions implemented: CWE groupings/deprecation/usage and classification check, WSTG/MASVS parsers, SAFE-authored macOS and shell/launchd baselines, applicability uncertainty, explicit denominators, versioned ids, cross-assessment containment, JSON/CSV exports with formula-injection protection, applicability profiles bound at creation (migration v3), crash-safe install with quarantine and `verify`, read-only API views, new CLI commands; AC-M2-10, AC-M3-10/11 added |
+| 2026-12-02 | Official CWE test caught a SAFE-authored reference to CWE-377 (deprecated in CWE 5.0) | Replaced with CWE-378/379/459; descriptor hashes re-pinned |
+| 2026-12-02 | First full run after reconciliation: an M1 store test asserted schema version 2 | Updated to 3 (migration v3 is intentional); no behaviour change |
+| 2026-12-02 | Local validation after reconciliation (`~/Claude/safe-m2-validate.sh`, official artifacts provided) | ruff/format clean; `mypy --strict` clean (65 files); schemas drift-free; **465 passed, 0 failed, 0 skipped**; official-artifact tests 13 passed, 0 skipped; branch coverage 88 %; disclosure `--history` PASS; self-test PASS; CLI honesty exit 5. End-to-end CLI check with the official files in a throwaway SAFE home: imports, `cvss`, `cwe`, `verify` OK |
+| 2026-12-02 | M2 | **At the acceptance gate.** Owner decisions needed: AC-M2-03 (63/64 examples plus one proven page error) and review of the SAFE-authored baselines (recorded as AC-M3-11) |
 
 ## Verified facts (2026-12-01)
 

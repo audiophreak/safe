@@ -77,6 +77,7 @@ Creates (idempotently) and starts an assessment.
 | `--strict` | off | Exit 8 for COMPLETED_WITH_LIMITATIONS |
 | `--catalog ID[@VERSION]` | — | (M2) Pin an imported standards catalog version to the assessment (repeatable); without a version the newest imported **final** version is pinned |
 | `--allow-draft-catalog` / `--allow-synthetic-catalog` | off | (M2) Drafts and synthetic test catalogs are pinned only with these flags |
+| `--applicability-profile ID` | — | (M2) Bind a SAFE applicability profile (`safe standards profiles`); every catalog it selects must be pinned with `--catalog`; the whole profile is stored and immutable |
 
 ### `safe status [ID] [--service] [--watch] [--json]`
 Without ID: lists assessments. With ID: state, reason, run epoch, **activity indicator**
@@ -125,20 +126,49 @@ stop/resume determinism, snapshot containment and the API gateway; removes the t
 afterwards. Measures engine behaviour only — **not** security detection. `--suite full` arrives in M8.
 
 ### `safe standards list [--json]` (M2)
-Committed catalog descriptors (pinned or **UNPINNED**) and imported catalog versions.
+Committed catalog descriptors (all hash-pinned) and imported catalog versions.
 
-### `safe standards import ID (--from-file FILE | --component NAME=FILE … | --fetch)` (M2)
-Imports an official artifact after verifying its SHA-256 against the descriptor. Refuses unpinned
-descriptors (exit 5, `catalog_unpinned`), hash mismatches (exit 7, `catalog_hash_mismatch`), item-count
+### `safe standards import ID (--from-file FILE | --component NAME=FILE … | --fetch | --builtin)` (M2)
+Imports a catalog after verifying its SHA-256 against the descriptor. Refuses unpinned descriptors
+(exit 5, `catalog_unpinned`), hash mismatches (exit 6, `catalog_hash_mismatch`, logged), item-count
 mismatches (exit 2) and a different artifact under an already imported version (exit 6). `--fetch`
-downloads over HTTPS from allowlisted official hosts only; it is an explicit owner action.
+downloads over HTTPS from allowlisted official hosts only (an explicit owner action). `--builtin`
+imports a SAFE-authored catalog shipped with SAFE (`safe-macos-native-baseline`,
+`safe-shell-launchagent-baseline`). Installation is crash-safe: an interrupted install is moved to
+`<state>/standards/.quarantine` on the next import, never deleted.
 
-### `safe standards coverage ASSESSMENT --catalog ID [--max-level N] [--json]` (M2)
-Coverage matrix of a catalog pinned by the assessment. In M2 there are no verification sources, so
-every applicable requirement is NOT TESTED; owner exclusions appear as NOT APPLICABLE.
+### `safe standards coverage ASSESSMENT --catalog ID [--max-level N] [--format summary|json|csv] [--output FILE] [--json]` (M2)
+Coverage of a catalog pinned by the assessment. The selection is the assessment's bound
+applicability profile if it has one (then `--max-level` is refused), else the cumulative `--max-level`
+(default: all levels). `summary` prints the denominators and counts; `json` and `csv` are
+deterministic exports with a binding block (snapshot, manifest, catalog pin, profile) in JSON and
+formula-injection-safe cells in CSV. `--output` creates a new private file and never overwrites. In
+M2 there are no verification sources, so every applicable requirement is NOT TESTED.
 
 ### `safe standards exclude ASSESSMENT CATALOG REQUIREMENT --justification TEXT` (M2)
 Records an owner NOT APPLICABLE decision (justification ≥ 10 characters; immutable).
+
+### `safe standards uncertain ASSESSMENT CATALOG REQUIREMENT --reason TEXT` (M2)
+Records that a requirement's applicability cannot be decided yet. It stays in the denominator
+(NOT TESTED, applicability `uncertain`) until a NOT APPLICABLE decision resolves it.
+
+### `safe standards verify [--json]` (M2)
+Re-hashes every installed catalog (original artifact and normalized catalog) against the database;
+exit 6 (`catalog_tampered`) when anything differs.
+
+### `safe standards licences [--json]` (M2)
+Licence, attribution, redistribution terms, authority (official or SAFE-authored) and source
+revision of every catalog SAFE knows.
+
+### `safe standards profiles [--json]` (M2)
+SAFE-authored applicability profiles (`web-asvs-l1`, `web-asvs-l2`, `web-asvs-l3`,
+`macos-native-app`). Bind one with `safe assess … --applicability-profile ID`; its catalogs must be
+pinned with `--catalog`. The whole profile is stored with the assessment.
+
+### `safe standards cwe CWE-ID [--version V] [--json]` (M2)
+Checks a CWE id against an imported CWE release: weaknesses only (groupings and views refused),
+deprecated entries refused with the ids MITRE's deprecation text cites, and MITRE's mapping
+guidance applied (Prohibited refused, Discouraged warned, Allowed-with-Review flagged).
 
 ### `safe standards cvss VECTOR [--json]` (M2)
 Scores a CVSS v4.0 vector deterministically with the imported FIRST reference tables (exit 3 when the

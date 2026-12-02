@@ -76,6 +76,8 @@ OpenAPI/docs endpoints are disabled.
 | `GET /api/v1/assessments/{id}/events?after=N&limit=M` | Event replay (JSON) |
 | `GET /api/v1/assessments/{id}/events/stream` | SSE; `id:` = event sequence; resume with `Last-Event-ID` (or `?after=`) |
 | `GET /api/v1/events/stream` | SSE for all events |
+| `GET /api/v1/standards` | Catalog descriptors (authority, licence, redistribution, source revision) and imported versions (M2, read-only) |
+| `GET /api/v1/assessments/{id}/coverage?catalog=ID[&format=json\|csv][&max_level=N]` | Coverage export of a pinned catalog (M2, read-only; same content as `safe standards coverage`). Catalog import, exclusions and uncertainty decisions are CLI-only owner actions |
 
 Errors: `{"error": {"code", "message"[, "details"]}}`, redacted, never echoing input values or stack
 traces; status codes follow [cli-reference.md](cli-reference.md) (404 not found, 409 conflict,

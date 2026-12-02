@@ -46,13 +46,17 @@ example: OWASP ASVS is CC BY-SA 4.0 (share-alike) — it is never vendored into 
 without an explicit decision; SAFE stores source descriptors and hashes and caches downloaded
 copies in the private state directory (standards-strategy, AC-M2-06).
 
-Descriptors committed in M2 (`src/safe_framework/standards/descriptors/`; none vendored):
+Descriptors committed in M2 (`src/safe_framework/standards/descriptors/`). Official content is never
+vendored; it is imported at run time into the private state directory. `safe standards licences`
+prints this table from the descriptors.
 
 | Catalog | Licence / terms | Redistribution | Vendored |
 |---|---|---|---|
 | OWASP ASVS 5.0.0 | CC BY-SA 4.0 | share-alike | no |
-| MITRE CWE list, CWE Top 25 2025 (view 1435) | CWE Terms of Use | permitted with attribution | no |
-| FIRST CVSS v4.0 reference tables (cvss-v4-calculator) | BSD-2-Clause (CVSS itself owned by FIRST) | permitted with attribution | no |
+| OWASP Top 10:2025, API Security Top 10:2023, WSTG 4.2, MASVS 2.1.0 | CC BY-SA 4.0 | share-alike | no |
+| MITRE CWE 5.0, CWE Top 25 2025 (view 1435) | CWE Terms of Use | permitted with attribution | no |
+| FIRST CVSS v4.0 reference tables (cvss-v4-calculator) | BSD-2-Clause (CVSS itself owned by FIRST, used by permission) | permitted with attribution | no |
+| SAFE native macOS baseline 1.0.0, SAFE shell/launchd baseline 1.0.0 | Apache-2.0 (SAFE-authored) | permitted with attribution | yes (SAFE's own work) |
 
 The CVSS v4.0 algorithm in `standards/cvss4.py` is an independent Python implementation aligned with
 the FIRST reference implementation's behaviour; no reference source is copied, and the numeric tables

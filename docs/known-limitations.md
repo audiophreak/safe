@@ -32,11 +32,20 @@ claim. Items marked **[future]** are planned for a later milestone.
     still registers source repositories only, runs no runtime testing, requests no approvals and
     the engine accepts only v1 manifests for assessments (v2 is a validated schema, not yet wired
     into assessment creation). Operations M3–M7, validation M8. **[future]**
-10b. **Official standards catalogs are not imported yet** (M2): descriptors are committed unpinned;
-    import is refused until the owner-approved retrieval records the official SHA-256. ASVS, CWE,
-    CWE Top 25 (membership only — view 1435 carries no ranks) and CVSS tables have parsers; OWASP Top 10
-    2025, API Top 10 2023, WSTG 4.2 and MASVS 2.1.0 descriptors await their official file lists.
-    `safe standards cvss` refuses to score without the official FIRST tables. **[pending owner approval]**
+10b. **Official standards catalogs are imported only by the owner** (`safe standards import`), from
+    files acquired with the reviewed fetcher or with `--fetch`. Ten descriptors are hash-pinned
+    (m2-requirements-reconciliation §2). Limitations: the CWE, CWE Top 25, FIRST examples and MASVS
+    release-asset URLs are mutable publisher URLs, so a changed file is refused rather than updated
+    silently. Neither OWASP, MITRE nor FIRST publish checksums or signatures, so a matching SHA-256
+    shows SAFE has the reviewed file, not that the publisher signed it. Top 10 2025 and API Top 10
+    2023 are category lists only (no requirement-level coverage). WSTG 4.2 contains one ambiguous
+    official id. CWE Top 25 is membership only (no ranks). FIRST's reference JavaScript was reviewed,
+    not executed; 63 of 64 published example scores match and the 64th is a proven page error.
+10d. **SAFE-authored baselines** (native macOS; shell scripts and launchd jobs) are SAFE's own
+    content, not official standards. They await the owner's content review (AC-M3-11), and no check
+    verifies them until M3 (static/configuration) and M5 (dynamic). **[future]**
+10e. **CWE classifications are validated only on request** (`safe standards cwe`). No findings exist
+    before M3, so validation on finding creation is gated by AC-M3-10. **[future: M3]**
 10c. **CWE XML hardening** uses the standard-library parser with DTD/entity declarations refused
     before parsing (no `defusedxml` dependency). **[accepted for M2]**
 

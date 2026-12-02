@@ -61,7 +61,7 @@ flowchart LR
 - **Additions (2026-12-02):** schemas for approval revocation/nonce/execution counter, destination
   policy, disposable environment lifecycle and cleanup inventory, operation risk classes with minimum
   isolation, replica–production comparison.
-- **Acceptance:** AC-M2-01…06, plus AC-M2-07/08 for the amendment and AC-M2-09 for the 2026-12-02 additions.
+- **Acceptance:** AC-M2-01…06, plus AC-M2-07/08 for the amendment, AC-M2-09 for the 2026-12-02 additions and AC-M2-10 for the 2026-12-02 requirements reconciliation (docs/m2-requirements-reconciliation.md).
 
 ## M3 — Deterministic scanner integration
 

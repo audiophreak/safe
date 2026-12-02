@@ -64,6 +64,7 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M2-07 | Schemas (Pydantic + generated JSON Schema) exist and validate positive/negative fixtures for: target identities of all eight kinds, assessment targets with roles, runtime environments, environment differences, testing configuration (capabilities, policy, ceilings), authorization manifest v2 (environments, production authorization, P5 rules), approval request/decision, validation state, correlation |
 | AC-M2-08 | Schema invariants rejected in tests: production ceiling > P2, P4/P5 or destructive classes on production, P5 outside disposable environments, macOS exploit validation below I3, approval without binding hash/expiry, mutable reference used as identity |
 | AC-M2-09 | Schemas for the 2026-12-02 additions validate positive/negative fixtures: approval revocation, nonce and execution counter, expiry checked against an execution time; destination policy (scheme/host/port/method, allowed addresses, forbidden address classes, redirect handling); disposable environment lifecycle and cleanup inventory; operation risk classes with minimum isolation (R0 never requires a VM; R3 on macOS requires I3); replica–production comparison with value sources (added 2026-12-02) |
+| AC-M2-10 | Reconciliation additions (owner list of 2026-12-02): official ASVS counts cross-checked across CSV/JSON/flat JSON; cumulative L1/L2/L3 and justified L3 additions; versioned ids in every export; CWE classification rules (weakness only, deprecated refused with MITRE-cited references, usage guidance); applicability uncertainty kept in the denominator; explicit denominators; deterministic JSON/CSV exports with formula-injection protection; cross-assessment containment; applicability profile binding stored whole; crash-safe catalog install with quarantine and `verify`; transactional migrations; read-only API views (added 2026-12-02) |
 
 ## M3
 
@@ -78,6 +79,8 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 | AC-M3-07 | `git_revision`, `artifact` and `container_image` targets: identities recorded (commit, SHA-256, image manifest digest, signature facts); a re-tagged image or moved tag is detected and refused as an identity change |
 | AC-M3-08 | Capability selection: selected ∩ applicable plan shown before start; every excluded capability reported NOT TESTED with its reason (fixture matrix covering all 13 capabilities) |
 | AC-M3-09 | Depth changes alter breadth only: identical policy, scope and capability exclusions at quick/standard/deep (test) |
+| AC-M3-10 | Findings that carry a CWE classification are validated against the assessment's pinned CWE release: unknown ids, groupings/views, deprecated entries and MITRE "Prohibited" usage are refused; "Discouraged" is recorded with a warning (added 2026-12-02) |
+| AC-M3-11 | SAFE-authored macOS and shell/launchd baseline controls with `static` or `configuration` verification are mapped to the M3 checks that verify them; controls without a check stay NOT TESTED with that reason; the baselines' content has been reviewed by the owner (added 2026-12-02) |
 
 ## M4
 

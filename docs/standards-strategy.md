@@ -58,6 +58,33 @@ status were confirmed from those pages/search results on the date above; items m
   `editions/2023/en`. The WSTG checklist JSON is on `master` (version not verified). MASVS v2.1.0 has
   controls only as Markdown at the tag (YAML on `master`).
 
+### 2.2 Acquisition and validation (2026-12-02, owner-authorized downloads)
+
+The owner authorized downloading the official artifacts. They were retrieved with the reviewed
+fetcher (HTTPS only, per-source host allowlists re-checked on every redirect, timeouts, size caps,
+atomic no-overwrite installation, no execution of downloaded content) into a private directory.
+They are never committed. The private acquisition manifest records the publisher, version, URL,
+revision, time, size and SHA-256 of each file, plus its Git blob id compared with GitHub's listing
+at the pinned commit. Total volume: 5.45 MiB. Results:
+
+- **ASVS 5.0.0**: the release tag is `v5.0.0_release` (commit `5cf9b03`). `v5.0.0` is a mutable
+  branch. CSV, nested JSON and flat JSON agree on 345 requirements, 17 chapters and 80 sections;
+  levels L1 70, L2 183, L3 92. The release asset differs only in line endings.
+- **CWE 5.0** (2026-10-28): 984 weaknesses, 431 groupings (the former categories), 62 views; 67
+  entries deprecated. The version-specific archive and the `latest` alias were byte-identical.
+- **CWE Top 25 2025**: view 1435 (25 members, generated with CWE 5.0, no ranks).
+- **FIRST CVSS v4.0**: the calculator repository has no tags. The tables and `cvss_score.js` are
+  pinned at commit `c5b0d409` (2024-08-19), and SAFE's algorithm was reviewed against
+  `cvss_score.js` at that commit. Of the 64 published example scores, 63 match. The 64th is a page
+  error proven from FIRST's lookup table (m2-requirements-reconciliation §2.1).
+- **Top 10:2025** (`OWASP/Top10@3a31f35`) and **API Top 10:2023** (`OWASP/API-Security@33cea37`):
+  ten category documents each. No release tags exist.
+- **WSTG 4.2**: tag `v4.2`, `checklist/checklist.json` (98 tests, 97 ids; `WSTG-INPV-13` is
+  duplicated in the source).
+- **MASVS 2.1.0**: release asset `OWASP_MASVS.yaml` (8 groups, 24 controls).
+- No publisher offers checksums or signatures for these artifacts. A matching SHA-256 shows SAFE
+  has the reviewed file. It does not by itself prove publisher authenticity.
+
 ## 3. Catalog import mechanism (M2)
 
 ```mermaid
