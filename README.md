@@ -4,12 +4,13 @@
 deterministic security tooling, advanced AI reasoning, adaptive dynamic testing, threat modeling,
 and standards-based security verification through a unified web console and CLI.**
 
-> **Status: M1 (core assessment engine) — at the owner acceptance gate.** The engine, CLI, local
-> service, state store, process supervision and security gateway are implemented and tested.
-> **SAFE does not assess security yet:** there are no scanners (M3) or AI providers (M4); M1 runs
-> *simulated* phases only, labelled as such, with the verdict `NOT_ASSESSED`. Nothing in "What SAFE
-> will do" is operational until the milestone that delivers it is accepted
-> (see [docs/milestone-roadmap.md](docs/milestone-roadmap.md)).
+> **Status: M3 (deterministic scanner integration) — at the owner acceptance gate.** SAFE can run
+> sandboxed static scans (secrets, dependencies, SAST, SBOM, macOS/shell/launchd configuration
+> checks) with `safe assess TARGET --static`. It does not yet do AI review (M4), dynamic testing (M5)
+> or gate verdicts (M7): every assessment ends with `security_verdict = NOT_ASSESSED`, and a clean
+> scan never means a requirement is met. Detection has been measured only on SAFE's synthetic
+> fixtures. Nothing else in "What SAFE will do" is operational until the milestone that delivers it
+> is accepted (see [docs/milestone-roadmap.md](docs/milestone-roadmap.md)).
 
 ## What SAFE will do
 
@@ -65,6 +66,8 @@ Naming: product **SAFE**, command `safe`, web interface **SAFE Console**, Python
 |---|---|
 | M1 implementation | [docs/m1-implementation.md](docs/m1-implementation.md) |
 | M2 implementation (standards engine, amendment schemas) | [docs/m2-implementation.md](docs/m2-implementation.md) |
+| M3 implementation (sandboxed static scanners) | [docs/m3-implementation.md](docs/m3-implementation.md) |
+| Scanner inventory | [docs/scanner-inventory.md](docs/scanner-inventory.md) |
 | CLI reference (M1) | [docs/cli-reference.md](docs/cli-reference.md) |
 | Local API (M1) | [docs/local-api.md](docs/local-api.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |

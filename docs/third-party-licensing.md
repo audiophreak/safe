@@ -62,6 +62,22 @@ The CVSS v4.0 algorithm in `standards/cvss4.py` is an independent Python impleme
 the FIRST reference implementation's behaviour; no reference source is copied, and the numeric tables
 are loaded only from the imported official files.
 
+## Scanner tools (M3; installed separately, not redistributed)
+
+| Tool / data | Licence | Notes |
+|---|---|---|
+| Gitleaks 8.30.1 | MIT | official release binary |
+| OSV-Scanner 2.7.1 | Apache-2.0 | official release binary |
+| Syft 1.57.2 | Apache-2.0 | official release binary |
+| ShellCheck 0.11.0 | GPL-3.0-only | separate program; never linked |
+| Semgrep CE 1.185.0 | LGPL-2.1-or-later | separate program in its own environment |
+| Bandit 1.9.4 | Apache-2.0 | separate program in its own environment |
+| Semgrep community rules (subset) | Semgrep Rules License v1.0 | used locally; never redistributed |
+| OSV database snapshots | CC-BY-4.0 | downloaded per installation |
+| CycloneDX 1.7 schema | Apache-2.0 | validation only |
+| SARIF 2.1.0 schema | OASIS | validation only |
+| `jsonschema` 4.25.1 (+ `referencing`, `jsonschema-specifications`, `rpds-py`) | MIT / MIT / MIT / MIT | new runtime dependency (schema validation) |
+
 ## External tools (M3+)
 
 Scanners (gitleaks, semgrep, osv-scanner, …) are installed by the owner and invoked as separate

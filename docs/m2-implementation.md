@@ -71,7 +71,10 @@ committed. The public facts (revisions, hashes, counts, discrepancies) are in th
 
 ## 6. Open items at the M2 gate
 
-1. **AC-M2-03 wording.** The criterion says "100 % of test vectors". SAFE matches 63 of the 64
+1. **AC-M2-03 (conditionally accepted by the owner 2026-12-02; exception resolved in M3).** FIRST's
+   reference implementation, executed in isolation, gives 9.2 for the disputed vector, and the
+   differential tests show 0 mismatches over more than 590,000 vectors: see
+   [cvss-differential-validation.md](cvss-differential-validation.md). Original analysis: the criterion says "100 % of test vectors". SAFE matches 63 of the 64
    published example scores. The 64th (log4shell, labelled "Base", 8.2) contradicts FIRST's own
    lookup table: the vector is the maximal vector of macrovector `010200`, whose table value is
    9.2, and SAFE computes 9.2. The test pins exactly this one documented exception, so any new

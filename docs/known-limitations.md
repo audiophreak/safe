@@ -1,14 +1,25 @@
-# Known limitations and open security concerns (M1–M2)
+# Known limitations and open security concerns (M1–M3)
 
 Status as of 2026-12-02. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
 
 ## Capability limitations
 
-1. **No security analysis exists yet.** All analysis phases are simulated; outcomes are
-   `COMPLETED_WITH_LIMITATIONS` with `security_verdict = NOT_ASSESSED`. Scanners M3, AI M4,
-   dynamic testing M5, reports/gates M7. The M2 standards engine records catalogs, pins and coverage
-   but has no verification sources: every requirement is NOT TESTED. **[future]**
+1. **Static analysis only (M3).** `--static` runs sandboxed deterministic scanners (secrets, SCA,
+   SAST, SBOM, macOS/shell/launchd configuration checks). There is no AI review (M4), no dynamic
+   testing (M5) and no gate verdict (M7): outcomes are `COMPLETED_WITH_LIMITATIONS` with
+   `security_verdict = NOT_ASSESSED`. Detection was measured only on SAFE's synthetic fixtures
+   (m3-implementation §3), and no general detection rate is claimed. ASVS and other official
+   requirements stay NOT TESTED (no official mapping); only SAFE-authored controls receive check
+   results, and partial checks never yield PASS. **[future]**
+1a. **Scanner containment** depends on macOS Seatbelt (`sandbox-exec`, deprecated by Apple).
+   Residual limits per ADR-0020: file metadata is readable, memory is uncapped, and a process that
+   clears its environment and detaches can escape the sweep. On other platforms scanners stay
+   disabled.
+1b. **Coverage gaps by design (M3):** no Git-history secret scanning, no container OS-package
+   vulnerability matching (SBOM only), no OSV scanning of images, no IaC rules (Terraform or
+   Kubernetes), no Xcode analyzer (it would build the target). The offline vulnerability database is
+   a dated snapshot.
 2. **No real model provider.** Only the offline fake provider exists; billing rules are enforced
    in code but only exercised with synthetic configurations. Provider-side usage observation,
    ledgers and cancellation guarantees are M4 (LC-12). **[future]**

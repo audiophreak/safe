@@ -72,7 +72,8 @@ flowchart LR
   action (`packaging/Brewfile.scanners`).
 - **Amendment:** revision/artifact/container-image targets with digests; capability selection and
   NOT TESTED reasons for static disciplines.
-- **Acceptance:** AC-M3-01…06, AC-M3-07…09.
+- **Acceptance:** AC-M3-01…06, AC-M3-07…09, AC-M3-10/11 (added 2026-12-02).
+- **As implemented (2026-12-02):** see [m3-implementation.md](m3-implementation.md) §5 for the evaluated and deferred tools (Trivy, zizmor, pip-audit, npm audit, CodeQL, Xcode analyzer); tools are installed by `safe tools install` from pinned official sources, not a Brewfile.
 
 ## M4 — AI assessment engine
 

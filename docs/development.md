@@ -42,3 +42,16 @@ validation, review [third-party-licensing.md](third-party-licensing.md).
 
 Run the disclosure check before every commit intended for publication. Never commit runtime state,
 evidence, tokens, personal paths or real findings (see `CLAUDE.md`).
+
+## M3 consolidated validation
+
+`bash ~/Claude/safe-m3-validate.sh` runs every local gate in order:
+- lint, format, `mypy --strict` and schema drift;
+- the scanner inventory;
+- the full test suite, including the real-scanner, official-artifact and CVSS differential tests;
+- the wheel contents check;
+- the disclosure check with full history;
+- the self-test, the CLI honesty checks, and a check that no scanner processes are left running.
+
+Real-scanner tests need `safe tools install --all`; official-artifact tests need the private
+artifact directory. Without them those tests are skipped, and the skip reasons are printed.

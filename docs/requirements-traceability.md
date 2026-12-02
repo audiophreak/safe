@@ -15,6 +15,7 @@ hosted CI has not run.
 | ARC-03 | architecture §2 (profiles) | M1–M3 | AC-M3-01 | Partial — planner/adapters are technology-agnostic; profiles M3 |
 | ARC-04 | scanner-strategy §4, ai §2, dynamic §2 | M3–M5 | AC-M3-01, AC-M4-01 | Partial — typed contracts + simulated adapters verified; real adapters M3–M5 |
 | ARC-05 | architecture §1, ADR-0005 | M1 | AC-M1-10 | Verified (local) |
+| NFR-04 | m3-implementation | M3 | AC-M3-03 | **Verified (local, M3)** — identical normalized findings across 3 runs |
 | ARC-06 | architecture §3 (headless) | M1, M9 | AC-M1-10 (Linux CI) | Implemented — Linux procfs/XDG paths present; **not executed** (CI pending) |
 | ARC-07 | ADR-0003, local-hosting §4 | M6, M9 | AC-M9-02 | Partial — M1 page served by FastAPI, no Node at runtime |
 | HOST-01 | local-hosting §1 | M1 | AC-M1-08 | Verified (local) |
@@ -64,7 +65,7 @@ hosted CI has not run.
 | PROF-01…05 | macos-assessment-profile, scanner-strategy §5 | M3–M5, M10 | AC-M3-02, AC-M5-04, AC-M10-04 | Designed |
 | STD-01…04 | standards-strategy, m2-implementation, m2-requirements-reconciliation | M2 | AC-M2-01…06, AC-M2-10, AC-M3-10/11 | **Verified (local, M2)** with official artifacts: ASVS 5.0.0 (AC-M2-01), CWE 5.0, CWE Top 25 2025 (membership), FIRST CVSS v4.0 tables and examples (AC-M2-03: 63/64 match, 1 proven page error), Top 10 2025, API Top 10 2023, WSTG 4.2, MASVS 2.1.0; SAFE-authored macOS and shell/launchd baselines imported (content review pending, AC-M3-11); finding-level CWE validation from M3 (AC-M3-10) |
 | DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 | Partial — depth phase sets implemented (simulated) |
-| TOOL-01…03 | scanner-strategy | M3 | AC-M3-01…05 | Partial — "failure ≠ clean" in the adapter contract (TOOL-02) |
+| TOOL-01…03 | scanner-strategy, m3-implementation, ADR-0020/0021 | M3 | AC-M3-01…06 | **Verified (local, M3)** — adapter contract kit (failure ≠ clean), 7 adapters, tiers and deviations documented; real-scanner tests on synthetic fixtures |
 | EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04, AC-M2-10 | Partial — evidence metadata, hashing, content addressing; coverage rules (absence ≠ PASS, evidence-backed states, cross-assessment containment, explicit denominators, formula-safe CSV) Verified (local, M2); result producers M3–M5 |
 | EVD-07…09 | evidence-and-data-model §3a, targets-and-testing-policies §2.3, §5.4 | M2 (schemas), M5, M7 | AC-M2-07, AC-M5-12, AC-M7-07/08 | Partial — finding targeting fields and applicability rating Verified (local, M2) |
 | GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 | Designed — outcome verdict fixed to NOT_ASSESSED in M1 |

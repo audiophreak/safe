@@ -9,10 +9,11 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M2 — Security standards engine and amendment schemas** |
+| Current milestone | **M3 — Deterministic scanner integration** |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
-| M2 state | Implemented, reconciled against the owner's M2 capability list and locally validated **with the official artifacts**; **at the M2 acceptance gate** (owner review; see docs/m2-implementation.md §6) |
-| Next milestone | M3 (not started; requires owner approval at the M2 gate) |
+| M2 state | **Conditionally accepted** 2026-12-02 (AC-M2-01 accepted; AC-M2-03 exception resolved in M3: docs/cvss-differential-validation.md) |
+| M3 state | Implemented and locally validated on synthetic fixtures; **at the M3 acceptance gate** (owner review; AC-M3-11 owner content review pending) |
+| Next milestone | M4 (not started; requires owner approval at the M3 gate and decisions D3/D5) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -27,7 +28,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M0 | Conditionally accepted (independent architecture review); reconciliation and M1 authorized | 2026-12-01 |
 | M1 | Accepted, with the documented exception for hosted CI and Linux validation | 2026-12-02 |
 | Design amendment (targets, policies, approvals) | Accepted after independent review; M2 authorized without an extra checkpoint | 2026-12-02 |
-| M2 | Pending (acceptance gate) | — |
+| M2 | Conditionally accepted: AC-M2-01 accepted; AC-M2-03 accepted subject to independent recalculation and differential testing (done in M3); SAFE-authored controls to be reviewed under AC-M3-11; M1 hosted-CI/Linux exception preserved | 2026-12-02 |
+| M3 | Pending (acceptance gate) | — |
 
 ## Owner decisions
 
@@ -35,8 +37,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 |---|---|---|
 | D1 | Naming as above; repository `audiophreak/safe`; keep workspace name during M1 | Decided 2026-12-01 (ADR-0001) |
 | D2 | Apache-2.0; third-party licences reviewed separately | Decided 2026-12-01 (ADR-0010, docs/third-party-licensing.md) |
+| D4 | Scanner installation | **Authorized 2026-12-02:** free, official, version-pinned scanners into a SAFE-managed directory; no sudo, global installs, Homebrew changes, paid services or model inference; 2 GiB budget (used about 0.8 GiB) |
 | D3 | Claude account/billing configuration | **Deferred to M4.** No billable model probes or external inference in M1 (ADR-0016, BILL-01…08) |
-| D4 | Scanner installation method | Open (M3) |
 | D5 | Claude subscription integration policy | **Unresolved; decided at the M4 gate** (ADR-0016, INT-01…04) |
 | D6 | Publication | Open (M9) |
 | — | Production testing scope | Owner requirement 2026-12-01: separately authorized, P1/P2 only in v1; production exploitation and destructive testing disabled (ADR-0018) |
@@ -94,6 +96,18 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | First full run after reconciliation: an M1 store test asserted schema version 2 | Updated to 3 (migration v3 is intentional); no behaviour change |
 | 2026-12-02 | Local validation after reconciliation (`~/Claude/safe-m2-validate.sh`, official artifacts provided) | ruff/format clean; `mypy --strict` clean (65 files); schemas drift-free; **465 passed, 0 failed, 0 skipped**; official-artifact tests 13 passed, 0 skipped; branch coverage 88 %; disclosure `--history` PASS; self-test PASS; CLI honesty exit 5. End-to-end CLI check with the official files in a throwaway SAFE home: imports, `cvss`, `cwe`, `verify` OK |
 | 2026-12-02 | M2 | **At the acceptance gate.** Owner decisions needed: AC-M2-03 (63/64 examples plus one proven page error) and review of the SAFE-authored baselines (recorded as AC-M3-11) |
+| 2026-12-02 | M2 conditional acceptance and M3 authorization received; END OF ASSIGNMENT marker confirmed (the first copy was truncated in section 6, so implementation waited for the complete message) | Recorded |
+| 2026-12-02 | Baseline reproduced before M3: commits c8cbf12 and 6599410; 465 passed, 0 failed, 0 skipped; branch coverage 88 %; disclosure PASS; self-test PASS | Verified |
+| 2026-12-02 | AC-M2-03 exception: FIRST cvss_score.js (reviewed revision) executed in isolation (JavaScriptCore inside a deny-by-default Seatbelt profile; reads only the reviewed files; no writes; no other exec) | Disputed vector scores 9.2 in the reference = SAFE; the page's 8.2 is the E:P value. Differential: 0 mismatches over 524,880 exhaustive Base×Threat vectors, about 60,000 random Environmental/Supplemental vectors, defaults, rounding near-ties and severity boundaries; 15 invalid vectors refused (docs/cvss-differential-validation.md) |
+| 2026-12-02 | AC-M3-11 review of the 47 SAFE-authored controls | Baselines 1.1.0: SIGN-6 merged into IPC-1 (duplicate); LA-8 reworded (unsupported convention); four verification methods corrected; applies_when/procedure/evidence/check added to every control (docs/safe-baselines-review.md). Owner content review still pending |
+| 2026-12-02 | D4 scanner acquisition: 6 tools plus rules, schemas and OSV databases installed by `safe tools install --all` from official pinned sources | All hashes verified; all arm64; about 800 MiB of the 2 GiB budget (docs/scanner-inventory.md) |
+| 2026-12-02 | Containment (ADR-0020) built and tested before any real scanner ran on fixtures | Seatbelt profile per job; denied: snapshot write, outside read, TCP, DNS, shell and target exec; CPU, file-size and wall limits; escaped-daemon sweep by job token |
+| 2026-12-02 | Findings while integrating real tools | Gitleaks always loads the target's .gitleaksignore (now excluded through a hard-linked view); OSV 2.x expects osv-scalibr/ database paths and walks from /; semgrep-core runs uname and loads CA certificates (narrow allowances); Python ignores SIGXFSZ (limit detection hardened); the M1 static test caught an os.killpg outside identity.py (fixed) |
+| 2026-12-02 | M3 implementation: adapters (Gitleaks, OSV-Scanner offline, Syft CycloneDX 1.7, Semgrep CE, Bandit, ShellCheck, SAFE native checks), findings and deduplication, CWE/CVE validation, CVSS from publisher vectors, SARIF/CycloneDX schema validation, static mode, git_revision/artifact/container_image targets, `safe plan`, `safe tools`, `safe findings`, `safe scans`, read-only API views, migration v4 | Done (docs/m3-implementation.md) |
+| 2026-12-02 | Fixture ground truth | Quick depth 33/33 planted conditions; hardened twin reports none of them; 6 measured false positives pinned; app artifacts 5/5; image SBOM verified |
+| 2026-12-02 | M3 consolidated validation (`~/Claude/safe-m3-validate.sh`) | ruff/format/`mypy --strict` clean (79 files); schemas drift-free; tools verified; **570 passed, 0 failed, 0 skipped**; branch coverage 83 %; wheel contents complete; disclosure `--history` PASS; self-test PASS; honesty checks exit 5; no leftover processes |
+| 2026-12-02 | M3 | **At the acceptance gate.** Owner decisions: M3 acceptance, AC-M3-11 content review of the SAFE baselines, D3/D5 before M4 |
+| 2026-12-02 | Intermittent unclosed-connection warning (M1 service test) | Root cause: socket left for garbage collection when module-level httpx.get raised during the shutdown race (fixed earlier by closing the client deterministically). 20/20 repeated runs clean; not suppressed (unraisable warnings fail the suite) |
 
 ## Verified facts (2026-12-01)
 

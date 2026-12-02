@@ -71,10 +71,16 @@ class ScannerAdapter(Protocol):
   cancellation mid-run, truncated output, malicious output (oversized, invalid UTF-8, HTML
   payloads), and the "failure is not clean" assertion.
 
-## 5. Depth mapping
+## 5. Depth mapping (as implemented in M3)
 
 | Depth | Scanners |
 |---|---|
-| Quick | Gitleaks (working tree + history), OSV-Scanner (offline DB if available), Semgrep (targeted SAFE rule packs), profile config checks (e.g. codesign/entitlements for macOS) |
-| Standard | Quick + Syft SBOM + profile-recommended tools (ShellCheck, Trivy, zizmor, Bandit/pip-audit, npm audit with consent) |
-| Deep | Standard + Xcode analyzer (isolated build), CodeQL where licensed, ZAP/Schemathesis/Playwright under dynamic testing authorization |
+| Quick | Gitleaks (snapshot content), OSV-Scanner (offline databases), Semgrep (SAFE rules + pinned community subset), ShellCheck, SAFE native checks |
+| Standard | Quick + Syft SBOM (CycloneDX 1.7) + Bandit |
+| Deep | Same scanners as Standard in M3 (Xcode analyzer, CodeQL, dynamic tools deferred; see m3-implementation §5) |
+
+M3 deviations from the original tier table: Trivy, zizmor, pip-audit and npm audit were evaluated
+and deferred (rationale in m3-implementation §5). Git-history secret scanning is not performed,
+because snapshots are content-only and SAFE does not run `git` on targets inside the sandbox.
+All tools are installed by `safe tools install` from pinned official sources rather than by a
+Brewfile.

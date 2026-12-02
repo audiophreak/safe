@@ -38,6 +38,12 @@ residual risk).
 | R-27 | Upstream format changes (e.g. CWE 5.0 "Groupings") break or silently degrade imports | Operational | 2 | 2 | 4 medium | Strict parsers fail instead of guessing; independent completeness counts per release; descriptors re-reviewed per version | STD-01 | M2+ | mitigated |
 | R-28 | Ambiguous official identifiers (WSTG 4.2 `WSTG-INPV-13`) cause wrong mappings | Quality | 2 | 2 | 4 medium | Such ids are tagged `ambiguous-id` with every official name; mappings to them are refused | STD-02 | M2 | mitigated |
 | R-29 | Spreadsheet formula injection through coverage CSV exports | Security | 2 | 2 | 4 medium | Every cell neutralized (apostrophe prefix for formula-leading characters incl. full-width forms); all cells quoted | EVD-06 | M2 | mitigated |
+| R-30 | Apple removes or changes `sandbox-exec` / Seatbelt | Platform | 2 | 3 | 6 high | Scanners fail closed (`containment_unavailable`); containment tests run in every validation | ADR-0020 | M3+ | open |
+| R-31 | A scanner or its dependencies are compromised upstream | Supply chain | 2 | 3 | 6 high | Exact versions, release-age buffer, publisher SHA-256, hash-locked Python environments; sandbox denies network, exec and writes outside the job; no Homebrew copies | ADR-0021 | M3+ | mitigated (signatures not verified) |
+| R-32 | Stale offline vulnerability data hides new advisories | Quality | 3 | 2 | 6 high | Snapshot date and hash recorded per scan; refresh is an explicit owner command; reports state the snapshot | ADR-0021 | M3/M7 | open |
+| R-33 | False negatives presented as assurance | Quality | 2 | 3 | 6 high | Clean scans never yield PASS for partial checks; ground truth measured on fixtures only; NOT_ASSESSED verdict | TOOL-02, EVD-06 | M3+ | mitigated |
+| R-34 | Target-controlled scanner configuration or suppressions hide findings | Security | 3 | 3 | 9 high | Explicit SAFE configs, `--disable-nosem`, `--ignore-gitleaks-allow`, `--ignore-nosec`, `--norc`, hard-linked view without `.gitleaksignore`; fixture proves each | ADR-0020 | M3 | mitigated |
+| R-35 | A sandboxed tool escapes supervision (detached process) | Security | 1 | 3 | 3 low | Job token sweep, process-group kill, descendant scanning; documented residual (environment cleared + detached) | ADR-0020 | M3 | open |
 
 ## Review log
 

@@ -21,6 +21,8 @@
 | [ADR-0017](0017-assessment-target-model.md) | Assessment target model, environments and multi-target correlation | Accepted as design (impl. M2–M5) |
 | [ADR-0018](0018-capabilities-and-aggressiveness-policies.md) | Testing capabilities and aggressiveness policies independent of depth and authorization | Accepted as design (impl. M2–M5) |
 | [ADR-0019](0019-exploit-validation-approvals.md) | Exploit-validation approval requests bound to the exact action | Accepted as design (impl. M2–M6) |
+| [ADR-0020](0020-scanner-containment.md) | Contain scanner execution with a per-job macOS Seatbelt profile | Accepted for M3 |
+| [ADR-0021](0021-scanner-acquisition-and-offline-intelligence.md) | Pinned scanner acquisition and offline vulnerability intelligence | Accepted for M3 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
 

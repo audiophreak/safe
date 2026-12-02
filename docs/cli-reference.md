@@ -62,13 +62,14 @@ directories, `--attest` given. The resolved path and its device/inode identity a
 re-verified before every use. `safe target list | show REF | remove REF` (remove keeps history and
 never touches the repository).
 
-### `safe assess TARGET --simulate [options]`
+### `safe assess TARGET (--static | --simulate) [options]`
 Creates (idempotently) and starts an assessment.
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--depth quick\|standard\|deep` | quick | Phase set (lifecycle §3); deep is limited to one at a time |
-| `--simulate` | off | **Required in M1** (see above) |
+| `--static` | off | (M3) Real assessment with the sandboxed deterministic scanners: static analysis only (no AI review, no dynamic testing); final state COMPLETED_WITH_LIMITATIONS, `security_verdict` NOT_ASSESSED until M7 |
+| `--simulate` | off | Engine-validation profile (simulated phases, no security analysis). Exactly one of `--static`/`--simulate` is required (exit 5 otherwise) |
 | `--ref REF` | HEAD | Commit to snapshot (validated; resolved to a commit id at creation) |
 | `--authorization FILE` | — | Authorization manifest (YAML); validated, hashed, recorded; expiry enforced |
 | `--idempotency-key KEY` | derived | `[A-Za-z0-9._:-]{1,128}`; same key + same parameters returns the existing assessment; same key + different parameters → exit 6 |
@@ -124,6 +125,32 @@ identity-validated* service process). Running assessments continue unless `--sto
 Creates a temporary private SAFE home with a synthetic Git fixture and checks lifecycle, idempotency,
 stop/resume determinism, snapshot containment and the API gateway; removes the temporary home
 afterwards. Measures engine behaviour only — **not** security detection. `--suite full` arrives in M8.
+
+### `safe target add PATH --name NAME --attest [--kind KIND] [--ref REF] [--image-ref TAG]` (M3 kinds)
+`--kind` is `source_repository` (default), `git_revision` (`--ref` pinned to its commit; a moved tag
+is refused later), `artifact` (a file or bundle such as an `.app`; content-tree SHA-256) or
+`container_image` (an OCI image layout directory; `--image-ref` names the tag; manifest digest).
+The identity is re-verified when an assessment is created and again immediately before it runs;
+any change is refused (exit 6, `target_identity_changed`) and recorded.
+
+### `safe plan TARGET [--depth D] [--capability C …] [--policy P1] [--json]` (M3)
+Shows the effective plan before an assessment: every capability either runs or is NOT TESTED with
+its reason, and the scanners each phase runs at the chosen depth.
+
+### `safe tools list [--json]` / `safe tools install (ID … | --all)` (M3)
+Inventory of the pinned scanners and data (installed and verified, licence, network behaviour) and
+owner-run installation from official sources with SHA-256 verification into the SAFE tools
+directory (`SAFE_TOOLS_DIR` overrides). See [scanner-inventory.md](scanner-inventory.md).
+
+### `safe scans list ASSESSMENT [--json]` (M3)
+Every scanner run: tool and version, outcome (`succeeded_findings`, `succeeded_clean`, `partial`,
+`tool_error`, `timeout`, `cancelled`, `unsupported`, `unavailable`, `containment_unavailable`,
+`not_authorized`), reason and coverage.
+
+### `safe findings list ASSESSMENT [--json]` / `safe findings export ASSESSMENT --format json|sarif [--output FILE]` / `safe findings import-sarif ASSESSMENT FILE` (M3)
+Normalized, deduplicated findings with kind, severity, location, validated CWE, CVE and CVSS
+(publisher vectors only). The SARIF export is validated against the official SARIF 2.1.0 schema.
+Imported SARIF is validated and recorded only as scanner observations.
 
 ### `safe standards list [--json]` (M2)
 Committed catalog descriptors (all hash-pinned) and imported catalog versions.

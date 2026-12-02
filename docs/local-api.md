@@ -76,6 +76,9 @@ OpenAPI/docs endpoints are disabled.
 | `GET /api/v1/assessments/{id}/events?after=N&limit=M` | Event replay (JSON) |
 | `GET /api/v1/assessments/{id}/events/stream` | SSE; `id:` = event sequence; resume with `Last-Event-ID` (or `?after=`) |
 | `GET /api/v1/events/stream` | SSE for all events |
+| `GET /api/v1/tools` | Scanner inventory (M3, read-only) |
+| `GET /api/v1/assessments/{id}/scans` | Scanner runs with outcomes and coverage (M3, read-only) |
+| `GET /api/v1/assessments/{id}/findings[?format=json\|sarif]` | Findings document or SARIF 2.1.0 (M3, read-only). Tool installation, SARIF import and catalog changes are CLI-only owner actions |
 | `GET /api/v1/standards` | Catalog descriptors (authority, licence, redistribution, source revision) and imported versions (M2, read-only) |
 | `GET /api/v1/assessments/{id}/coverage?catalog=ID[&format=json\|csv][&max_level=N]` | Coverage export of a pinned catalog (M2, read-only; same content as `safe standards coverage`). Catalog import, exclusions and uncertainty decisions are CLI-only owner actions |
 
