@@ -205,6 +205,29 @@ tables are not imported).
 Writes the JSON Schemas (draft 2020-12) generated from the Pydantic models; `--check` reports drift
 and exits 1 when any schema file is missing, stale or unexpected.
 
+### `safe ai …` (M4) — AI sessions
+
+Real inference is disabled by default. `fake` (offline, **simulated**) and `manual`
+(owner-operated) work out of the box; see [ai-billing-policy.md](ai-billing-policy.md) and
+[ai-data-disclosure-policy.md](ai-data-disclosure-policy.md).
+
+| Command | Purpose |
+|---|---|
+| `safe ai policy show TARGET` / `safe ai policy set TARGET --mode M [--retention R] [--prohibit C …] [--exclude GLOB …] [--authorized-by W --authorized-at D] [--note T]` | Per-target disclosure policy (default `disabled`) |
+| `safe ai providers [--json]` | Availability, enablement, billing class and authorization of each provider; routes; budget. Runs nothing |
+| `safe ai start ASSESSMENT [--provider P] [--depth standard\|deep] [--route ROLE=PROVIDER:MODEL:EFFORT …]` | Build context and disclosure manifest for a completed static assessment (nothing is sent) |
+| `safe ai manifest SESSION` | Exactly what may be transmitted: chunks with hashes, exclusions, redactions, routes, estimate |
+| `safe ai approve SESSION --manifest-sha256 HASH` | Approve that exact manifest |
+| `safe ai run SESSION` | Run automatic units in the foreground; Ctrl-C cancels and keeps the checkpoint |
+| `safe ai export SESSION` / `safe ai import SESSION FILE` | Manual workflow: private request bundle under the assessment's `ai/exports/`; validated result import |
+| `safe ai status SESSION` / `safe ai list [ASSESSMENT]` | Session state, units, findings by status, limitations, ledger |
+| `safe ai stop SESSION` / `safe ai resume SESSION [--route …] [--retry-failed]` | Cancel; resume after an owner decision (changed routes or context need re-approval) |
+| `safe ai findings SESSION` | AI findings with engine-assigned status (`ai_suspected`, `source_supported`, `challenge_rejected`, `rejected_invalid_evidence`) |
+| `safe ai ledger [SESSION]` | Estimate / provider-reported / verified-billed (always empty in M4) amounts by billing class |
+
+Exit codes follow the table above: an authorization or policy refusal exits 4, and an invalid
+transition exits 6 (conflict).
+
 ### `safe version [--json]`
 Version, milestone, interchange schema version, Python, SQLite and platform facts.
 

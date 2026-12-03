@@ -8,7 +8,7 @@ named) · **Implemented** (code exists; not yet independently verified) · **Ver
 (implemented and covered by passing local tests; dates per row). Nothing is "Verified (CI)" yet:
 hosted CI has not run.
 
-| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-02) |
+| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-02, M4) |
 |---|---|---|---|---|
 | ARC-01 | architecture §2, m1-implementation §2 | M1–M7 | AC-M1-10, AC-M8-05 | Partial — engine components separated (CLI, service, controller, runner, store, policy, supervision, adapters); standards/findings/reporting/governance later |
 | ARC-02 | architecture §1, ADR-0003, ADR-0014 | M1, M6 | AC-M6-01, AC-M6-06 | Verified (local) — one controller for CLI and API |
@@ -37,20 +37,22 @@ hosted CI has not run.
 | LC-07/08 | process-supervision §3 | M1, M4 | AC-M1-03, AC-M4-07 | Verified (local) for M1 workers; model processes M4 |
 | LC-09/10 | process-supervision §5, lifecycle §6 | M1 | AC-M1-05 | Verified (local) |
 | LC-11 | process-supervision §6 | M1 | AC-M1-10 | Verified (local) — Deep lock, capacity, bounded worker pool |
-| LC-12 | process-supervision §3 | M4 | AC-M4-07 | Designed (no provider in M1) |
-| AI-01/02 | ai §2, §5, §6 | M4 | AC-M4-01 | Designed — model adapter contract implemented |
-| AI-03 | ai §4, §7 | M4, M7 | AC-M4-04, AC-M7-06 | Designed |
-| AI-04/05 | ai §3.2–3.3, ADR-0006, ADR-0016 | M4 | AC-M4-01, AC-M4-04 | Designed — integration decided at M4 (D5) |
-| AI-06 | ai §3.5, ADR-0016 | M4 | AC-M4-06, AC-M1-11 | Partial — authorization rules enforced in code; ledger M4 |
-| AI-07 | ai §3.4 | M4 | AC-M4-02, AC-M4-03, AC-M1-11 | Partial — effective-model verification function; pause flow M4 |
-| AI-08 | ai §4, threat-model T7/T9/T21 | M4 | AC-M4-04, AC-M4-05 | Designed |
+| LC-12 | process-supervision §3, ADR-0022, known-limitations | M4 | AC-M4-07 | Partial (M4) — local Claude Code process group terminated via validated identity (stub test < 10 s); provider-side cancellation of an in-flight request is not guaranteed and is documented; API requests end at their timeout |
+| AI-01/02 | ai §2, §5, §6, ADR-0022, m4-implementation | M4 | AC-M4-01 | **Verified (local, M4)** — per-role provider/model/effort routes; strict JSON-Schema responses; versioned prompts with pinned hashes; persistent sessions, work units, checkpoints, resume, crash reconciliation; chunked context with limits (fake, manual, stub and mocked-SDK providers only) |
+| AI-03 | ai §4, §7, ADR-0022 | M4, M7 | AC-M4-04, AC-M4-09, AC-M7-06 | Partial — engine-enforced: no tools for models, proposals recorded/denied, output validation, evidence verification, independent challenge, alternative challenge model (Verified local, M4); remediation verification M7 |
+| AI-04/05 | ai §3.2–3.3, ADR-0006, ADR-0016, ADR-0022 | M4 | AC-M4-01, AC-M4-04 | Implemented, **disabled** — unmodified-binary adapter and API adapter verified only against a local stub and an SDK-shaped fake (no live run); no credential handling; live use is an owner decision at the M4 gate (D5) |
+| AI-06 | ai §3.5, ADR-0016, ADR-0023, ai-billing-policy | M4 | AC-M4-06, AC-M1-11 | **Verified (local, M4)** — pre-request authorization, default USD 0, budgets, ledger |
+| AI-07 | ai §3.4, ADR-0022 | M4 | AC-M4-02, AC-M4-03, AC-M1-11 | **Verified (local, M4)** — effective model recorded; mismatch discards the response and waits; unavailable model waits; no fallback (argv and API-call assertions) |
+| AI-08 | ai §4, ADR-0022, ai-data-disclosure-policy | M4 | AC-M4-04, AC-M4-05 | **Verified (local, M4)** — agent files/hooks excluded, secrets redacted (100 % on fixture), delimiters neutralized, empty cwd + allowlisted env + `--safe-mode`/no tools for Claude Code (stub) |
 | BILL-01…04, 07 | requirements §3.5a, ADR-0016 | M1 (rules), M4 (providers) | AC-M1-11, AC-M4-06 | Verified (local) with synthetic configurations |
+| AI-09…12 | ADR-0022, ai-data-disclosure-policy, m4-implementation | M4 | AC-M4-05, AC-M4-11…14 | **Verified (local, M4)** — synthetic fixtures |
+| BILL-09 | ADR-0023, ai-billing-policy | M4 | AC-M4-06, AC-M4-15 | **Verified (local, M4)** — ledger with estimate / provider-reported / verified (always empty) |
 | BILL-05/06 | requirements §3.5a | M1, M4 | AC-M1-11, AC-M4-02/03 | Verified (local) — substitution detection; fallback is a schema invariant |
-| BILL-08 | requirements §3.5a | M1, M4, M7 | AC-M1-11 | Partial — honest enforcement note in decisions; report rendering M7 |
-| INT-01 | requirements §3.5b | M1, M4 | AC-M1-11 | Partial — offline mode implemented; other modes M4 |
-| INT-02 | requirements §3.5b | M1+ | AC-M1-11 | Verified (local) — no credential code; doctor never runs `claude` |
-| INT-03 | requirements §3.5b, ADR-0016 | M4 | — | Implemented (documentation) |
-| INT-04 | requirements §3.5b | M1 | AC-M1-11 | Verified (local) |
+| BILL-08 | requirements §3.5a, ADR-0023 | M1, M4, M7 | AC-M1-11, AC-M4-06 | Verified (local, M4) — enforcement statement in every status, ledger and API view; report rendering M7 |
+| INT-01 | requirements §3.5b, ADR-0022 | M1, M4 | AC-M1-11, AC-M4-01 | **Verified (local, M4)** for offline and manual modes; Claude Code and API adapters implemented but disabled and not live-validated |
+| INT-02 | requirements §3.5b, ADR-0022 | M1+ | AC-M1-11 | Verified (local, M4) — no credential code; Claude Code env strips credentials; API key read from a named environment variable at call time and never stored (test asserts absence from ledger/evidence) |
+| INT-03 | requirements §3.5b, ADR-0016, ADR-0022 | M4 | — | Implemented (documentation): no approval claim; D5 decided by the owner at the M4 gate |
+| INT-04 | requirements §3.5b | M1, M4 | AC-M1-11, AC-M4-01 | Verified (local) — every M4 test uses the fake, manual, a local stub or an SDK-shaped fake |
 | DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 | Designed — manifest validation/expiry and runtime contract stand-in in M1; DYN-04/06 amended 2026-12-01 |
 | TGT-01…08 | targets-and-testing-policies §2, §6, ADR-0017 | M2 (schemas), M3 (revision/artifact/image), M5 (runtime targets) | AC-M2-07/08, AC-M3-07, AC-M5-15/16/17 | Partial — schemas + invariants Verified (local, M2); operations from M3 (engine registers `source_repository` only) |
 | CAP-01…05 | targets-and-testing-policies §1, §3, ADR-0018 | M2, M3, M5 | AC-M2-07, AC-M3-08/09 | Partial — capability catalogue and effective-plan computation Verified (local, M2); no capability runs yet |
@@ -67,6 +69,7 @@ hosted CI has not run.
 | DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 | Partial — depth phase sets implemented (simulated) |
 | TOOL-01…03 | scanner-strategy, m3-implementation, ADR-0020/0021 | M3 | AC-M3-01…06 | **Verified (local, M3)** — adapter contract kit (failure ≠ clean), 7 adapters, tiers and deviations documented; real-scanner tests on synthetic fixtures |
 | EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04, AC-M2-10 | Partial — evidence metadata, hashing, content addressing; coverage rules (absence ≠ PASS, evidence-backed states, cross-assessment containment, explicit denominators, formula-safe CSV) Verified (local, M2); result producers M3–M5 |
+| TOOL-04/05 | m3-implementation §5, known-limitations | before operational assessments (M10/M12) | — | **Not implemented** — retained as explicit requirements; no operational assessment may start without them |
 | EVD-07…09 | evidence-and-data-model §3a, targets-and-testing-policies §2.3, §5.4 | M2 (schemas), M5, M7 | AC-M2-07, AC-M5-12, AC-M7-07/08 | Partial — finding targeting fields and applicability rating Verified (local, M2) |
 | GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 | Designed — outcome verdict fixed to NOT_ASSESSED in M1 |
 | DATA-01/02 | evidence-and-data-model §7, local-hosting §6 | M1 | AC-M1-09 | Verified (local) |

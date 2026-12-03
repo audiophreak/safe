@@ -119,6 +119,10 @@ No credentials, local environment files, private instruction files or runtime st
 | AI-06 | No paid API billing or usage-credit spend without explicit owner authorization recorded in configuration | MUST |
 | AI-07 | Record requested and effective model; pause phase (WAITING_FOR_APPROVAL) if unavailable; never silently substitute | MUST |
 | AI-08 | Context isolation: scoped, minimized, redacted context; untrusted-content handling; no target hooks/MCP/agent settings; process- and filesystem-level enforcement | MUST |
+| AI-09 | Per-target AI disclosure policy (disabled by default; public code; authorized private code with who/when; redacted evidence only; retention requirement; prohibited data categories; path excludes) checked before any session is created | MUST (added M4, 2026-12-02) |
+| AI-10 | A disclosure manifest records exactly what may be transmitted (chunks with hashes, exclusions, redactions, routes, estimate); owner approval is bound to its hash and re-checked before every request or export | MUST (added M4) |
+| AI-11 | Manual user-operated workflow: structured request export and validated result import bound to session and bundle, refusing model substitution, duplicates and foreign results; provenance recorded as operator-declared | MUST (added M4) |
+| AI-12 | Finding status assigned by engine rules only: every citation verified against transmitted material; suspected, source-supported (deterministic corroboration or upheld independent challenge), challenge-rejected and invalid-evidence states; no "verified" status and no CVSS from AI output | MUST (added M4) |
 
 ### 3.5a Model usage billing (BILL) — owner decision D3
 
@@ -131,6 +135,7 @@ No credentials, local environment files, private instruction files or runtime st
 | BILL-05 | No silent model substitution: the effective model must equal the requested model or the phase pauses | MUST |
 | BILL-06 | No automatic paid fallback (configuration invariant; `--fallback-model` never passed) | MUST |
 | BILL-07 | Fail closed: when billing authorization or attribution cannot be established, no model call is made | MUST |
+| BILL-09 | A per-request ledger keeps SAFE's upper-bound estimate, provider-reported usage and verified billed amounts apart; requests without a recorded outcome stay charged at their upper bound; default additional metered authorization USD 0; per-assessment and monthly budgets and request limits | MUST (added M4, owner decision D3) |
 | BILL-08 | Reports state honestly whether a spending limit is provider-enforced or only a SAFE estimate, and when provider-side enforcement or attribution cannot be verified; an estimated token budget is never presented as a provider-enforced cap | MUST |
 
 ### 3.5b Provider integration (INT) — owner decision D5
@@ -275,6 +280,8 @@ No credentials, local environment files, private instruction files or runtime st
 | TOOL-01 | Common scanner adapter interface (discovery, version, targets, validation, invocation, results, exit codes, timeouts, cancellation, evidence, normalization, errors/coverage) | MUST |
 | TOOL-02 | Scanner failure never interpreted as clean | MUST |
 | TOOL-03 | Mandatory/recommended/optional tool tiers with documented rationale | MUST |
+| TOOL-04 | **Git-history secret scanning** for repository targets (every reachable commit, including secrets later removed), contained so that no repository hook, configuration or filter is executed; required before the first operational assessment of a Git target | MUST before operational assessments (retained by owner instruction, M4) |
+| TOOL-05 | **Container and infrastructure vulnerability coverage**: OS-package vulnerability matching for container images and misconfiguration rules for infrastructure-as-code (Terraform, Kubernetes manifests, Dockerfiles, compose); required before the first operational assessment of a container image or infrastructure-bearing target | MUST before operational assessments (retained by owner instruction, M4) |
 | EVD-01 | Normalized findings schema (fields in [evidence-and-data-model.md](evidence-and-data-model.md)) | MUST |
 | EVD-02 | Verification status taxonomy (8 states) | MUST |
 | EVD-03 | Assessment manifest | MUST |

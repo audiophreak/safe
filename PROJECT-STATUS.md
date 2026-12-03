@@ -9,11 +9,12 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M3 — Deterministic scanner integration** |
+| Current milestone | **M4 — AI assessment engine** |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
-| M2 state | **Conditionally accepted** 2026-12-02 (AC-M2-01 accepted; AC-M2-03 exception resolved in M3: docs/cvss-differential-validation.md) |
-| M3 state | Implemented and locally validated on synthetic fixtures; **at the M3 acceptance gate** (owner review; AC-M3-11 owner content review pending) |
-| Next milestone | M4 (not started; requires owner approval at the M3 gate and decisions D3/D5) |
+| M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
+| M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
+| M4 state | Implemented and locally validated with synthetic providers only; **at the M4 acceptance gate**. Real inference disabled; AC-M4-01 partial and AC-M4-08 not measured (both need authorized live runs) |
+| Next milestone | M5 (not started; requires owner approval at the M4 gate) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -29,7 +30,9 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M1 | Accepted, with the documented exception for hosted CI and Linux validation | 2026-12-02 |
 | Design amendment (targets, policies, approvals) | Accepted after independent review; M2 authorized without an extra checkpoint | 2026-12-02 |
 | M2 | Conditionally accepted: AC-M2-01 accepted; AC-M2-03 accepted subject to independent recalculation and differential testing (done in M3); SAFE-authored controls to be reviewed under AC-M3-11; M1 hosted-CI/Linux exception preserved | 2026-12-02 |
-| M3 | Pending (acceptance gate) | — |
+| M3 | Conditionally accepted; AC-M3-11 open for the owner's content review; M4 authorized; M1 hosted-CI/Linux exception preserved; containment safeguards and risk records preserved; Git-history secrets and container/infrastructure coverage retained as explicit requirements | 2026-12-02 |
+| M2 (final) | Accepted; AC-M2-03 closed (independent FIRST reference comparison) | 2026-12-02 |
+| M4 | Pending (acceptance gate) | — |
 
 ## Owner decisions
 
@@ -38,8 +41,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | D1 | Naming as above; repository `audiophreak/safe`; keep workspace name during M1 | Decided 2026-12-01 (ADR-0001) |
 | D2 | Apache-2.0; third-party licences reviewed separately | Decided 2026-12-01 (ADR-0010, docs/third-party-licensing.md) |
 | D4 | Scanner installation | **Authorized 2026-12-02:** free, official, version-pinned scanners into a SAFE-managed directory; no sudo, global installs, Homebrew changes, paid services or model inference; 2 GiB budget (used about 0.8 GiB) |
-| D3 | Claude account/billing configuration | **Deferred to M4.** No billable model probes or external inference in M1 (ADR-0016, BILL-01…08) |
-| D5 | Claude subscription integration policy | **Unresolved; decided at the M4 gate** (ADR-0016, INT-01…04) |
+| D3 | Models and billing | **Decided 2026-12-02 (M4 assignment):**<br>• configurable provider, model and effort per phase;<br>• preferences: Opus 5.5 High standard review; Fable 5.2 High deep review; Fable 5.2 High/Extra High complex reasoning and dynamic work; separately configurable challenge model;<br>• default additional metered authorization **USD 0**, with per-assessment and monthly budgets, request limits, estimates, bounded retries, a ledger and checkpoints;<br>• no live probes, paid inference or account changes during M4;<br>• no silent model or paid fallback (ADR-0023) |
+| D5 | Provider integration | **M4 assignment:**<br>• provider-independent engine: fake, manual, optional unmodified local Claude Code, optional API;<br>• fake and manual operational;<br>• real inference disabled pending authorization;<br>• no approval claim and no credential handling (ADR-0022).<br>**Open at the M4 gate:** whether to enable `claude_code` or `anthropic_api`, and with which authorization |
 | D6 | Publication | Open (M9) |
 | — | Production testing scope | Owner requirement 2026-12-01: separately authorized, P1/P2 only in v1; production exploitation and destructive testing disabled (ADR-0018) |
 
@@ -109,6 +112,26 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | M3 | **At the acceptance gate.** Owner decisions: M3 acceptance, AC-M3-11 content review of the SAFE baselines, D3/D5 before M4 |
 | 2026-12-02 | Intermittent unclosed-connection warning (M1 service test) | Root cause: socket left for garbage collection when module-level httpx.get raised during the shutdown race (fixed earlier by closing the client deterministically). 20/20 repeated runs clean; not suppressed (unraisable warnings fail the suite) |
 
+## M4 progress ledger
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-02 | M3 conditional acceptance and M4 authorization received (END OF ASSIGNMENT confirmed) | Recorded: M2 accepted and AC-M2-03 closed; M3 conditionally accepted (AC-M3-11 open for owner review); M4 authorized; M5 not authorized |
+| 2026-12-02 | Baseline verification of de292d0 and 90237dc | Reproduced **570 passed, 0 failed, 0 skipped**; coverage 83 %; disclosure PASS; self-test PASS |
+| 2026-12-02 | **Disclosure: the M3 implementation commit failed the lint gate** | `de292d0` was committed after the self-test note had been edited following the final validation run, so the M3 validation did not cover that edit and ruff (E501) fails at that commit. Fixed in `608d396` (note wrapped). `90237dc`'s ledger entry describes the validation run, not the committed tree. Lesson applied: the M4 commit is made only after the final validation run, with no edits in between |
+| 2026-12-02 | Coverage-drop analysis (88 % → 83 %) | Instrumentation limit: `scanners/native_checks.py` runs only sandboxed. Real gaps: `scanners/toolchain.py` install paths (38 %) and `scanners/interop.py` error paths. 9 offline toolchain tests added (`tests/test_m3_toolchain.py`). They found a defect: same-second OSV snapshot collision silently reported "already installed" (fixed). Per-group coverage tool: `tools/coverage_groups.py` |
+| 2026-12-02 | Anthropic documentation reviewed (Agent SDK overview, legal and compliance, data usage, CLI reference, model catalogue) | Key constraints: no third-party claude.ai login or credential intermediation; end users may use the unmodified binary with their own login; API keys for products; retention terms; Fable 5.2 requires 30-day retention; `--fallback-model` and server-side fallbacks exist and are **not** used |
+| 2026-12-02 | AI engine: sessions, providers (fake, manual, claude_code, anthropic_api), routes, catalog, billing and ledger, disclosure policies, context builder, prompts, schemas, findings, CLI `safe ai`, read-only API, migration v5 | Done (docs/m4-implementation.md, ADR-0022, ADR-0023) |
+| 2026-12-02 | Default `ai.enabled_providers` changed from `[fake]` to `[fake, manual]` | The manual workflow must be operational in M4, and it initiates no inference. Two M1 config tests and the example config updated accordingly |
+| 2026-12-02 | M4 tests (`tests/test_m4_ai.py`, 55 tests) | All Section-7 items covered with synthetic fixtures, the fake provider, the manual workflow, a local `claude` stub and an SDK-shaped fake client. No live provider |
+| 2026-12-02 | Defects found while testing M4 | Provider pipes left open (ResourceWarning) → closed explicitly. Executor liveness check refused the caller's own process (identity protection) → dedicated check. Claimed CWEs ignored in fingerprints when no catalog was pinned → claimed CWEs used. Invalid-evidence records could absorb valid findings → separate fingerprints |
+| 2026-12-02 | First full regression after the M4 changes | 597 passed, 2 failed (schema-drift tests: the run started before the new AI schemas were exported; re-run after export: passed), 35 skipped (that ad-hoc run did not set the official-artifact variable; the validation script does) |
+| 2026-12-02 | Documentation | ADR-0022/0023; AI billing and disclosure policies; M5 isolation architecture; AC-M3-11 copy-ready review; requirements AI-09…12, BILL-09, TOOL-04/05; traceability; ACs (M4 status, AC-M4-11…15); risks R-36…R-42; CLI/API/configuration; known limitations; README |
+| 2026-12-02 | First consolidated validation (`~/Claude/safe-m4-validate.sh`) | 634 passed, 0 failed, 0 skipped; disclosure PASS; self-test PASS. **The script's own check failed:** `safe ai providers --json` printed `metered_authorization_usd` as `[REDACTED]`, because output redaction removes values of keys containing "authorization". Fixed with an explicit allowlist of two SAFE non-secret keys (`metered_authorization_usd`, `api_key_env`); their values still pass pattern redaction. Regression test added. The same run predates two robustness changes: unexpected executor exceptions now end the session as INTERRUPTED immediately, and provider process identity is recorded as soon as the process starts |
+| 2026-12-02 | **Final consolidated validation** (`~/Claude/safe-m4-validate.sh`, final tree) | ruff/format/`mypy --strict` clean (90 files); schemas drift-free; tools verified; **635 passed, 0 failed, 0 skipped**; coverage 85.2 % overall (87.0 % excluding the sandboxed-subprocess module); groups: engine 86.5 %, authorization 89.4 %, storage 90.9 %, scanner 88.0 %, AI 91.1 %; wheel complete; disclosure `--history` PASS; self-test PASS; honesty checks exit 5; default AI config verified; no leftover processes. Only documentation changed afterwards (lint, typing and disclosure re-run before the commit) |
+| 2026-12-02 | M4 | **At the acceptance gate.** Owner decisions: M4 acceptance; D5/D3 for any live provider (enable `claude_code` or `anthropic_api`, record inference and metered authorizations, approve adding a pinned `anthropic` SDK); AC-M4-01 (second half) and AC-M4-08 need authorized live runs; AC-M3-11 content review still open |
+
+
 ## Verified facts (2026-12-01)
 
 - Development host: macOS 27 on Apple silicon; Python 3.14.10; SQLite 3.54.1; uv 0.13.10; git present;
@@ -126,7 +149,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 ## Resumption instructions
 
-1. Read this file, then `docs/m1-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
+1. Read this file, then `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
    `docs/milestone-roadmap.md` and `docs/acceptance-criteria.md`.
 2. Do not start a milestone whose gate is not recorded as owner-approved in "Gate approvals".
 3. Validate locally before changing anything: commands in `docs/development.md`.

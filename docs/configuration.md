@@ -33,9 +33,14 @@ life, including resumes.
 | `supervision.work_unit_timeout_seconds` | 1800 | Per work unit |
 | `supervision.max_attempts` | 2 | Retries for transient failures/timeouts |
 | `simulation.*` | 2 units, 0.2 s, 1 child | **Engine validation only.** `faults` injects failures for tests |
-| `ai.enabled_providers` | `[fake]` | M1 implements only the offline fake provider |
+| `ai.enabled_providers` | `[fake, manual]` | Offline fake (simulated) and owner-operated manual workflow; `claude_code` and `anthropic_api` must be added explicitly **and** authorized (M4) |
+| `ai.routes.<role>` | standard_review `manual:claude-opus-5-5:high`; deep_review `manual:claude-fable-5-2:high`; complex_reasoning `manual:claude-fable-5-2:xhigh`; challenge `manual:claude-opus-5-5:high` | Provider, model and effort per role (owner preferences, D3) |
+| `ai.budget.*` | metered authorization, per-assessment and monthly USD **0**; 60 requests/session; 120 000 input / 16 000 output tokens per request; 2 retries; 600 s timeout | SAFE-side estimates only; amounts above 0 need `authorized_by`/`authorized_at` ([ai-billing-policy.md](ai-billing-policy.md)) |
+| `ai.context.*` | 12 000-token chunks; 512 KiB per file; 8 MiB total; 10 findings per challenge | Context minimization ([ai-data-disclosure-policy.md](ai-data-disclosure-policy.md)) |
+| `ai.claude_code.executable` | unset | Absolute path of the owner's unmodified `claude` binary; never discovered implicitly |
+| `ai.anthropic_api.api_key_env` | `ANTHROPIC_API_KEY` | Name of the environment variable holding the key; the key itself is never stored |
 | `ai.allow_model_substitution` / `ai.allow_paid_fallback` | false | Invariants; any other value is rejected |
-| `ai.billing.<provider>` | — | `billing_kind` (none/subscription/usage_credits/api_metered/unknown), `paid_usage_authorized`, `spend_limit_usd` (required with paid usage), `usage_limit_turns`, `limit_enforcement` (none/safe_ledger_estimate/provider_enforced), `authorized_by`, `authorized_at` |
+| `ai.billing.<provider>` | — | `billing_kind` (none/subscription/usage_credits/api_metered/unknown), `paid_usage_authorized`, `spend_limit_usd` (required with paid usage), `usage_limit_turns`, `limit_enforcement` (none/safe_ledger_estimate/provider_enforced), `authorized_by`, `authorized_at`, `inference_authorized` (M4: SAFE may initiate inference with this provider; requires who/when) |
 | `targets.api_registration_roots` | `[]` | Directories under which the API may register targets; empty = API registration disabled |
 
 Validated example: [`examples/config.example.yaml`](../examples/config.example.yaml).

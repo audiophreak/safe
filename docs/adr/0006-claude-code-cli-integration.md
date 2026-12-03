@@ -1,6 +1,6 @@
 # ADR-0006: Integrate Claude Code through the unmodified CLI in safe mode
 
-- **Status:** Candidate design (M0); **amended by ADR-0016** — integration policy unresolved (owner decision D5, decided at the M4 gate)
+- **Status:** Candidate design (M0); **amended by ADR-0016** — integration policy unresolved (owner decision D5, decided at the M4 gate); **invocation profile superseded by ADR-0022 (M4)**: no tools, stdin context, `--output-format json`, no session persistence, never `--fallback-model`
 - **Date:** 2026-12-01
 
 ## Context

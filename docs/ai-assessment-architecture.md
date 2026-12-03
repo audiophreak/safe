@@ -1,5 +1,28 @@
 # AI assessment architecture
 
+> **M4 update (2026-12-02).** The provider-independent AI engine is implemented:
+> [m4-implementation.md](m4-implementation.md), [ADR-0022](adr/0022-ai-provider-integration-and-trust-boundary.md),
+> [ADR-0023](adr/0023-ai-billing-budgets-and-ledger.md), [ai-billing-policy.md](ai-billing-policy.md),
+> [ai-data-disclosure-policy.md](ai-data-disclosure-policy.md).
+>
+> Where the implementation differs from the M0 design below, the M4 documents win. The main
+> differences:
+>
+> 1. **AI work runs in AI sessions.** A session attaches to a completed static assessment and is
+>    not a phase inside the runner.
+> 2. **Claude Code runs with no tools at all** (`--tools ""`). Context travels on stdin, not
+>    through a read-only AI view. `--output-format json` is used rather than stream-json, and SAFE
+>    session ids/resume are not used (`--no-session-persistence`).
+> 3. **The API key comes from a named environment variable**, not Keychain (DATA-05 is revisited
+>    at the gate).
+> 4. **A manual, owner-operated workflow** was added.
+> 5. **Disclosure approval is bound to a manifest hash.**
+> 6. **Only the offline fake and manual providers are operational.** The Claude Code and API
+>    adapters are implemented but disabled, and were tested only against a local stub and an
+>    SDK-shaped fake client.
+>
+> SAFE makes no claim that Anthropic has approved its integration.
+
 Status: M0 design. Facts marked **[verified]** were checked on 2026-12-01 against the installed
 Claude Code CLI or Anthropic's official documentation; everything else is design.
 

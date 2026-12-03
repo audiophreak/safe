@@ -101,3 +101,20 @@ reads) and **other local user accounts** (0700/0600 state, authenticated API). I
 defend against malicious software already running as your macOS user: such software can read the
 state database and token files, connect to loopback and signal your processes. Loopback binding and
 browser authorization are not a sandbox. See [threat-model.md](threat-model.md) T22.
+
+## AI sessions (M4)
+
+Read-only views plus stop. Starting, approving, running, exporting and importing are CLI-only in
+M4, because they disclose target material or record owner decisions.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/assessments/{id}/ai/sessions` | Sessions of an assessment |
+| GET | `/api/v1/ai/sessions/{session}` | Status: state, routes, units, findings by status, limitations, ledger by billing class |
+| GET | `/api/v1/ai/sessions/{session}/findings` | AI findings with engine-assigned status; `cvss` is always null |
+| GET | `/api/v1/ai/sessions/{session}/manifest` | Disclosure manifest and its hash |
+| GET | `/api/v1/ai/ledger[?session=…]` | Usage ledger; `verified_billed_usd` is always null in M4 |
+| POST | `/api/v1/ai/sessions/{session}/stop` | Mutation: needs session and CSRF like every mutation |
+
+Session ids are validated (`ais_` + 20 hex characters) before any lookup.
+

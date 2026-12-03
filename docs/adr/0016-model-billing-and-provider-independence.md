@@ -1,6 +1,6 @@
 # ADR-0016: Fail-closed model billing authorization and provider-independent integration
 
-- **Status:** Accepted for M1 (D3 deferred to M4; D5 unresolved until the M4 gate)
+- **Status:** Accepted for M1 (D3 deferred to M4; D5 unresolved until the M4 gate); **implemented in M4 by ADR-0022 (providers, trust boundary) and ADR-0023 (budgets, ledger)**; D5 still the owner's decision at the M4 gate
 - **Date:** 2026-12-01
 
 ## Context

@@ -4,13 +4,25 @@
 deterministic security tooling, advanced AI reasoning, adaptive dynamic testing, threat modeling,
 and standards-based security verification through a unified web console and CLI.**
 
-> **Status: M3 (deterministic scanner integration) — at the owner acceptance gate.** SAFE can run
-> sandboxed static scans (secrets, dependencies, SAST, SBOM, macOS/shell/launchd configuration
-> checks) with `safe assess TARGET --static`. It does not yet do AI review (M4), dynamic testing (M5)
-> or gate verdicts (M7): every assessment ends with `security_verdict = NOT_ASSESSED`, and a clean
-> scan never means a requirement is met. Detection has been measured only on SAFE's synthetic
-> fixtures. Nothing else in "What SAFE will do" is operational until the milestone that delivers it
-> is accepted (see [docs/milestone-roadmap.md](docs/milestone-roadmap.md)).
+> **Status: M4 (AI assessment engine) — at the owner acceptance gate.**
+>
+> What works today:
+>
+> - Sandboxed static scans (secrets, dependencies, SAST, SBOM, macOS/shell/launchd configuration
+>   checks) with `safe assess TARGET --static`.
+> - AI sessions on a completed static assessment (`safe ai …`), with two providers: the offline
+>   **fake** provider (deterministic, **simulated**, not AI analysis) and the **manual** workflow,
+>   in which you run the exported requests in your own Claude Code session and import the results.
+>
+> **Real inference is disabled.** The optional local Claude Code and API adapters are implemented
+> but off by default, and they were tested only against local stand-ins, never a live service. The
+> default metered spending authorization is USD 0. SAFE makes no claim that Anthropic has approved
+> its integration.
+>
+> AI findings are *suspected* or *source-supported*, never verified, and carry no CVSS. There is
+> no dynamic testing (M5) and no gate verdict (M7): every assessment ends with
+> `security_verdict = NOT_ASSESSED`. Detection has been measured only on SAFE's synthetic fixtures.
+> See [docs/milestone-roadmap.md](docs/milestone-roadmap.md).
 
 ## What SAFE will do
 
@@ -67,9 +79,13 @@ Naming: product **SAFE**, command `safe`, web interface **SAFE Console**, Python
 | M1 implementation | [docs/m1-implementation.md](docs/m1-implementation.md) |
 | M2 implementation (standards engine, amendment schemas) | [docs/m2-implementation.md](docs/m2-implementation.md) |
 | M3 implementation (sandboxed static scanners) | [docs/m3-implementation.md](docs/m3-implementation.md) |
+| M4 implementation (AI engine, providers, disclosure, billing) | [docs/m4-implementation.md](docs/m4-implementation.md) |
+| AI billing policy / AI data-disclosure policy | [docs/ai-billing-policy.md](docs/ai-billing-policy.md) · [docs/ai-data-disclosure-policy.md](docs/ai-data-disclosure-policy.md) |
+| M5 isolation architecture (design) | [docs/m5-isolation-architecture.md](docs/m5-isolation-architecture.md) |
+| AC-M3-11 owner review (copy-ready) | [docs/ac-m3-11-owner-review.md](docs/ac-m3-11-owner-review.md) |
 | Scanner inventory | [docs/scanner-inventory.md](docs/scanner-inventory.md) |
-| CLI reference (M1) | [docs/cli-reference.md](docs/cli-reference.md) |
-| Local API (M1) | [docs/local-api.md](docs/local-api.md) |
+| CLI reference (M1–M4) | [docs/cli-reference.md](docs/cli-reference.md) |
+| Local API (M1–M4) | [docs/local-api.md](docs/local-api.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Known limitations | [docs/known-limitations.md](docs/known-limitations.md) |
 | Targets, testing policies, exploit approvals (design) | [docs/targets-and-testing-policies.md](docs/targets-and-testing-policies.md) |

@@ -85,7 +85,8 @@ flowchart LR
 - **Dependencies:** owner decision D3 (plan/spend) before any real-model contract test.
 - **Amendment:** model proposals for runtime tests and validation (schema-validated, recorded, not
   executed); permission-escalation detection.
-- **Acceptance:** AC-M4-01…08, AC-M4-09/10.
+- **Acceptance:** AC-M4-01…08, AC-M4-09/10, AC-M4-11…15 (added at M4).
+- **Status (2026-12-02):** implemented; at the acceptance gate. Real inference disabled; AC-M4-01 partial and AC-M4-08 not measured (see m4-implementation.md).
 
 ## M5 — AI-directed dynamic assessment engine
 
@@ -161,7 +162,7 @@ flowchart LR
 |---|---|---|---|
 | D1 | Naming | — | **Decided 2026-12-01:** SAFE / `safe` / SAFE Console; distribution `safe-assessment-framework`, import `safe_framework`; repository `audiophreak/safe`; workspace migration deferred (ADR-0001) |
 | D2 | Licence | — | **Decided 2026-12-01:** Apache-2.0 (ADR-0010); third-party licences reviewed separately |
-| D3 | Claude account/plan and paid-usage authorization | **Deferred to M4** | No billable model calls in M1; fail-closed billing requirements BILL-01…08 (ADR-0016) |
+| D3 | Claude account/plan and paid-usage authorization | **Decided in the M4 assignment** (preferences; USD 0 default; no live inference during M4) | ADR-0023, ai-billing-policy |
 | D4 | Scanner installation method and timing (Homebrew formulae listed in `packaging/Brewfile.scanners`) | M3 start | Owner installs mandatory tier at M3 start |
-| D5 | Claude subscription integration policy | **Unresolved; decided at the M4 gate** | Provider-independent design (INT-01…04); no claim of provider approval; no credential handling (ADR-0016) |
+| D5 | Claude subscription integration policy | **Open at the M4 gate:** enabling `claude_code`/`anthropic_api` | Provider-independent engine implemented; fake and manual operational; no claim of provider approval; no credential handling (ADR-0022) |
 | D6 | Publication of the repository | M9 | After public-release checks pass |

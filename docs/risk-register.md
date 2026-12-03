@@ -44,10 +44,18 @@ residual risk).
 | R-33 | False negatives presented as assurance | Quality | 2 | 3 | 6 high | Clean scans never yield PASS for partial checks; ground truth measured on fixtures only; NOT_ASSESSED verdict | TOOL-02, EVD-06 | M3+ | mitigated |
 | R-34 | Target-controlled scanner configuration or suppressions hide findings | Security | 3 | 3 | 9 high | Explicit SAFE configs, `--disable-nosem`, `--ignore-gitleaks-allow`, `--ignore-nosec`, `--norc`, hard-linked view without `.gitleaksignore`; fixture proves each | ADR-0020 | M3 | mitigated |
 | R-35 | A sandboxed tool escapes supervision (detached process) | Security | 1 | 3 | 3 low | Job token sweep, process-group kill, descendant scanning; documented residual (environment cleared + detached) | ADR-0020 | M3 | open |
+| R-36 | Target content steers a model (prompt injection) toward false negatives or unsafe proposals | Security | 3 | 2 | 6 high | Target material only inside delimited data blocks; delimiter neutralization; agent files excluded; injection markers recorded; models have no tools; proposals recorded/denied; findings decided by engine rules and challenge | ADR-0022, AI-08/12 | M4 | mitigated (detection of subtle injection not measured) |
+| R-37 | Confidential source or secrets disclosed to a provider | Privacy | 2 | 3 | 6 high | Disabled by default per target; exclusions; redaction incl. every scanner-flagged secret line; manifest approval bound to hash; manual bundles private and recorded; ZDR targets fake-only | ADR-0022, AI-09/10 | M4 | mitigated (redaction is pattern-based; unknown secret formats may pass) |
+| R-38 | Unexpected spend through subscription usage credits or API billing | Financial | 2 | 2 | 4 medium | Default USD 0; subscription treated as metered; upper-bound pre-authorization; ledger; unknown outcomes charged; no fallback | ADR-0023, BILL-01…09 | M4 | mitigated (SAFE-side estimates only; no provider-enforced cap) |
+| R-39 | Model claims treated as verified vulnerabilities or as assurance | Assurance | 2 | 3 | 6 high | Status by engine rules; citations verified; no verified status or CVSS from AI; NOT_ASSESSED verdict; reports say "suspected" | AI-12, EVD-06/07 | M4/M7 | mitigated |
+| R-40 | Silent model substitution (provider fallback, alias drift) | Assurance | 2 | 2 | 4 medium | Effective-model check per response; `--fallback-model`/server fallbacks never used; manual imports with a different declared model refused | BILL-05/06, AI-07 | M4 | mitigated (manual workflow relies on the operator's declaration) |
+| R-41 | Using a subscription-backed Claude Code adapter conflicts with provider terms | Compliance | 2 | 2 | 4 medium | Adapter disabled; unmodified binary under the owner's own login only; no credential handling; no approval claimed; owner decides at the M4 gate (D5) | INT-01…03 | M4 gate | open (owner decision) |
+| R-42 | Provider-side data retention exceeds the target's requirement | Privacy | 2 | 2 | 4 medium | Retention requirement per target; Fable 5.2 never for ZDR; no ZDR promise for any real provider | AI-09 | M4 | mitigated |
 
 ## Review log
 
 | Date | Change |
 |---|---|
 | 2026-12-01 | Register created with R-01…R-20 for the targets/testing-policy amendment and existing M0/M1 risks |
+| 2026-12-02 | R-36…R-42 added for the M4 AI engine (injection, disclosure, spend, over-trust, substitution, provider terms, retention); R-03 treatment partly implemented (proposals denied and logged in M4)
 | 2026-12-02 | R-21…R-23 added (network destinations, environment lifecycle, isolation proportionality) with the owner's additional requirements |

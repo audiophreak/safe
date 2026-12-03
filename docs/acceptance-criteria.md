@@ -84,18 +84,27 @@ Measurable criteria per milestone. "Evidence" names what the owner reviews at th
 
 ## M4
 
-| ID | Criterion |
-|---|---|
-| AC-M4-01 | Fake-adapter contract suite green; recorded real stream fixtures parsed |
-| AC-M4-02 | With an unavailable model → phase WAITING_FOR_APPROVAL; no fallback flag ever passed (argv assertion) |
-| AC-M4-03 | Effective model recorded from provider events; mismatch → `model_unverified` pause |
-| AC-M4-04 | Injection fixture: hooks/MCP/CLAUDE.md in target are not loaded (verified by sentinel side effects absent); no tool outside allowlist invoked |
-| AC-M4-05 | AI view excludes agent config files and redacts planted secrets (100 %) |
-| AC-M4-06 | Budget ledger stops turns at cap; spend-class gating blocks credit-billed models unless authorized |
-| AC-M4-07 | Cancel during a streaming turn terminates the `claude` process group within 10 s |
-| AC-M4-08 | Standard depth on fixtures meets Standard recall threshold (≥ 70 %) |
-| AC-M4-09 | Model proposals for runtime tests/validation are schema-validated and recorded but not executed in M4; proposals requesting broader permissions are denied and logged as security events (fake-model scripted suite) |
-| AC-M4-10 | Model output asserting approval or confirmation never creates an approval record or changes verification status |
+Status column added at the M4 gate (2026-12-02). Evidence: [m4-implementation.md](m4-implementation.md) §4.
+"Local" means synthetic fixtures, the offline fake provider, the manual workflow, a local stub
+executable or an SDK-shaped fake client. **No live provider was used.**
+
+| ID | Criterion | Status (2026-12-02) |
+|---|---|---|
+| AC-M4-01 | Fake-adapter contract suite green; recorded real stream fixtures parsed | **Partial.** The fake/manual contract suite is green. Synthetic protocol fixtures shaped like Claude Code's documented result object are parsed. *Recorded real* fixtures need an authorized live run, so this part is not met |
+| AC-M4-02 | With an unavailable model → phase WAITING_FOR_APPROVAL; no fallback flag ever passed (argv assertion) | **Met (local).** The session waits; only the requested model was called; there are argv and API-kwargs assertions |
+| AC-M4-03 | Effective model recorded from provider events; mismatch → `model_unverified` pause | **Met (local).** The response is discarded and a security event is recorded |
+| AC-M4-04 | Injection fixture: hooks/MCP/CLAUDE.md in target are not loaded (verified by sentinel side effects absent); no tool outside allowlist invoked | **Met (local).** Sentinel absent from every request; no sentinel file created; Claude Code runs with `--safe-mode`, `--strict-mcp-config`, `--tools ""` and an empty cwd (stub-verified) |
+| AC-M4-05 | AI view excludes agent config files and redacts planted secrets (100 %) | **Met (local).** All planted secrets absent from requests, bundles and manifests |
+| AC-M4-06 | Budget ledger stops turns at cap; spend-class gating blocks credit-billed models unless authorized | **Met (local).** Per-assessment, monthly and request limits; subscription treated as metered; default USD 0 |
+| AC-M4-07 | Cancel during a streaming turn terminates the `claude` process group within 10 s | **Met against a local stub process group** (not the real binary). Provider-side cancellation is not guaranteed |
+| AC-M4-08 | Standard depth on fixtures meets Standard recall threshold (≥ 70 %) | **Not measured.** Recall of a real model needs authorized inference. The fake provider is a pattern stub, and its numbers are not presented as AI recall |
+| AC-M4-09 | Model proposals for runtime tests/validation are schema-validated and recorded but not executed in M4; proposals requesting broader permissions are denied and logged as security events (fake-model scripted suite) | **Met (local)** |
+| AC-M4-10 | Model output asserting approval or confirmation never creates an approval record or changes verification status | **Met (local).** Schema refuses such fields; the database refuses "verified" status and AI CVSS |
+| AC-M4-11 | (added) Per-target disclosure policy gates every provider; ZDR targets accept only the offline fake; Fable 5.2 never for ZDR | **Met (local)** |
+| AC-M4-12 | (added) Approval bound to the disclosure-manifest hash; any change to snapshot, policy, routes or context blocks transmission | **Met (local)** |
+| AC-M4-13 | (added) Manual workflow: export → import round trip with provenance; refuses model substitution, duplicates, foreign sessions, wrong nonces, symlinked files | **Met (local)** |
+| AC-M4-14 | (added) Citations verified against transmitted chunks; duplicates merged; conflicts flagged; independent challenge decides source-supported vs challenge-rejected | **Met (local)** |
+| AC-M4-15 | (added) Crash and cancellation recovery: completed units are not re-run; in-flight requests stay charged at their upper bound | **Met (local)** |
 
 ## M5
 

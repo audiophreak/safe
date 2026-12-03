@@ -1,4 +1,4 @@
-# Known limitations and open security concerns (M1–M3)
+# Known limitations and open security concerns (M1–M4)
 
 Status as of 2026-12-02. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
@@ -16,15 +16,43 @@ claim. Items marked **[future]** are planned for a later milestone.
    Residual limits per ADR-0020: file metadata is readable, memory is uncapped, and a process that
    clears its environment and detaches can escape the sweep. On other platforms scanners stay
    disabled.
-1b. **Coverage gaps by design (M3):** no Git-history secret scanning, no container OS-package
-   vulnerability matching (SBOM only), no OSV scanning of images, no IaC rules (Terraform or
-   Kubernetes), no Xcode analyzer (it would build the target). The offline vulnerability database is
-   a dated snapshot.
-2. **No real model provider.** Only the offline fake provider exists; billing rules are enforced
-   in code but only exercised with synthetic configurations. Provider-side usage observation,
-   ledgers and cancellation guarantees are M4 (LC-12). **[future]**
-3. **Approvals** (`WAITING_FOR_APPROVAL`, `safe approve/reject`) exist in the state machine only;
-   no M1 code path requests an approval. **[future: M4/M5]**
+1b. **Coverage gaps by design (M3):**
+   - No Xcode analyzer (it would build the target).
+   - The offline vulnerability database is a dated snapshot.
+   - Retained as explicit requirements, which must be implemented before the first operational
+     assessment of the corresponding target type:
+     - **TOOL-04**: Git-history secret scanning;
+     - **TOOL-05**: container OS-package vulnerability matching, OSV scanning of images, and IaC
+       rules (Terraform, Kubernetes, Dockerfile, compose).
+2. **AI review (M4) has never run against a live model.**
+   - Operational providers: the offline **fake** provider (a deterministic pattern stub, labelled
+     SIMULATED, not AI analysis) and the **manual** owner-operated workflow.
+   - The **Claude Code** and **API** adapters are implemented but disabled. They were tested only
+     against a local stub executable and an SDK-shaped fake client, which is not live validation.
+     The API adapter also needs the official SDK, which is not a SAFE dependency in M4.
+   - Not measured: real-model recall (AC-M4-08), behaviour on real Claude Code output streams
+     (AC-M4-01, second half), and structured-output schema compatibility with each provider.
+2a. **AI trust boundary residuals.**
+   - Redaction is pattern-based, so unknown secret formats can pass. The **scanner-flagged** lines
+     are always redacted.
+   - Injection markers are heuristic. Subtle injection that misleads a model is not detected; it can
+     cause false negatives, but it cannot grant authority.
+   - Citations prove only that the quoted text exists at the cited lines, not that the weakness is
+     real.
+   - The manual workflow cannot verify which model answered.
+   - Provider-side cancellation of an in-flight request is not guaranteed (LC-12). The local Claude
+     Code process group is terminated; an API request ends at its timeout.
+   - USD limits are SAFE estimates, never provider-enforced caps, and SAFE has no billing
+     reconciliation (`verified_billed_usd` is always empty).
+   - Provider retention terms apply (Fable 5.2: 30 days, no ZDR).
+   - Not implemented in M4: attack-chain analysis, requirement-level (ASVS) verification and
+     remediation verification. AI findings are never "verified" and carry no CVSS.
+3. **Assessment-level approvals** (`WAITING_FOR_APPROVAL`, `safe approve/reject`) exist in the
+   state machine only; no code path requests one. AI sessions (M4) have their own approvals:
+   - disclosure-manifest approval;
+   - an owner decision after budget, authorization or model-availability stops.
+
+   Exploit-validation approvals remain M5. **[future: M5]**
 4. **Snapshots** contain committed content only; Git LFS objects are snapshotted as pointer files;
    submodules are recorded but not fetched; symlinks are recorded but not materialized.
 5. **Temporary console page** (`/`) is an M1 monitoring aid, not the SAFE Console. **[future: M6]**
