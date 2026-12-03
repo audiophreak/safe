@@ -4,27 +4,39 @@
 deterministic security tooling, advanced AI reasoning, adaptive dynamic testing, threat modeling,
 and standards-based security verification through a unified web console and CLI.**
 
-> **Status: M5 (dynamic assessment engine) — at the owner acceptance gate.**
->
-> What works today:
->
-> - Sandboxed static scans (`safe assess TARGET --static`).
-> - AI sessions with the offline fake or manual provider (`safe ai …`). **Real inference is
->   disabled**, and SAFE makes no claim that Anthropic has approved its integration.
-> - Dynamic testing of **SAFE-built, verified, disposable container replicas** of web/API targets
->   (`safe dynamic …`):
->   - every action is a typed operation checked by an independent policy engine (P1–P5);
->   - exploit validations wait for a per-action owner approval (`safe approvals …`);
->   - adaptive proposals come from a deterministic **synthetic** provider.
->
-> Not available:
->
-> - browser checks and ZAP (not installed);
-> - native macOS runtime testing (needs a disposable macOS VM);
-> - gate verdicts (M7): every assessment stays `security_verdict = NOT_ASSESSED`.
->
-> Detection has been measured only on SAFE's synthetic fixtures. See
-> [docs/milestone-roadmap.md](docs/milestone-roadmap.md).
+> [!WARNING]
+> **SAFE is under active development and is not released.** Version `0.1.0.dev1` is pre-release
+> software. It is not production-ready, its interfaces may change, and no formal release (v1.0)
+> exists. Progress and every open acceptance exception are tracked in
+> [PROJECT-STATUS.md](PROJECT-STATUS.md).
+
+**Status: milestone M7 (reporting and release governance) in progress.** M1–M5 accepted or
+conditionally accepted; M6 (SAFE Console) conditionally accepted.
+
+What works today, locally on macOS (Apple silicon):
+
+- Sandboxed static scans: `safe assess TARGET --static`.
+- AI sessions with the offline fake or manual provider (`safe ai …`).
+  - **Real inference is disabled.**
+  - SAFE makes no claim that Anthropic has approved its integration.
+- Dynamic testing of **SAFE-built, verified, disposable container replicas** of web/API targets
+  (`safe dynamic …`):
+  - P1–P5 policy enforcement;
+  - per-action owner approvals;
+  - HTTPS replicas with explicit test trust;
+  - containerised browser and OWASP ZAP operations.
+- The SAFE Console: a local web UI on loopback (`safe console`).
+
+Not available or not yet validated:
+
+- native macOS runtime testing (needs a disposable macOS VM);
+- live AI providers;
+- Linux support: hosted CI runs the test suite on Linux, but Linux is not a supported platform
+  until that validation is complete.
+
+Detection has been measured only on SAFE's synthetic fixtures. See
+[docs/milestone-roadmap.md](docs/milestone-roadmap.md) and
+[docs/known-limitations.md](docs/known-limitations.md).
 
 ## What SAFE will do
 
