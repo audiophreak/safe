@@ -50,6 +50,8 @@ EVENT_TYPES = frozenset(
         "dynamic",
         "approval",
         "runtime",
+        "settings",
+        "governance",
     }
 )
 MAX_PAYLOAD_BYTES = 16 * 1024

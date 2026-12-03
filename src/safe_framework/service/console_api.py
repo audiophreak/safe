@@ -551,15 +551,23 @@ def register(app: FastAPI, engine: Engine, *, actor: Any, port: int) -> None:
     def settings() -> dict[str, Any]:
         cfg = engine.config
         return {
-            "read_only": True,
-            "how_to_change": "edit config.yaml in SAFE's state directory or use the CLI (`safe tools`, `safe ai`, "
-            "`safe runtime tools`); the console does not change configuration in M6",
+            "read_only": False,
+            "editable_in_console": [
+                "ai.routes (provider, model, effort per role)",
+                "concurrency limits",
+                "runtime.keep_awake",
+                "governance.owner_identity",
+            ],
+            "how_to_change": "the console edits only the settings listed as editable (validated by the backend); "
+            "provider enablement, budgets, billing, network, registration roots and the release policy file are "
+            "changed in config.yaml in SAFE's state directory or with the CLI",
             "service": cfg.service.model_dump(mode="json"),
             "storage": cfg.storage.model_dump(mode="json"),
             "concurrency": cfg.concurrency.model_dump(mode="json"),
             "supervision": cfg.supervision.model_dump(mode="json"),
             "targets": cfg.targets.model_dump(mode="json"),
             "runtime": cfg.runtime.model_dump(mode="json"),
+            "governance": cfg.governance.model_dump(mode="json"),
             "ai": {
                 "enabled_providers": list(cfg.ai.enabled_providers),
                 "routes": {k: v.model_dump() for k, v in cfg.ai.routes.items()},
@@ -615,7 +623,7 @@ def register(app: FastAPI, engine: Engine, *, actor: Any, port: int) -> None:
     # ---------------------------------------------------------------- dynamic sessions (console actions)
     @app.post("/api/v1/dynamic/sessions", status_code=201)
     def dynamic_start(body: DynamicStartBody, request: Request) -> dict[str, Any]:
-        from safe_framework.runtime.docker import Docker
+        from safe_framework.runtime.docker import optional_docker
         from safe_framework.runtime.spec import RuntimeSpec
         from safe_framework.schemas.common import PolicyLevel
         from safe_framework.schemas.manifest_v2 import AuthorizationManifestV2
@@ -633,7 +641,7 @@ def register(app: FastAPI, engine: Engine, *, actor: Any, port: int) -> None:
             spec=spec,
             manifest=manifest,
             policy=PolicyLevel(body.policy),
-            docker=Docker(engine.config.runtime.docker_executable),
+            docker=optional_docker(engine.config.runtime.docker_executable),
             actor=actor(request),
         )
 
@@ -648,20 +656,20 @@ def register(app: FastAPI, engine: Engine, *, actor: Any, port: int) -> None:
 
     @app.post("/api/v1/dynamic/sessions/{session_id}/finish")
     def dynamic_finish(session_id: str, request: Request) -> dict[str, Any]:
-        from safe_framework.runtime.docker import Docker
+        from safe_framework.runtime.docker import optional_docker
 
         _check_prefixed(session_id, "dyn")
         return dyn_session.finish_session(
-            engine, session_id, actor=actor(request), docker=Docker(engine.config.runtime.docker_executable)
+            engine, session_id, actor=actor(request), docker=optional_docker(engine.config.runtime.docker_executable)
         )
 
     @app.post("/api/v1/dynamic/sessions/{session_id}/resume")
     def dynamic_resume(session_id: str, request: Request) -> dict[str, Any]:
-        from safe_framework.runtime.docker import Docker
+        from safe_framework.runtime.docker import optional_docker
 
         _check_prefixed(session_id, "dyn")
         return dyn_session.resume_session(
-            engine, session_id, actor=actor(request), docker=Docker(engine.config.runtime.docker_executable)
+            engine, session_id, actor=actor(request), docker=optional_docker(engine.config.runtime.docker_executable)
         )
 
 

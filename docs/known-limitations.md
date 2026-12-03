@@ -1,14 +1,14 @@
-# Known limitations and open security concerns (M1–M5)
+# Known limitations and open security concerns (M1–M7)
 
-Status as of 2026-12-02. Each item states what is true today; none is hidden behind a capability
+Status as of 2026-12-03. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
 
 ## Capability limitations
 
 1. **Static analysis only (M3).** `--static` runs sandboxed deterministic scanners (secrets, SCA,
-   SAST, SBOM, macOS/shell/launchd configuration checks). There is no AI review (M4), no dynamic
-   testing (M5) and no gate verdict (M7): outcomes are `COMPLETED_WITH_LIMITATIONS` with
-   `security_verdict = NOT_ASSESSED`. Detection was measured only on SAFE's synthetic fixtures
+   SAST, SBOM, Git-history secrets (M7), macOS/shell/launchd configuration checks). AI review (M4)
+   and dynamic testing (M5) are separate sessions. Release decisions are evaluated on demand
+   (`safe gate`, M7); the stored outcome field stays `NOT_ASSESSED`. Detection was measured only on SAFE's synthetic fixtures
    (m3-implementation §3), and no general detection rate is claimed. ASVS and other official
    requirements stay NOT TESTED (no official mapping); only SAFE-authored controls receive check
    results, and partial checks never yield PASS. **[future]**
@@ -19,11 +19,16 @@ claim. Items marked **[future]** are planned for a later milestone.
 1b. **Coverage gaps by design (M3):**
    - No Xcode analyzer (it would build the target).
    - The offline vulnerability database is a dated snapshot.
-   - Retained as explicit requirements, which must be implemented before the first operational
-     assessment of the corresponding target type:
-     - **TOOL-04**: Git-history secret scanning;
-     - **TOOL-05**: container OS-package vulnerability matching, OSV scanning of images, and IaC
-       rules (Terraform, Kubernetes, Dockerfile, compose).
+   - **TOOL-04** (Git-history secret scanning) is implemented in M7 (ADR-0032) for repository targets.
+     Artifact and image targets report it NOT TESTED. The view is limited to 256 MiB and 200,000 blobs;
+     truncation yields `partial`.
+   - **TOOL-05** stays a requirement, reassessed in M7, that must be met before the first operational
+     image or IaC assessment:
+     - the Syft SBOM is **not** matched to vulnerabilities;
+     - OSV-Scanner does not scan container images;
+     - there are no IaC rules (Terraform, Kubernetes, Dockerfile, compose).
+
+     Planned approach: offline OSV matching of the Syft CycloneDX SBOM (no new tool), then IaC rules.
 2. **AI review (M4) has never run against a live model.**
    - Operational providers: the offline **fake** provider (a deterministic pattern stub, labelled
      SIMULATED, not AI analysis) and the **manual** owner-operated workflow.
@@ -169,3 +174,31 @@ claim. Items marked **[future]** are planned for a later milestone.
     workflow is defined but has not run (push not authorized in this assignment).
 19. The M0 Fable probe (one `claude -p` call before metered usage was authorized) is recorded as a
     process deviation; whether it was billed could not be verified by SAFE.
+
+## M7 limitations (2026-12-03)
+
+- **Reports.**
+  - No PDF (it would need a substantial new dependency).
+  - SARIF validation uses the official schema from SAFE's toolchain; without it, exports record
+    "not performed".
+  - Shareable reports cannot recognise every private free-text identifier, so review them before sharing
+    (R-54).
+- **Release decisions** are evidence-bound and policy-bound statements about what was tested, not
+  assurance.
+  - The default policy requires complete verified coverage for an unqualified GO, so most real
+    assessments are CONDITIONAL GO at best. That is intentional.
+  - Synthetic test catalogs never count as verification.
+- **Governance audit chain.** It detects corruption and unsophisticated edits, but an attacker with write
+  access to both the database and SAFE's code can re-chain it (R-53). Exported chain heads anchor it
+  externally.
+- **Remediation verification** applies to later target versions only. Model-only findings cannot be verified
+  by re-running a model; they need deterministic or runtime evidence.
+- **Relay (R-48).** A same-user process with debugging or injection rights over SAFE remains outside the
+  defended boundary. The residual is not accepted; it awaits the owner's decision.
+- **Linux.** The scanner sandbox (Seatbelt) is macOS-only. Hosted CI on Linux skips every
+  sandbox-dependent test (reported as skipped). The self-test refuses a private home under Linux `/tmp`.
+  Linux is not a supported platform.
+- **Accessibility.** No formal WCAG audit of the console yet.
+- **Console.** UI-02 (architecture, profile and baseline review in the wizard) is not implemented. The visual
+  design is owner-accepted for v1.0 development; aesthetic refinements are deferred.
+

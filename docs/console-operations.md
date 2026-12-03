@@ -59,6 +59,29 @@ The Settings page can also stop the service (type `SHUTDOWN`). Runtime environme
 dynamic sessions are cleaned up by their executors. `safe runtime recover` removes any environment
 left by an interrupted session.
 
+## Pages added in M7
+
+- **Reports & release:**
+  - the release decision with every reason, policy id and hash;
+  - findings by evidence class and coverage with denominators;
+  - downloads (private or shareable; attachments with a sandbox CSP);
+  - *Save export with manifest*, *Verify integrity*;
+  - decision recording with the typed confirmation `RECORD <decision>`.
+- **Risk & remediation:**
+  - acceptances with their effective state (active, expired, revoked; review overdue);
+  - accepting a risk (all fields, typed `ACCEPT`), review and revocation;
+  - finding dispositions;
+  - remediation verification against a later re-assessment.
+- **New assessment:** per-discipline selection and additional targets with roles (an assessment group).
+- **Settings:** model, provider and reasoning effort per role, concurrency, keep-awake and owner identity,
+  all validated by the backend. Provider enablement, budgets, billing, network, registration roots and the
+  release policy file are never editable from the browser.
+- **Dynamic session:** scope panel with the selected, ceiling and effective policy, the P5 rules, the
+  production restriction and the manifest expiry.
+
+Governance writes through the API require the owner's console session (CSRF). The CLI bearer token cannot
+make them.
+
 ## What the console never does
 
 - It keeps no tokens, credentials or evidence in browser storage, and does not persist the theme.

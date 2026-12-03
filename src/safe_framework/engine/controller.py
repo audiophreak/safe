@@ -155,6 +155,9 @@ def create_assessment(
     allow_synthetic_catalogs: bool = False,
     applicability_profile: str | None = None,
     static: bool = False,
+    capabilities: Sequence[str] | None = None,
+    group_id: str | None = None,
+    role: str = "primary",
 ) -> tuple[sqlite3.Row, bool]:
     if simulate == static:
         raise PrerequisiteMissing(SIMULATION_REQUIRED, code="capability_unavailable")
@@ -170,6 +173,7 @@ def create_assessment(
         dep = Depth(depth)
     except ValueError as exc:
         raise ValidationFailed("depth must be quick, standard or deep") from exc
+    caps = _validate_selection(capabilities, role, group_id)
     if idempotency_key is not None and not KEY_RE.match(idempotency_key):
         raise ValidationFailed("idempotency key must match ^[A-Za-z0-9._:-]{1,128}$")
     conn = engine.conn()
@@ -201,6 +205,8 @@ def create_assessment(
             f"{target.id}|{commit}|{dep.value}|{mode}|{cfg_sha}|{man_sha}".encode()
             + (f"|catalogs={pins}".encode() if pins else b"")
             + (f"|profile={profile_sha256(profile)}".encode() if profile is not None else b"")
+            + (f"|capabilities={','.join(caps)}".encode() if caps is not None else b"")
+            + (f"|group={group_id}|role={role}".encode() if group_id else b"")
         ).hexdigest()
         key = idempotency_key or hashlib.sha256(f"{fingerprint}|{int(time.time() // 60)}".encode()).hexdigest()[:40]
         with write_tx(conn):
@@ -232,6 +238,12 @@ def create_assessment(
             pin_catalogs(conn, aid, catalog_rows)
             if profile is not None:
                 bind_profile(conn, aid, profile)
+            if caps is not None or group_id is not None or role != "primary":
+                conn.execute(
+                    "INSERT INTO assessment_selections(assessment_id, group_id, role, capabilities_json, created_at)"
+                    " VALUES (?,?,?,?,?)",
+                    (aid, group_id, role, json.dumps(caps) if caps is not None else None, now),
+                )
             conn.execute(
                 "INSERT INTO state_transitions(assessment_id, from_state, to_state, reason, actor, run_epoch,"
                 " created_at) VALUES (?,NULL,'CREATED','created',?,0,?)",
@@ -250,6 +262,9 @@ def create_assessment(
                     "commit": commit,
                     "catalogs": [f"{r['catalog_id']}@{r['version']}" for r in catalog_rows],
                     "applicability_profile": profile.profile_id if profile is not None else None,
+                    "capabilities": caps,
+                    "group_id": group_id,
+                    "role": role,
                 },
             )
             row = repo.get_assessment(conn, aid)
@@ -293,7 +308,7 @@ def plan_view(
             "reason": pp.reason,
             "scanners": [u.unit_key for u in pp.units],
         }
-        for pp in build_static_plan(dep)
+        for pp in build_static_plan(dep, frozenset(c.value for c in selected) if capabilities else None)
     ]
     return {
         "target": target.name,
@@ -313,6 +328,28 @@ def plan_view(
         "not_selected": sorted(c.value for c in set(Capability) - set(selected)),
         "phases": phases,
     }
+
+
+TARGET_ROLES = ("primary", "component", "dependency", "artifact", "container_image", "documentation", "related")
+GROUP_RE = re.compile(r"^grp_[A-Za-z0-9]{6,64}$")
+
+
+def _validate_selection(capabilities: Sequence[str] | None, role: str, group_id: str | None) -> list[str] | None:
+    from safe_framework.schemas.policy import Capability
+
+    if role not in TARGET_ROLES:
+        raise ValidationFailed(f"role must be one of {', '.join(TARGET_ROLES)}")
+    if group_id is not None and not GROUP_RE.match(group_id):
+        raise ValidationFailed("invalid assessment group id")
+    if capabilities is None:
+        return None
+    try:
+        caps = sorted({Capability(c).value for c in capabilities})
+    except ValueError as exc:
+        raise ValidationFailed(f"unknown testing discipline: {exc}") from exc
+    if not caps:
+        raise ValidationFailed("select at least one testing discipline")
+    return caps
 
 
 def _marks(items: object) -> str:

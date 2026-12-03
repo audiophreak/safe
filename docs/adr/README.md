@@ -30,6 +30,9 @@
 | [ADR-0026](0026-console-serving-and-csp.md) | SAFE Console served as a static export with per-page script-hash CSP | Accepted for M6 |
 | [ADR-0027](0027-relay-reachability-and-https-test-trust.md) | Relay-only reachability of isolated replicas and explicit per-environment HTTPS trust | Accepted for M6 (amends ADR-0024) |
 | [ADR-0028](0028-runtime-browser-and-zap-adapters.md) | Containerized browser (Playwright over CDP) and OWASP ZAP adapters for isolated replicas | Accepted for M6 |
+| [ADR-0029](0029-reporting-model-and-evidence-classes.md) | One canonical report document, five renderers and explicit evidence classes | Accepted for M7 |
+| [ADR-0030](0030-release-gate-and-risk-acceptance.md) | Deterministic release gate, auditable risk acceptance, owner-only governance | Accepted for M7 |
+| [ADR-0031](0031-relay-local-access-control.md) | Relay local access control (R-48) | Accepted for M7 |
+| [ADR-0032](0032-git-history-secret-scanning.md) | Git-history secret scanning without executing target-controlled content | Accepted for M7 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
-

@@ -28,6 +28,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "AI (adapters, engine, providers, budgets, disclosure)": ("adapters/", "ai/"),
     "runtime and dynamic (isolation, relay, TLS, tools, policy, approvals)": ("runtime/", "dynamic/"),
     "console and local API (routes, read models, serving)": ("service/",),
+    "reporting and governance (reports, gate, risk, remediation, audit)": ("reporting/", "governance/"),
 }
 #: Executed only as sandboxed subprocesses: exercised by tests but not measurable in-process.
 SUBPROCESS_ONLY = ("scanners/native_checks.py",)

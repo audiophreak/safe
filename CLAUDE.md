@@ -101,3 +101,16 @@ until the owner approves the migration in `docs/naming-and-migration.md`.
   terminal does not, and the difference hid a disclosure failure (docs/disclosure-failure-2026-12-03.md).
 - Synthetic secret-shaped test values are built with `tests.synthetic_secrets.assemble(...)`, never as
   concatenated literals: CPython constant-folds `"a" + "b"` into the `.pyc`.
+
+## Reporting and governance rules (M7)
+
+- Every report format renders the one canonical document (`reporting/build.py`). Never add format-specific
+  facts, and never render data from a target, tool, model or operator without escaping it for its format.
+- Evidence classes come only from engine statuses. Model agreement is never verification; never make
+  `model_corroborated` (or weaker) release-blocking or "verified".
+- Governance writes (risk acceptance, release decisions, dispositions, remediation verification, export
+  records) require an `OwnerActor` built only by CLI handlers or authenticated console sessions. AI, adapter,
+  dynamic and scanner code must never import `safe_framework.governance` (a test enforces this).
+- A risk acceptance never changes a finding or a control result. A fix is verified only by re-test evidence
+  on a changed version.
+- Reports and validation results are never uploaded automatically. Exports stay local (0700/0600).

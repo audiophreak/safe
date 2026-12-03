@@ -10,6 +10,7 @@ target content and never contact the network (the sandbox enforces both).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -327,6 +328,68 @@ def _raw(job: Job) -> dict[str, Path]:
         if p.is_file():
             out[name] = p
     return out
+
+
+class GitleaksHistoryAdapter(GitleaksAdapter):
+    """Secrets in Git history (M7): gitleaks over SAFE's read-only history view.
+
+    The view (``<assessment>/history``) holds every blob reachable from the pinned commit that is not in the
+    current tree, extracted by SAFE through hardened Git plumbing (no target hooks, filters, textconv or
+    configuration run). Gitleaks never touches the target repository: it scans a hard-linked copy of the view
+    in ``dir`` mode inside the scanner sandbox. Findings name the historical path(s) of the blob.
+    """
+
+    adapter_id = "gitleaks-history"
+
+    def _history(self, facts: TargetFacts) -> Path:
+        return facts.snapshot.parent / "history"
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
+        s = _scratch(job_dir)
+        (s / "gitleaks.toml").write_text("title = 'SAFE'\n[extend]\nuseDefault = true\n")
+        (s / "ignore").mkdir(exist_ok=True)
+        view = s / "view"
+        view.mkdir(exist_ok=True)
+        blobs = self._history(facts) / "blobs"
+        if blobs.is_dir():
+            for f in sorted(os.listdir(blobs)):
+                src = blobs / f
+                if not src.is_symlink() and src.is_file():
+                    os.link(src, view / f)
+
+    def supports(self, facts: TargetFacts) -> Support:
+        if not (self._history(facts) / "manifest.json").is_file():
+            return Support(False, "no Git history view (not a repository target, or secrets not selected); NOT TESTED")
+        return super().supports(facts)
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        result = super().interpret(job, res, facts)
+        try:
+            manifest = json.loads((self._history(facts) / "manifest.json").read_text())
+        except (OSError, ValueError):
+            return ScanResult(Outcome.TOOL_ERROR, "history manifest unreadable", raw_files=_raw(job))
+        names = manifest.get("blobs", {})
+        out = []
+        for f in result.findings:
+            blob = str(f.path or "")
+            hist_paths = names.get(blob) or ["(unnamed blob)"]
+            out.append(
+                dataclasses.replace(
+                    f,
+                    tool="gitleaks-history",
+                    title=f"Possible secret in Git history ({f.rule}): {hist_paths[0]}",
+                    path=f"history:{hist_paths[0]}@{blob[:12]}",
+                    detail={**(f.detail or {}), "history_blob": blob, "history_paths": hist_paths[:20]},
+                )
+            )
+        summary = manifest.get("summary", {})
+        coverage = {**dict(result.coverage), "history": summary}
+        reason = result.reason
+        outcome = result.outcome
+        if summary.get("truncated") and outcome in (Outcome.SUCCEEDED_CLEAN, Outcome.SUCCEEDED_FINDINGS):
+            outcome = Outcome.PARTIAL
+            reason = f"history view truncated at its limits: {summary.get('skipped')}"
+        return dataclasses.replace(result, findings=out, coverage=coverage, outcome=outcome, reason=reason)
 
 
 # ------------------------------------------------------------------------------------ osv
@@ -950,6 +1013,7 @@ NATIVE_CWE: dict[str, tuple[str, ...]] = {
 
 ADAPTERS: tuple[ScannerAdapterM3, ...] = (
     GitleaksAdapter(),
+    GitleaksHistoryAdapter(),
     OsvAdapter(),
     SyftAdapter(),
     SemgrepAdapter(),

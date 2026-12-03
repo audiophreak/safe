@@ -103,18 +103,41 @@ def build_plan(depth: Depth, simulation: SimulationConfig) -> list[PlannedPhase]
 
 #: Scanner adapters per phase and the depths that run them (scanner-strategy §5).
 STATIC_UNITS: dict[str, tuple[tuple[str, frozenset[Depth]], ...]] = {
-    "secrets": (("gitleaks", ALL),),
+    "secrets": (("gitleaks", ALL), ("gitleaks-history", ALL)),
     "dependencies": (("osv-scanner", ALL), ("syft", SD)),
     "sast": (("semgrep", ALL), ("shellcheck", ALL), ("bandit", SD)),
     "configuration": (("safe-native", ALL),),
 }
 
 
-def build_static_plan(depth: Depth) -> list[PlannedPhase]:
-    """Real deterministic scanning (M3). Depth changes only which scanners run (AC-M3-09)."""
+#: Static phase → the capability (testing discipline) it delivers (M7 per-discipline selection, UI-13).
+PHASE_CAPABILITY: dict[str, str] = {
+    "secrets": "secrets",
+    "dependencies": "sca",
+    "sast": "sast",
+    "configuration": "iac_config",
+}
+
+
+def build_static_plan(depth: Depth, capabilities: frozenset[str] | None = None) -> list[PlannedPhase]:
+    """Real deterministic scanning (M3). Depth changes only which scanners run (AC-M3-09).
+
+    ``capabilities`` (M7): the owner's discipline selection; ``None`` selects every applicable discipline. A
+    deselected scanner phase is planned without units and reported NOT TESTED (excluded by the owner)."""
     plan: list[PlannedPhase] = []
     for spec in PHASES:
         if depth not in spec.depths:
+            continue
+        cap = PHASE_CAPABILITY.get(spec.key)
+        if capabilities is not None and cap is not None and cap not in capabilities:
+            plan.append(
+                PlannedPhase(
+                    spec,
+                    "excluded",
+                    f"discipline {cap} excluded by the owner's selection for this assessment; NOT TESTED",
+                    (),
+                )
+            )
             continue
         if spec.kind == "builtin":
             plan.append(
@@ -149,10 +172,11 @@ def build_static_plan(depth: Depth) -> list[PlannedPhase]:
                     spec,
                     "not_available",
                     (
-                        "evidence validation is not available until M7 (findings are deduplicated when scan "
-                        "results are recorded); NOT TESTED"
+                        "findings are deduplicated when scan results are recorded; evidence classes, the release "
+                        "gate and reports are produced on demand after completion (`safe report`, `safe gate`, "
+                        "console Reports page; M7), not as a phase of this run"
                     )
-                    if spec.key == "evidence"
+                    if spec.key in ("evidence", "gate_report")
                     else f"{spec.title} is not available until {spec.planned_milestone}; NOT TESTED",
                     (),
                 )

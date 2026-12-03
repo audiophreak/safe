@@ -549,7 +549,7 @@ class EnvironmentManager:
             timeout=spec.request_timeout_seconds,
             resolver=resolver,
             limiter=limiter,
-            routes={origin: ("127.0.0.1", relay.listen_port)},
+            uds_routes={origin: relay.uds_path},
             tls=trust,
         )
 

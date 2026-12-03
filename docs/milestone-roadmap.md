@@ -116,6 +116,14 @@ flowchart LR
   + YAML custom), risk acceptance, remediation tracking + verification, evidence integrity verify.
 - **Amendment:** confirmation classes, validation states, production applicability, decision audit trail.
 - **Acceptance:** AC-M7-01…06, AC-M7-07…09.
+- **Status (2026-12-03):** implemented and validated locally on synthetic data. The milestone also delivered:
+  - Git-history secret scanning;
+  - R-48 relay hardening;
+  - the outstanding M6 console functionality;
+  - the persistent script-output standard;
+  - public repository publication.
+
+  At the acceptance gate; see m7-implementation.md.
 
 ## M8 — Framework validation
 

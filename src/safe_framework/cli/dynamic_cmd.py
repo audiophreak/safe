@@ -20,7 +20,7 @@ from safe_framework.dynamic import session as dyn
 from safe_framework.dynamic.correlate import correlate
 from safe_framework.dynamic.operations import OPERATIONS
 from safe_framework.errors import PrerequisiteMissing
-from safe_framework.runtime.docker import Docker
+from safe_framework.runtime.docker import Docker, optional_docker
 from safe_framework.runtime.environment import EnvironmentManager
 from safe_framework.runtime.images import image_status
 from safe_framework.runtime.macos import native_preflight, probe_native, vm_feasibility
@@ -195,7 +195,7 @@ def dyn_start(
         spec=dyn.load_spec(runtime_spec),
         manifest=dyn.load_manifest(manifest),
         policy=PolicyLevel(policy),
-        docker=Docker(eng.config.runtime.docker_executable),
+        docker=optional_docker(eng.config.runtime.docker_executable),
     )
     out(st, as_json, _print_session)
 
@@ -215,7 +215,7 @@ def dyn_run(
         signal.signal(s, lambda *_: cancel.cancel("interrupted by signal"))
     try:
         st = dyn.run_session(
-            eng, session, docker=Docker(eng.config.runtime.docker_executable), max_rounds=rounds, cancel=cancel
+            eng, session, docker=optional_docker(eng.config.runtime.docker_executable), max_rounds=rounds, cancel=cancel
         )
     finally:
         for s, h in old.items():
@@ -239,7 +239,11 @@ def dyn_list(assessment: Annotated[str | None, typer.Argument()] = None, as_json
 @handle
 def dyn_stop(session: Annotated[str, typer.Argument()], as_json: JsonOpt = False) -> None:
     eng = engine()
-    out(dyn.stop_session(eng, session, docker=Docker(eng.config.runtime.docker_executable)), as_json, _print_session)
+    out(
+        dyn.stop_session(eng, session, docker=optional_docker(eng.config.runtime.docker_executable)),
+        as_json,
+        _print_session,
+    )
 
 
 @dynamic_app.command("finish")
@@ -253,7 +257,11 @@ def dyn_finish(
     if not without_pending:
         raise PrerequisiteMissing("pass --without-pending to finish without the pending validations")
     eng = engine()
-    out(dyn.finish_session(eng, session, docker=Docker(eng.config.runtime.docker_executable)), as_json, _print_session)
+    out(
+        dyn.finish_session(eng, session, docker=optional_docker(eng.config.runtime.docker_executable)),
+        as_json,
+        _print_session,
+    )
 
 
 @dynamic_app.command("resume")
@@ -261,7 +269,11 @@ def dyn_finish(
 def dyn_resume(session: Annotated[str, typer.Argument()], as_json: JsonOpt = False) -> None:
     """Resume an interrupted session on a freshly provisioned replica (old approvals no longer bind)."""
     eng = engine()
-    out(dyn.resume_session(eng, session, docker=Docker(eng.config.runtime.docker_executable)), as_json, _print_session)
+    out(
+        dyn.resume_session(eng, session, docker=optional_docker(eng.config.runtime.docker_executable)),
+        as_json,
+        _print_session,
+    )
 
 
 @dynamic_app.command("correlate")

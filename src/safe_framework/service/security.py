@@ -60,6 +60,8 @@ PUBLIC_POST = ("/auth/launch",)
 #: Static console files (page shells, scripts, styles) carry no data: every datum comes from authenticated APIs.
 _CONSOLE_ASSET = re.compile(r"^/[A-Za-z0-9._~/-]{0,200}$")
 CSP_HASHES_HEADER = b"x-safe-csp-script-hashes"
+#: Internal response marker: the gateway prepends ``sandbox`` to the CSP (report downloads). Never sent out.
+CSP_SANDBOX_HEADER = b"x-safe-csp-sandbox"
 _CSP_HASHES = re.compile(r"^(?:'sha256-[A-Za-z0-9+/]{43}=' ?){0,64}$")
 
 CSP = (
@@ -369,17 +371,17 @@ class SecurityGateway:
                 started = True
                 raw = list(msg.get("headers", []))
                 hashes = next((v.decode("latin-1") for k, v in raw if k.lower() == CSP_HASHES_HEADER), "")
+                # A route may only make the policy stricter: the internal marker prepends "sandbox" (downloads).
+                sandbox = any(k.lower() == CSP_SANDBOX_HEADER for k, _ in raw)
                 hdrs = [
                     (k, v)
                     for k, v in raw
                     if not k.lower().startswith(b"access-control-")
                     and k.lower() not in {h for h, _ in SECURITY_HEADERS}
-                    and k.lower() != CSP_HASHES_HEADER
+                    and k.lower() not in (CSP_HASHES_HEADER, CSP_SANDBOX_HEADER)
                 ]
-                sec = [
-                    (h, csp_with_hashes(hashes).encode() if h == b"content-security-policy" else v)
-                    for h, v in SECURITY_HEADERS
-                ]
+                csp = ("sandbox; " if sandbox else "") + csp_with_hashes(hashes)
+                sec = [(h, csp.encode() if h == b"content-security-policy" else v) for h, v in SECURITY_HEADERS]
                 msg["headers"] = [*hdrs, *sec]
             await send(msg)
 

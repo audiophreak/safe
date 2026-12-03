@@ -120,6 +120,7 @@ def test_quick_depth_detects_all_deterministic_ground_truth(engine: Engine, tool
     outcomes = {r["adapter_id"]: r["outcome"] for r in doc["scanner_runs"]}
     assert outcomes == {
         "gitleaks": "succeeded_findings",
+        "gitleaks-history": "succeeded_clean",  # M7: single-commit fixture, no historical blobs
         "osv-scanner": "succeeded_findings",
         "semgrep": "succeeded_findings",
         "shellcheck": "succeeded_findings",

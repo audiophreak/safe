@@ -328,3 +328,144 @@ def create_tree_snapshot(
     atomic_write_private(assessment_dir / MANIFEST_NAME, json.dumps(manifest, sort_keys=True).encode())
     make_read_only(snap)
     return SnapshotResult(digest, files, total, entries, skipped)
+
+
+# ------------------------------------------------------------------------------ Git history view (M7)
+HISTORY_DIR = "history"
+HISTORY_MAX_BYTES = 256 * 1024 * 1024
+HISTORY_MAX_BLOBS = 200_000
+
+
+@dataclass
+class HistoryView:
+    commits: int
+    blobs_total: int
+    blobs_staged: int
+    bytes_staged: int
+    skipped: dict[str, int]
+    truncated: bool
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "commits": self.commits,
+            "historical_blobs": self.blobs_total,
+            "staged": self.blobs_staged,
+            "bytes_staged": self.bytes_staged,
+            "skipped": self.skipped,
+            "truncated": self.truncated,
+        }
+
+
+def create_history_view(
+    repo: Path,
+    commit: str,
+    assessment_dir: Path,
+    quota: QuotaTracker,
+    max_file_bytes: int,
+    *,
+    max_total_bytes: int = HISTORY_MAX_BYTES,
+) -> HistoryView:
+    """Stage every blob reachable from ``commit`` that is **not** in the snapshot, for secret scanning.
+
+    Read only through hardened Git plumbing on the object database (``rev-list --objects`` and
+    ``cat-file --batch`` with system/global configuration, hooks, fsmonitor, protocols and replace objects
+    disabled): no checkout, no diff/textconv/filters, no repository-configured program runs. Blobs are
+    written as ``blobs/<id>`` with a manifest mapping each blob to the historical paths that named it. The
+    view is limited (bytes, blob count, per-file size) and made read-only; truncation is recorded, never
+    hidden.
+    """
+    hist = assessment_dir / HISTORY_DIR
+    if os.path.lexists(hist):
+        raise IntegrityViolation("history directory already exists")
+    os.mkdir(hist, PRIVATE_DIR_MODE)
+    os.mkdir(hist / "blobs", PRIVATE_DIR_MODE)
+    current = {t[2] for t in _ls_tree(repo, commit) if t[1] == "blob"}
+    res = subprocess.run(
+        [*git_base_args(repo), "rev-list", "--objects", "--no-object-names", commit],
+        capture_output=True,
+        env=git_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=600,
+        check=False,
+    )
+    named = subprocess.run(
+        [*git_base_args(repo), "rev-list", "--objects", commit],
+        capture_output=True,
+        env=git_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=600,
+        check=False,
+    )
+    commits = subprocess.run(
+        [*git_base_args(repo), "rev-list", "--count", commit],
+        capture_output=True,
+        env=git_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=600,
+        check=False,
+    )
+    if res.returncode != 0 or named.returncode != 0 or commits.returncode != 0:
+        raise ValidationFailed("git rev-list failed for the pinned commit")
+    paths: dict[str, set[str]] = {}
+    for line in named.stdout.decode("utf-8", "surrogateescape").splitlines():
+        obj, _, name = line.partition(" ")
+        if name:
+            paths.setdefault(obj, set()).add(name[:500])
+    candidates = [o for o in res.stdout.decode().split() if o not in current]
+    proc = subprocess.Popen(
+        [*git_base_args(repo), "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=git_env(),
+    )
+    out, _ = proc.communicate("\n".join(candidates).encode() + b"\n", timeout=600)
+    blobs = []
+    for line in out.decode().splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] == "blob":
+            blobs.append((parts[0], int(parts[2])))
+    skipped = {"larger_than_file_limit": 0, "budget_exhausted": 0, "count_limit": 0}
+    staged = 0
+    total = 0
+    truncated = False
+    manifest: dict[str, list[str]] = {}
+    reader = subprocess.Popen(
+        [*git_base_args(repo), "cat-file", "--batch"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=git_env(),
+    )
+    try:
+        for obj, size in sorted(blobs):
+            if size > max_file_bytes:
+                skipped["larger_than_file_limit"] += 1
+                continue
+            if staged >= HISTORY_MAX_BLOBS:
+                skipped["count_limit"] += 1
+                truncated = True
+                continue
+            if total + size > max_total_bytes:
+                skipped["budget_exhausted"] += 1
+                truncated = True
+                continue
+            quota.charge(size)
+            data = _read_blob(reader, obj, max_file_bytes)
+            write_contained(hist / "blobs", obj, data, mode=0o600)
+            manifest[obj] = sorted(paths.get(obj, set()))
+            staged += 1
+            total += len(data)
+    finally:
+        if reader.stdin is not None:
+            reader.stdin.close()
+        reader.wait(timeout=30)
+        if reader.stdout is not None:
+            reader.stdout.close()
+    view = HistoryView(int(commits.stdout.strip() or 0), len(blobs), staged, total, skipped, truncated)
+    atomic_write_private(
+        hist / "manifest.json",
+        json.dumps({"commit": commit, "summary": view.summary(), "blobs": manifest}, sort_keys=True).encode(),
+    )
+    make_read_only(hist)
+    return view

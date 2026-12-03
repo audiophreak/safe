@@ -104,6 +104,10 @@ def static_assessment(
     key: str | None = None,
 ) -> str:
     """Static assessment with no scanner tools installed (all scanners NOT TESTED) — fast and offline."""
+    from safe_framework.scanners.sandbox import sandbox_available
+
+    if (why := sandbox_available()) is not None:  # e.g. Linux CI: reported as SKIPPED, never as passed
+        pytest.skip(f"static assessments need the scanner sandbox: {why}")
     empty = tmp_path / "no-tools"
     empty.mkdir(exist_ok=True)
     monkeypatch.setenv(ENV_TOOLS_DIR, str(empty))

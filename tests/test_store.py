@@ -97,7 +97,7 @@ def test_checksum_drift_and_newer_schema_refused(tmp_path: Path, request: pytest
     conn.execute("INSERT INTO schema_migrations VALUES (99, 'future', 'x', 'now')")
     with pytest.raises(StateCorruption, match="newer"):
         migrate(conn, backups_dir=None)
-    assert LATEST_VERSION == 6  # M1 schema, M2 catalogs, M2 profiles/uncertainty, M3 scanners/findings, M4 AI, M5
+    assert LATEST_VERSION == 7  # M1 schema, M2 catalogs, M2 profiles/uncertainty, M3 scanners/findings, M4 AI, M5, M7
 
 
 def test_write_tx_rolls_back_on_error(engine: controller.Engine) -> None:

@@ -46,7 +46,7 @@ import httpx
 from safe_framework.errors import PrerequisiteMissing, SafeError
 from safe_framework.runtime import tools as runtime_tools
 from safe_framework.runtime.isolation import Check, ContainerSpec, Limits, probe_from, verify_container
-from safe_framework.runtime.relay import Relay
+from safe_framework.runtime.relay import TOKEN_HEADER, Relay
 
 if TYPE_CHECKING:
     from safe_framework.runtime.environment import EnvironmentManager
@@ -222,12 +222,14 @@ class ToolRuntime:
                 raise ToolContainmentFailed(
                     "browser container egress check failed: " + ", ".join(c.name for c in egress if not c.ok)
                 )
-            relay = Relay(self.mgr.docker.exe, cid, "127.0.0.1", 9222, env=self.mgr.docker._env()).start()
-            ws = _wait_cdp(relay.listen_port)
+            relay = Relay(
+                self.mgr.docker.exe, cid, "127.0.0.1", 9222, env=self.mgr.docker._env(), transport="tcp_token"
+            ).start()
+            ws = _wait_cdp(relay.listen_port, relay.token)
             from playwright.sync_api import sync_playwright
 
             pw = sync_playwright().start()
-            browser = pw.chromium.connect_over_cdp(ws, timeout=20_000)
+            browser = pw.chromium.connect_over_cdp(ws, timeout=20_000, headers={TOKEN_HEADER: relay.token})
             try:
                 yield browser
             finally:
@@ -334,14 +336,16 @@ class ToolRuntime:
         return parse_zap_output(r.stdout, plan, elapsed=time.monotonic() - started)
 
 
-def _wait_cdp(port: int, timeout: float = 20.0) -> str:
-    """DevTools endpoint through the relay; the WebSocket URL is rewritten to the relay port."""
+def _wait_cdp(port: int, token: str, timeout: float = 20.0) -> str:
+    """DevTools endpoint through the token-checked relay; the WebSocket URL is rewritten to the relay port."""
     end = time.monotonic() + timeout
     last = ""
     with httpx.Client(trust_env=False, timeout=3.0) as c:
         while time.monotonic() < end:
             try:
-                r = c.get(f"http://127.0.0.1:{port}/json/version", headers={"Host": "127.0.0.1:9222"})
+                r = c.get(
+                    f"http://127.0.0.1:{port}/json/version", headers={"Host": "127.0.0.1:9222", TOKEN_HEADER: token}
+                )
                 if r.status_code == 200:
                     ws = str(r.json()["webSocketDebuggerUrl"])
                     path = urlsplit(ws).path

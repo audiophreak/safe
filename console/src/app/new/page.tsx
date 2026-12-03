@@ -70,6 +70,14 @@ const RUNTIME_KINDS = [
   },
 ];
 
+const STATIC_DISCIPLINES = [
+  { id: "secrets", label: "Secrets" },
+  { id: "sca", label: "Dependencies (SCA + SBOM)" },
+  { id: "sast", label: "SAST" },
+  { id: "iac_config", label: "Configuration" },
+];
+const TARGET_ROLES = ["component", "dependency", "artifact", "container_image", "documentation", "related"];
+
 export default function NewAssessment() {
   const router = useRouter();
   const targets = useApi<{ targets: Target[] }>("/api/v1/targets");
@@ -79,7 +87,10 @@ export default function NewAssessment() {
   const [mode, setMode] = useState<"static" | "simulated">("static");
   const [depth, setDepth] = useState("standard");
   const [policy, setPolicy] = useState("P1");
-  const key = target ? `${target}|${depth}|${policy}` : "";
+  const [caps, setCaps] = useState<string[]>(STATIC_DISCIPLINES.map((d) => d.id));
+  const [extras, setExtras] = useState<{ target: string; role: string }[]>([]);
+  const capsParam = caps.length === STATIC_DISCIPLINES.length ? "" : caps.join(",");
+  const key = target ? `${target}|${depth}|${policy}|${capsParam}` : "";
   const [planState, setPlanState] = useState<{ key: string; plan: Plan | null; err: string | null }>({
     key: "",
     plan: null,
@@ -95,8 +106,9 @@ export default function NewAssessment() {
 
   useEffect(() => {
     if (!target) return;
-    const k = `${target}|${depth}|${policy}`;
+    const k = `${target}|${depth}|${policy}|${capsParam}`;
     const qs = new URLSearchParams({ target, depth, policy });
+    if (capsParam) qs.set("capabilities", capsParam);
     api<Plan>(`/api/v1/plan?${qs.toString()}`)
       .then((p) => setPlanState({ key: k, plan: p, err: null }))
       .catch((e: unknown) =>
@@ -106,15 +118,29 @@ export default function NewAssessment() {
           err: e instanceof ApiError ? `${e.code}: ${e.message}` : "plan unavailable",
         }),
       );
-  }, [target, depth, policy]);
+  }, [target, depth, policy, capsParam]);
 
   async function start() {
     setBusy(true);
     setMsg(null);
     try {
+      const capabilities = capsParam ? caps : null;
+      if (extras.length) {
+        const g = await api<{ group_id: string; members: { assessment_id: string }[] }>("/api/v1/assessment-groups", {
+          method: "POST",
+          body: {
+            targets: [{ target, role: "primary" }, ...extras],
+            depth,
+            mode: mode === "static" ? "static" : "simulate",
+            capabilities,
+          },
+        });
+        router.push(`/assessment?id=${encodeURIComponent(g.members[0]?.assessment_id ?? "")}`);
+        return;
+      }
       const r = await api<{ assessment_id: string }>("/api/v1/assessments", {
         method: "POST",
-        body: { target, depth, static: mode === "static", simulate: mode === "simulated" },
+        body: { target, depth, static: mode === "static", simulate: mode === "simulated", capabilities },
       });
       router.push(`/assessment?id=${encodeURIComponent(r.assessment_id)}`);
     } catch (e) {
@@ -162,6 +188,48 @@ export default function NewAssessment() {
               </p>
             </div>
           )}
+          <div className="mt-3 border-t border-border pt-2" data-testid="extra-targets">
+            <p className="text-xs font-medium">Additional targets and roles</p>
+            <p className="text-xs text-muted-foreground">
+              Each additional target gets its own linked assessment in one group (same depth, mode and disciplines); the
+              selected target above is the primary one.
+            </p>
+            {extras.map((x, i) => (
+              <div key={i} className="mt-1 flex items-center gap-2">
+                <Select
+                  aria-label={`Additional target ${i + 1}`}
+                  value={x.target}
+                  onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, target: e.target.value } : y)))}
+                >
+                  <option value="">Select…</option>
+                  {(targets.data?.targets ?? [])
+                    .filter((t) => t.name !== target)
+                    .map((t) => (
+                      <option key={t.id} value={t.name}>
+                        {t.name}
+                      </option>
+                    ))}
+                </Select>
+                <Select
+                  aria-label={`Role of additional target ${i + 1}`}
+                  value={x.role}
+                  onChange={(e) => setExtras(extras.map((y, j) => (j === i ? { ...y, role: e.target.value } : y)))}
+                >
+                  {TARGET_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </Select>
+                <Button variant="ghost" onClick={() => setExtras(extras.filter((_, j) => j !== i))}>
+                  Remove
+                </Button>
+              </div>
+            ))}
+            <Button variant="ghost" onClick={() => setExtras([...extras, { target: "", role: "component" }])}>
+              Add target
+            </Button>
+          </div>
           <RegisterTarget onDone={() => void targets.reload()} />
         </Card>
         <Card title="2 · Runtime targets">
@@ -206,10 +274,26 @@ export default function NewAssessment() {
             Depth changes how much is analysed, never what is permitted. Runtime policy is bounded again by the
             authorization manifest.
           </p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Disciplines: every applicable static discipline runs; per-discipline selection is not offered in M6.
-            Standards and levels are applied when coverage is computed (Findings → Standards coverage).
-          </p>
+          <fieldset className="mt-2" data-testid="disciplines">
+            <legend className="text-xs font-medium">Static testing disciplines</legend>
+            <div className="mt-1 flex flex-wrap gap-3">
+              {STATIC_DISCIPLINES.map((d) => (
+                <label key={d.id} className="flex items-center gap-1 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={caps.includes(d.id)}
+                    onChange={(e) => setCaps(e.target.checked ? [...caps, d.id] : caps.filter((c) => c !== d.id))}
+                  />
+                  {d.label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Deselected disciplines are excluded and reported NOT TESTED (excluded by the owner). Dynamic disciplines
+              are chosen per dynamic session and bounded by the manifest.
+            </p>
+            {caps.length === 0 && <Notice tone="warn">Select at least one discipline.</Notice>}
+          </fieldset>
         </Card>
         <Card title="4 · AI review, disclosure and billing">
           {!providers.data ? (
@@ -352,7 +436,10 @@ export default function NewAssessment() {
               this plan and I am authorized to assess this target.
             </label>
             {msg && <Notice tone="bad">{msg}</Notice>}
-            <Button disabled={!reviewed || busy} onClick={() => void start()}>
+            <Button
+              disabled={!reviewed || busy || caps.length === 0 || extras.some((x) => !x.target)}
+              onClick={() => void start()}
+            >
               {busy ? "Starting…" : "Start assessment"}
             </Button>
           </div>

@@ -174,6 +174,7 @@ class SafeHttpClient:
         limiter: RateLimiter | None = None,
         routes: dict[str, tuple[str, int]] | None = None,
         tls: dict[str, TlsTrust] | None = None,
+        uds_routes: dict[str, str] | None = None,
     ):
         self.policy = policy
         self.limiter = limiter or RateLimiter(rate, max(1, burst))  # shared per session when given
@@ -185,6 +186,8 @@ class SafeHttpClient:
         self.sent = 0
         #: "host:port" of a logical origin → loopback (address, port) of a relay.
         self.routes = dict(routes or {})
+        #: "host:port" of a logical origin → private Unix socket of a relay (R-48: no TCP listener).
+        self.uds_routes = dict(uds_routes or {})
         #: "host:port" of an HTTPS origin → its explicit trust.
         self.tls = dict(tls or {})
         self.observed_leaf: dict[str, str] = {}
@@ -196,11 +199,14 @@ class SafeHttpClient:
         for c in self._tls_clients.values():
             c.close()
 
-    def _client_for(self, origin: str) -> httpx.Client:
-        trust = self.tls[origin]
+    def _client_for(self, origin: str, trust: TlsTrust | None, uds: str | None) -> httpx.Client:
+        if trust is None and uds is None:
+            return self._client
         if origin not in self._tls_clients:
+            verify = trust.context() if trust is not None else True
+            transport = httpx.HTTPTransport(uds=uds, verify=verify) if uds else None
             self._tls_clients[origin] = httpx.Client(
-                follow_redirects=False, trust_env=False, timeout=self.timeout, verify=trust.context()
+                follow_redirects=False, trust_env=False, timeout=self.timeout, verify=verify, transport=transport
             )
         return self._tls_clients[origin]
 
@@ -243,8 +249,9 @@ class SafeHttpClient:
         self.pins.setdefault(host, resolved)
         addr = resolved[0]
         route = self.routes.get(origin)
+        uds = self.uds_routes.get(origin)
         c_addr, c_port = route if route else (addr, port)
-        if route and addr not in ("127.0.0.1", "::1"):
+        if (route or uds) and addr not in ("127.0.0.1", "::1"):
             raise DestinationDenied(
                 DestinationCheck(DestinationDecision.ADDRESS_NOT_ALLOWED, "route without loopback"), url
             )
@@ -252,7 +259,7 @@ class SafeHttpClient:
         pinned_url = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
         hdrs = {"Host": parts.netloc, "User-Agent": "SAFE-dynamic/0.1", **(headers or {})}
         trust = self.tls.get(origin) if parts.scheme == "https" else None
-        client = self._client_for(origin) if trust else self._client
+        client = self._client_for(origin, trust, uds)
         ext = {"sni_hostname": trust.server_name} if trust else None
         self.limiter.acquire()
         started = time.monotonic()
@@ -281,7 +288,9 @@ class SafeHttpClient:
                 (time.monotonic() - started) * 1000,
                 resolved,
                 tls=tls_info,
-                routed_via="loopback relay (docker exec)" if route else None,
+                routed_via="private Unix-socket relay (docker exec)"
+                if uds
+                else ("loopback relay (docker exec)" if route else None),
             )
         server = ex.response_headers.get("server", "")
         prev = self.servers.setdefault(f"{host}:{port}", server)

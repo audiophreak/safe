@@ -623,6 +623,10 @@ def test_sarif_round_trip_shape() -> None:
 # ------------------------------------------------------------------- authorization regressions
 
 
+@pytest.mark.skipif(
+    __import__("safe_framework.scanners.sandbox", fromlist=["x"]).sandbox_available() is not None,
+    reason="static assessments need the macOS scanner sandbox (Linux: NOT validated)",
+)
 def test_static_mode_keeps_registration_and_authorization_rules(engine: Engine, tmp_path: Path) -> None:
     from safe_framework.errors import NotFound, ValidationFailed
 

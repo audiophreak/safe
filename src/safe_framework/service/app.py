@@ -101,6 +101,7 @@ class AssessmentBody(_Body):
     ref: str = Field(default="HEAD", min_length=1, max_length=200)
     idempotency_key: str | None = Field(default=None, max_length=128)
     authorization_manifest: dict[str, Any] | None = None
+    capabilities: list[str] | None = Field(default=None, max_length=14)
 
 
 class StopBody(_Body):
@@ -313,6 +314,7 @@ def create_app(
             idempotency_key=body.idempotency_key,
             manifest=manifest,
             actor=_actor(request),
+            capabilities=body.capabilities,
         )
         controller.start_assessment(engine, row["id"], actor=_actor(request))
         st = controller.get_status(engine, row["id"], reconcile_first=False)
@@ -542,6 +544,9 @@ def create_app(
     from safe_framework.service.console_api import register as register_console_api
 
     register_console_api(app, engine, actor=_actor, port=settings.port)
+    from safe_framework.service.governance_api import register as register_governance_api
+
+    register_governance_api(app, engine, actor=_actor)
 
     # ------------------------------------------------------------------ SAFE Console (static export; last route)
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)

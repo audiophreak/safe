@@ -41,6 +41,8 @@ from safe_framework.adapters.fake import SimulatedModelPhaseAdapter, SimulatedSc
 from safe_framework.config import SafeConfig
 from safe_framework.engine.planner import PlannedPhase, build_plan, build_static_plan
 from safe_framework.engine.snapshot import (
+    HISTORY_DIR,
+    create_history_view,
     create_snapshot,
     create_tree_snapshot,
     ensure_assessment_dirs,
@@ -94,6 +96,9 @@ EXIT_STOP_UNVERIFIED = 7
 
 def result_digest(data: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+SERIAL_PHASES = frozenset({"secrets"})
 
 
 class RunnerExit(Exception):
@@ -399,7 +404,11 @@ class Runner:
         ensure_assessment_dirs(self.adir)
         self.tmpdir = make_owned_tempdir(self.adir / "tmp", f"e{self.epoch}-")
         self.quota = QuotaTracker(self.adir, self.cfg.storage.assessment_quota_bytes)
-        plan = build_static_plan(self.depth) if self.mode == "static" else build_plan(self.depth, self.simulation)
+        plan = (
+            build_static_plan(self.depth, self._capabilities())
+            if self.mode == "static"
+            else build_plan(self.depth, self.simulation)
+        )
         self._materialize_plan(plan)
         if self.simulation.crash_runner_after_prepare and self.epoch == 1:
             os.kill(os.getpid(), signal.SIGKILL)
@@ -581,7 +590,11 @@ class Runner:
             )
 
     def _dispatch(self, pex: str, pp: PlannedPhase, units: list[sqlite3.Row]) -> dict[str, str]:
-        n = 1 if pp.spec.kind == "builtin" else self.cfg.concurrency.workers_per_runner
+        # The secrets phase runs its units one at a time: the gitleaks adapter scans a hard-linked view of the
+        # snapshot (no copy), so while it runs the snapshot files are multiply linked, and the snapshot
+        # verification of any concurrent unit (correctly) refuses multiply-linked files (M7, history scanning).
+        serial = pp.spec.kind == "builtin" or (self.mode == "static" and pp.spec.key in SERIAL_PHASES)
+        n = 1 if serial else self.cfg.concurrency.workers_per_runner
         results: dict[str, str] = {}
         queue = list(units)
         futures: dict[Future[str], str] = {}
@@ -800,6 +813,16 @@ class Runner:
             )
             repo.write_checkpoint(conn, self.aid, self.epoch, f"unit {u['phase_key']}/{u['unit_key']} succeeded")
 
+    def _capabilities(self) -> frozenset[str] | None:
+        """The owner's discipline selection recorded at creation (None: every applicable discipline)."""
+        conn = self.db()
+        row = conn.execute(
+            "SELECT capabilities_json FROM assessment_selections WHERE assessment_id=?", (self.aid,)
+        ).fetchone()
+        if row is None or row["capabilities_json"] is None:
+            return None
+        return frozenset(json.loads(row["capabilities_json"]))
+
     # ------------------------------------------------------------------ scanners (M3)
     def _scan(self, ctx: WorkContext, adapter_id: str) -> WorkResult:
         """Run one sandboxed scanner over the verified, read-only snapshot."""
@@ -973,6 +996,7 @@ class Runner:
         if row["snapshot_sha256"]:
             verify_snapshot(self.adir, row["snapshot_sha256"], self.cfg.storage.max_file_bytes)
             self.snapshot_sha256 = row["snapshot_sha256"]
+            self._history(ctx, target, row)
             return WorkResult(
                 data={
                     "snapshot_sha256": row["snapshot_sha256"],
@@ -1004,6 +1028,7 @@ class Runner:
             conn.execute("UPDATE assessments SET snapshot_sha256=? WHERE id=?", (res.sha256, self.aid))
         self.snapshot_sha256 = res.sha256
         ctx.host.emit("log", {"message": "snapshot created", **res.summary()})
+        self._history(ctx, target, row)
         return WorkResult(
             data={
                 "snapshot_sha256": res.sha256,
@@ -1013,6 +1038,24 @@ class Runner:
             },
             simulated=False,
         )
+
+    def _history(self, ctx: WorkContext, target: Any, row: sqlite3.Row) -> None:
+        """Git-history view for secret scanning (M7): static mode, repository targets, secrets selected."""
+        caps = self._capabilities()
+        if self.mode != "static" or target.kind in ("artifact", "container_image"):
+            return
+        if caps is not None and "secrets" not in caps:
+            return
+        hist = self.adir / HISTORY_DIR
+        if (hist / "manifest.json").is_file():
+            return  # complete view from an earlier epoch (read-only)
+        if os.path.lexists(hist):  # incomplete view from an interrupted run: quarantine, never reuse
+            os.rename(hist, self.adir / "quarantine" / f"history-incomplete-{int(time.time())}")
+        assert self.quota is not None  # noqa: S101
+        view = create_history_view(
+            verify_target(target), row["snapshot_commit"], self.adir, self.quota, self.cfg.storage.max_file_bytes
+        )
+        ctx.host.emit("log", {"message": "git history view created", **view.summary()})
 
     # ------------------------------------------------------------------ endings
     def _finish(self, plan: list[PlannedPhase], failed_phase: str | None) -> int:

@@ -141,30 +141,30 @@ Status column added at the M6 gate. Evidence: [m6-implementation.md](m6-implemen
 
 | ID | Criterion | Status (2026-12-02) |
 |---|---|---|
-| AC-M6-01 | Every UI-xx requirement demonstrated in Playwright E2E | **Partial.** E2E covers UI-01/03/04/05 (no percentages)/07/09/10 (responsive, dark mode)/16/17/19/20/21. Partly implemented, with gaps recorded in requirements-traceability:<br>• UI-02: no architecture review or profile choice;<br>• UI-06: stall scenarios not scripted in the browser;<br>• UI-08: no exports or gate (M7);<br>• UI-11: one target per assessment;<br>• UI-12: replica differences shown after provisioning;<br>• UI-13: applicability shown, no per-discipline selection;<br>• UI-14;<br>• UI-15: model selection disabled while real inference is disabled;<br>• UI-18: P5 rules not displayed |
+| AC-M6-01 | Every UI-xx requirement demonstrated in Playwright E2E | **Met (local, M7)** except:<br>• UI-02 architecture/profile review;<br>• UI-10 formal WCAG audit (both recorded in requirements-traceability).<br>M7 E2E added UI-06 (scripted stall and crash), UI-08 (reports, exports, gate), UI-11, UI-13, UI-15 and UI-18 |
 | AC-M6-02 | Browser refresh/close/reopen during a run loses no state; SSE resumes from Last-Event-ID | **Met (local).** E2E reload during a running assessment: the state continues and events are replayed from the durable log. Dynamic runs use a detached executor. Close/reopen replay is covered by the M1 service tests |
 | AC-M6-03 | No credentials in browser storage (E2E inspection) | **Met (local).** `localStorage`/`sessionStorage` empty and `document.cookie` empty (HttpOnly session) on every page, desktop and mobile |
-| AC-M6-04 | XSS payloads from fixture findings render inert in console and exports | **Met for the console (local)**: payloads in target files, event payloads and evidence render as text; nothing executes; no dialogs; zero CSP violations. **Exports:** M7 (no export exists yet) |
-| AC-M6-05 | Activity indicator states shown correctly for scripted progress/stall/wait scenarios; no percentage without counted work units | **Partial.** No percentage anywhere (E2E text check); counted work units only. The indicator states are server-computed and tested at API level (M1). Stall/wait scenarios are not scripted in the browser |
-| AC-M6-06 | Console shows controls only when backend capability exists (matrix test) | **Partial.** Controls come from the backend's capability set (`/overview`); E2E covers stop/resume/force-stop gating in RUNNING and STOPPED. No full state × control matrix in the browser |
-| AC-M6-07 | Owner visual acceptance at the defined acceptance point | **Pending owner review.** Screenshots in `~/SecurityAssessments/planning/m6-ui/` |
-| AC-M6-08 | UI-11…UI-21 demonstrated in Playwright E2E (target/environment/capability/policy/model selection, approval queue, per-finding decisions, scope display, validation status, audit trail, production banner) | **Partial.** E2E: approval queue, per-finding decisions (approve with typed code, deny, report-only, revoke, stop), validation status, audit trail, production banner, target/policy selection. Not complete: multi-target roles (UI-11), model selection (UI-15, disabled), P5 rule display (UI-18) |
+| AC-M6-04 | XSS payloads from fixture findings render inert in console and exports | **Met (local):** console (M6) and exports (M7). HTML/Markdown/CSV reports render hostile fixtures inert; downloads are sandboxed attachments (`tests/test_m7_reporting.py`, `tests/test_m7_api.py`) |
+| AC-M6-05 | Activity indicator states shown correctly for scripted progress/stall/wait scenarios; no percentage without counted work units | **Met (local, M7):** scripted no-progress stall (`active no recent progress`) and runner crash (`interrupted` + Resume) in the browser; no percentages (`tests/test_m7_console_e2e.py`) |
+| AC-M6-06 | Console shows controls only when backend capability exists (matrix test) | **Met (local, M7):** state × control matrix in the browser; 8 states × 4 controls equal the backend capability set (`test_controls_match_backend_capabilities_for_every_state`) |
+| AC-M6-07 | Owner visual acceptance at the defined acceptance point | **Met: owner visual acceptance (2026-12-03).** The current visual design is acceptable for v1.0 development; aesthetic refinements are deferred until after v1.0 |
+| AC-M6-08 | UI-11…UI-21 demonstrated in Playwright E2E (target/environment/capability/policy/model selection, approval queue, per-finding decisions, scope display, validation status, audit trail, production banner) | **Met (local, M7 E2E)**: multi-target roles (UI-11), discipline selection (UI-13), model and effort preferences without enabling providers (UI-15), P5 rules and effective limits (UI-18), plus the M6 coverage |
 | AC-M6-09 | Approval decisions require session + CSRF + explicit confirmation (typed for P4); no batch approval control exists | **Met (local).** Backend enforces session, CSRF and the typed binding code; the button stays disabled until the code matches; a stale tab's decision is rejected; no batch control exists |
 | AC-M6-10 | Production targets always show the v1 restriction banner and cannot be configured above P2 in the UI or API | **Met (local, loopback production-class fixture).** The API refuses P3–P5 for production at session start (console E2E and unit test). The banner is shown on the session page. Browser and ZAP are refused for production |
 
 ## M7
 
-| ID | Criterion |
-|---|---|
-| AC-M7-01 | Default gate policy yields correct decision on 12 scripted scenarios (incl. INSUFFICIENT EVIDENCE) |
-| AC-M7-02 | Risk acceptance requires all fields; expired acceptance no longer qualifies GO |
-| AC-M7-03 | SARIF validates against 2.1.0 schema; MD/HTML/CSV/JSON exports consistent |
-| AC-M7-04 | Sanitized exports contain no planted identifiers/secrets |
-| AC-M7-05 | Evidence tampering detected by `safe verify` |
-| AC-M7-06 | Remediation verification moves a fixed fixture finding to FIXED_VERIFIED only with passing evidence |
-| AC-M7-07 | Reports separate source-confirmed, runtime-confirmed, suspected and awaiting-validation findings and show validation states and operator decisions |
-| AC-M7-08 | Runtime findings show production applicability with the environment differences that determined it; the manifest lists all targets, environments, policy and ceilings |
-| AC-M7-09 | Gate policy: findings awaiting validation cannot yield unqualified GO; audit trail of decisions exported and hash-verified |
+| ID | Criterion | Status (2026-12-03) |
+|---|---|---|
+| AC-M7-01 | Default gate policy yields correct decision on 12 scripted scenarios (incl. INSUFFICIENT EVIDENCE) | **Met (local):** 26 scripted scenarios incl. INSUFFICIENT EVIDENCE and NOT_ASSESSED; precedence and order independence (`tests/test_m7_gate.py`) |
+| AC-M7-02 | Risk acceptance requires all fields; expired acceptance no longer qualifies GO | **Met (local):** every field required; expiry, revocation, version binding and the policy severity limit enforced (`test_risk_acceptance_requires_every_field…`, `test_acceptance_does_not_carry…`) |
+| AC-M7-03 | SARIF validates against 2.1.0 schema; MD/HTML/CSV/JSON exports consistent | **Met (local):** the official SARIF 2.1.0 schema validates the private and shareable outputs; refs, classes and decision agree across all five formats; JSON validated against safe-report/1 |
+| AC-M7-04 | Sanitized exports contain no planted identifiers/secrets | **Met (local):** planted secrets absent from every format and profile; shareable profile removes target names, home and temp paths and owner terms |
+| AC-M7-05 | Evidence tampering detected by `safe verify` | **Met (local):** `safe verify` detects changed evidence, changed export files and audit-chain edits (even with the append-only trigger dropped) |
+| AC-M7-06 | Remediation verification moves a fixed fixture finding to FIXED_VERIFIED only with passing evidence | **Met (local):** `fixed_verified` only for a changed version where the same deterministic tool ran successfully without the finding; unchanged version, model silence or a missing re-test → inconclusive; reappearance → still_present |
+| AC-M7-07 | Reports separate source-confirmed, runtime-confirmed, suspected and awaiting-validation findings and show validation states and operator decisions | **Met (local):** six evidence classes, validation states, awaiting-validation flag, disposition history in every format |
+| AC-M7-08 | Runtime findings show production applicability with the environment differences that determined it; the manifest lists all targets, environments, policy and ceilings | **Met (local):** production applicability per runtime finding; scope lists targets (role, group), runtime environments, policy and manifest ceilings and P5 rules |
+| AC-M7-09 | Gate policy: findings awaiting validation cannot yield unqualified GO; audit trail of decisions exported and hash-verified | **Met (local):** awaiting validation never yields an unqualified GO (all severities); release decisions and governance writes in the hash-chained audit, exported and verified |
 
 ## M8
 

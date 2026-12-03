@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from safe_framework.dynamic import session as dyn
-    from safe_framework.runtime.docker import Docker
+    from safe_framework.runtime.docker import optional_docker
 
     eng = open_engine()
     cancel = CancelToken()
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         st = dyn.run_session(
             eng,
             args.session,
-            docker=Docker(eng.config.runtime.docker_executable),
+            docker=optional_docker(eng.config.runtime.docker_executable),
             max_rounds=max(1, min(args.rounds, 10)),
             cancel=cancel,
         )

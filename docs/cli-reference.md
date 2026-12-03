@@ -265,6 +265,23 @@ destinations). Proposals come from the deterministic synthetic provider. Design:
 
 Policy or authorization refusals exit 4; invalid transitions exit 6.
 
+### Reports and governance (M7)
+
+| Command | Purpose |
+|---|---|
+| `safe report ASSESSMENT [--format all\|json,sarif,md,html,csv] [--profile private\|shareable] [--out DIR] [--redact TERM]… [--json]` | Write local reports with a SHA-256 manifest (never uploaded; docs/reporting.md) |
+| `safe verify ASSESSMENT [--json]` | Re-hash evidence, recorded exports and the governance audit chain; exit 4 on tampering |
+| `safe gate evaluate ASSESSMENT [--record] [--json]` | Release decision under the effective policy; `--record` stores it as the owner's decision (audited) |
+| `safe gate policy [--validate FILE] [--json]` | Show the effective policy (id, version, SHA-256) or validate an owner policy file |
+| `safe findings disposition ASSESSMENT REF false_positive\|fix_claimed\|reopened --reason TEXT` | Operator disposition with history |
+| `safe risk accept ASSESSMENT --ref REF… --justification … --compensating …… --residual-risk … --expires ISO --review-by ISO` | Owner risk acceptance bound to the target version |
+| `safe risk list [--target ID]` / `safe risk review ID --note …` / `safe risk revoke ID --reason …` | Acceptance lifecycle (reviews never extend) |
+| `safe remediation list [--target ID]` / `safe remediation verify REM --with ASSESSMENT` | Fix verification only with passing re-test evidence (exit 7 unless `fixed_verified`) |
+
+Static assessments created from the API or console accept `capabilities` (per-discipline selection; deselected
+disciplines are NOT TESTED). The console can also create assessment groups (one linked assessment per target
+with a role).
+
 ### `safe version [--json]`
 Version, milestone, interchange schema version, Python, SQLite and platform facts.
 

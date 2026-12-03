@@ -148,8 +148,10 @@ def test_test_pki_is_disposable_and_scoped() -> None:
 
 
 def test_relay_accepts_loopback_only_and_forwards_to_one_destination(tmp_path: Path) -> None:
-    """Relay mechanics with a stand-in 'docker' that is a fixed echo (no Docker needed)."""
+    """Relay mechanics with a stand-in 'docker' that is a fixed echo (no Docker needed). Since M7 (R-48) the
+    default transport is a private Unix socket admitting only this process; see tests/test_m7_relay.py."""
     import socket
+    import stat
     import sys
 
     fake = tmp_path / "fake-docker"
@@ -160,15 +162,17 @@ def test_relay_accepts_loopback_only_and_forwards_to_one_destination(tmp_path: P
     )
     fake.chmod(0o700)
     with Relay(str(fake), "ctr", "app", 8443) as r:
-        assert r.listen_port > 0
-        with socket.create_connection(("127.0.0.1", r.listen_port), timeout=5) as s:
+        assert r.listen_port == 0 and r.uds_path
+        assert stat.S_IMODE(Path(r.uds_path).parent.stat().st_mode) == 0o700
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(5)
+            s.connect(r.uds_path)
             s.sendall(b"ping")
             s.shutdown(socket.SHUT_WR)
             assert s.recv(100) == b"echo:ping"
         assert r.connections == 1
-        bound = r._sock.getsockname() if r._sock else ("", 0)
-        assert bound[0] == "127.0.0.1"
-    assert not r.alive
+        path = r.uds_path
+    assert not r.alive and not Path(path).exists()
 
 
 # ============================================================================ HTTPS replica (Docker)

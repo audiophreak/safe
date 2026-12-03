@@ -791,7 +791,119 @@ V6 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5, V6)
+
+V7 = Migration(
+    version=7,
+    name="M7 governance: audit chain, dispositions, risk acceptance, remediation, release decisions, exports",
+    statements=(
+        """CREATE TABLE governance_audit (
+            seq INTEGER PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            assessment_id TEXT,
+            target_id TEXT,
+            subject TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            prev_sha256 TEXT NOT NULL,
+            entry_sha256 TEXT NOT NULL UNIQUE
+        )""",
+        """CREATE TRIGGER governance_audit_append_only_u BEFORE UPDATE ON governance_audit
+           BEGIN SELECT RAISE(ABORT, 'governance audit is append-only'); END""",
+        """CREATE TRIGGER governance_audit_append_only_d BEFORE DELETE ON governance_audit
+           BEGIN SELECT RAISE(ABORT, 'governance audit is append-only'); END""",
+        """CREATE TABLE finding_dispositions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            finding_ref TEXT NOT NULL,
+            disposition TEXT NOT NULL CHECK (disposition IN ('open','false_positive','fix_claimed','reopened')),
+            reason TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            audit_seq INTEGER NOT NULL REFERENCES governance_audit(seq),
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX finding_dispositions_ref ON finding_dispositions(assessment_id, finding_ref, id)",
+        """CREATE TABLE risk_acceptances (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            target_id TEXT NOT NULL REFERENCES targets(id),
+            target_identity_sha256 TEXT NOT NULL,
+            refs_json TEXT NOT NULL,
+            owner_identity TEXT NOT NULL,
+            justification TEXT NOT NULL,
+            compensating_controls_json TEXT NOT NULL,
+            residual_risk TEXT NOT NULL,
+            accepted_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            review_by TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('active','revoked')),
+            policy_id TEXT NOT NULL,
+            policy_version TEXT NOT NULL,
+            reviews_json TEXT NOT NULL DEFAULT '[]',
+            revoked_at TEXT,
+            revoked_by TEXT,
+            revocation_reason TEXT,
+            audit_seq INTEGER NOT NULL REFERENCES governance_audit(seq)
+        )""",
+        "CREATE INDEX risk_acceptances_target ON risk_acceptances(target_id, state)",
+        """CREATE TABLE remediation_records (
+            id TEXT PRIMARY KEY,
+            target_id TEXT NOT NULL REFERENCES targets(id),
+            finding_ref TEXT NOT NULL,
+            origin_assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            state TEXT NOT NULL CHECK (state IN ('fix_claimed','fixed_verified','verification_failed')),
+            description TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (origin_assessment_id, finding_ref)
+        )""",
+        """CREATE TABLE remediation_verifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            remediation_id TEXT NOT NULL REFERENCES remediation_records(id),
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            result TEXT NOT NULL CHECK (result IN ('fixed_verified','still_present','inconclusive')),
+            basis_json TEXT NOT NULL,
+            audit_seq INTEGER NOT NULL REFERENCES governance_audit(seq),
+            created_at TEXT NOT NULL
+        )""",
+        """CREATE TABLE release_decisions (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            decision TEXT NOT NULL CHECK (decision IN ('NOT_ASSESSED','NO-GO','INSUFFICIENT EVIDENCE',
+                'CONDITIONAL GO','GO')),
+            policy_id TEXT NOT NULL,
+            policy_version TEXT NOT NULL,
+            policy_sha256 TEXT NOT NULL,
+            inputs_sha256 TEXT NOT NULL,
+            result_json TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            audit_seq INTEGER NOT NULL REFERENCES governance_audit(seq),
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX release_decisions_assessment ON release_decisions(assessment_id, created_at)",
+        """CREATE TABLE assessment_selections (
+            assessment_id TEXT PRIMARY KEY REFERENCES assessments(id),
+            group_id TEXT,
+            role TEXT NOT NULL DEFAULT 'primary' CHECK (role IN ('primary','component','dependency','artifact',
+                'container_image','documentation','related')),
+            capabilities_json TEXT,
+            created_at TEXT NOT NULL
+        )""",
+        "CREATE INDEX assessment_selections_group ON assessment_selections(group_id)",
+        """CREATE TABLE report_exports (
+            id TEXT PRIMARY KEY,
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            profile TEXT NOT NULL CHECK (profile IN ('private','shareable')),
+            relpath TEXT NOT NULL,
+            manifest_json TEXT NOT NULL,
+            manifest_sha256 TEXT NOT NULL,
+            audit_seq INTEGER NOT NULL REFERENCES governance_audit(seq),
+            created_at TEXT NOT NULL
+        )""",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5, V6, V7)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (

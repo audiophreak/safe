@@ -34,6 +34,8 @@ PAGES = [
     "/audit",
     "/settings",
     "/dynamic",
+    "/reports",
+    "/governance",
 ]
 HOSTILE = '<img src=x onerror="window.__safe_xss=1"><script>window.__safe_xss=2</script>{{7*7}}${7*7}'
 
@@ -168,7 +170,7 @@ def test_cli_token_reaches_console_reads(client: TestClient) -> None:
     assert r.status_code == 200
     body = r.json()
     text = json.dumps(body)
-    assert body["read_only"] is True
+    assert body["read_only"] is False and "governance.owner_identity" in body["editable_in_console"]
     for marker in ("safec_", "safes_", "safex_", "safel_", "sk-ant", "/Users/", "/home/"):
         assert marker not in text, marker  # no credential material or personal paths in the settings view
 
@@ -267,7 +269,8 @@ def test_dashboard_runtime_settings_and_providers(engine: Engine, client: TestCl
     rt = client.get("/api/v1/runtime").json()
     assert rt["native_vm"]["available"] is False and "relay" in rt["isolation"]["network"]
     s = client.get("/api/v1/settings").json()
-    assert s["read_only"] is True and "no tokens" in s["browser_storage"]
+    assert s["read_only"] is False and "no tokens" in s["browser_storage"]
+    assert "provider enablement" in s["how_to_change"]  # never editable from the browser
     assert "SAFE state directory" in s["paths"]["state_dir"]  # no absolute personal paths in the payload
     providers = client.get("/api/v1/ai/providers").json()
     assert "disabled" in providers["real_inference"]

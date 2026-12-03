@@ -1,4 +1,4 @@
-:HL["/_next/static/chunks/0oi34rcavqi9c.css","style"]
+:HL["/_next/static/chunks/1nxcwwm8si-1n.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"new","h":96,"c":"$Q2"}]]
 0:{"b":"safe-console","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

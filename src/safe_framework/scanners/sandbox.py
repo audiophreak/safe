@@ -135,7 +135,8 @@ def python_read_paths() -> tuple[Path, ...]:
 
 def sandbox_available() -> str | None:
     """None when Seatbelt can be used here, else the reason (capability then stays disabled)."""
-    if sys.platform != "darwin":
+    platform: str = sys.platform  # runtime value: keeps both branches reachable for type checking on any OS
+    if platform != "darwin":
         return "the Seatbelt sandbox is macOS-only; scanners stay disabled on this platform"
     if not os.access(SANDBOX_EXEC, os.X_OK):
         return "/usr/bin/sandbox-exec is not available"

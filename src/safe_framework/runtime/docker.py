@@ -51,6 +51,15 @@ def find_docker() -> str | None:
     return None
 
 
+def optional_docker(executable: str | None = None) -> Docker | None:
+    """The Docker CLI when present, else None. Staging and production sessions need no container runtime;
+    isolated replicas still fail closed when Docker is missing (EnvironmentManager requires it)."""
+    try:
+        return Docker(executable)
+    except PrerequisiteMissing:
+        return None
+
+
 class Docker:
     """Short-lived CLI invocations with timeouts; containers themselves live in Docker's VM."""
 

@@ -56,6 +56,78 @@ type Dyn = {
   label: string;
 };
 
+type Scope = {
+  selected_policy: string;
+  ceiling: string;
+  effective_policy: string;
+  environment_class: string | null;
+  production_restricted: boolean;
+  manifest_seconds_remaining: number | null;
+  manifest: {
+    scope: string | null;
+    authorized_by: string | null;
+    valid_until: string | null;
+    environments: { id: string; environment_class: string; policy_ceiling: string }[];
+    production_authorization: boolean;
+  };
+  p5_rules: {
+    id: string;
+    environment_id: string;
+    technique_classes: string[];
+    targets: string[];
+    max_actions: number;
+    window_end: string;
+  }[];
+  p5_note: string;
+};
+
+function ScopePanel({ id }: { id: string }) {
+  const { data } = useApi<Scope>(`/api/v1/dynamic/sessions/${encodeURIComponent(id)}/scope`, 30000);
+  if (!data) return null;
+  const hours = data.manifest_seconds_remaining === null ? null : Math.floor(data.manifest_seconds_remaining / 3600);
+  return (
+    <Card title="Scope and effective limits">
+      <div data-testid="scope" className="grid gap-3 lg:grid-cols-3">
+        <div className="text-sm">
+          <Kv k="Selected policy" v={data.selected_policy} />
+          <Kv k="Ceiling (manifest/environment)" v={data.ceiling} />
+          <Kv k="Effective policy" v={<Badge tone="info">{data.effective_policy}</Badge>} />
+          <Kv k="Environment class" v={cleanText(data.environment_class, 60)} />
+          <Kv k="Production authorization" v={data.manifest.production_authorization ? "present" : "none"} />
+          <Kv
+            k="Manifest expiry"
+            v={
+              hours === null
+                ? cleanText(data.manifest.valid_until, 40)
+                : hours < 0
+                  ? "expired"
+                  : `${cleanText(data.manifest.valid_until, 40)} (in ${hours} h)`
+            }
+          />
+        </div>
+        <div className="text-sm lg:col-span-2">
+          <p className="font-medium">P5 pre-authorization rules</p>
+          {data.p5_rules.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No P5 rules: autonomous validation is not authorized.</p>
+          ) : (
+            <ul className="space-y-1 text-xs">
+              {data.p5_rules.map((r) => (
+                <li key={r.id}>
+                  <Mono>{cleanText(r.id, 60)}</Mono> · environment {cleanText(r.environment_id, 60)} · techniques{" "}
+                  {cleanText((r.technique_classes ?? []).join(", "), 200)} · targets{" "}
+                  {cleanText((r.targets ?? []).join(", "), 200)} · at most {r.max_actions} actions · until{" "}
+                  {cleanText(r.window_end, 40)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-xs text-muted-foreground">{data.p5_note}</p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function DynamicSession() {
   const id = useSearchParams().get("id") ?? "";
   const { data, error, reload } = useApi<Dyn>(id ? `/api/v1/dynamic/sessions/${encodeURIComponent(id)}` : null, 3000);
@@ -97,6 +169,7 @@ function DynamicSession() {
         Proposals come from the deterministic synthetic provider (SIMULATED reasoning). Runtime evidence is real.
       </Notice>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      <ScopePanel id={id} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Session">
           <Kv k="Assessment" v={<AssessmentLink id={data.assessment_id} />} />

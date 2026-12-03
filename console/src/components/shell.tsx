@@ -7,12 +7,14 @@ import {
   Activity,
   CheckSquare,
   FileSearch,
+  FileText,
   Gauge,
   History,
   Moon,
   PlusCircle,
   Server,
   Settings,
+  ShieldCheck,
   Sun,
 } from "lucide-react";
 import { cn } from "cn";
@@ -25,6 +27,8 @@ const NAV = [
   { href: "/assessment-list", label: "Assessments", icon: Activity },
   { href: "/approvals", label: "Approvals", icon: CheckSquare },
   { href: "/findings", label: "Findings & evidence", icon: FileSearch },
+  { href: "/reports", label: "Reports & release", icon: FileText },
+  { href: "/governance", label: "Risk & remediation", icon: ShieldCheck },
   { href: "/targets", label: "Targets & isolation", icon: Server },
   { href: "/audit", label: "Audit trail", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },

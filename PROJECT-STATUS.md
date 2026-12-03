@@ -21,8 +21,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
 | Local workspace | `~/Developer/application-security-framework` (migration to `~/Developer/safe` planned, not done) |
-| Remote repository | Not created. Intended: `audiophreak/safe` (public). No push, tag or publication authorized |
-| Hosted CI | Workflow defined (`.github/workflows/ci.yml`); **never run** |
+| Remote repository | **Public: https://github.com/audiophreak/safe** (created 2026-12-03, owner-authorized). `main` pushed after disclosure remediation and pre-publication review; no tags, no releases |
+| Hosted CI | First run 2026-12-03 on the published M6 commit `bf529ba`: **failed** (Linux typing, Linux sandbox-dependent tests, Docker required for staging sessions; see m7-implementation §9). Fixed in M7; result of the M7 run in the ledger. Linux not supported |
 
 ## Gate approvals
 
@@ -48,6 +48,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | D3 | Models and billing | **Decided 2026-12-02 (M4 assignment):**<br>• configurable provider, model and effort per phase;<br>• preferences: Opus 5.5 High standard review; Fable 5.2 High deep review; Fable 5.2 High/Extra High complex reasoning and dynamic work; separately configurable challenge model;<br>• default additional metered authorization **USD 0**, with per-assessment and monthly budgets, request limits, estimates, bounded retries, a ledger and checkpoints;<br>• no live probes, paid inference or account changes during M4;<br>• no silent model or paid fallback (ADR-0023) |
 | D5 | Provider integration | **M4 assignment:**<br>• provider-independent engine: fake, manual, optional unmodified local Claude Code, optional API;<br>• fake and manual operational;<br>• real inference disabled pending authorization;<br>• no approval claim and no credential handling (ADR-0022).<br>**Open at the M4 gate:** whether to enable `claude_code` or `anthropic_api`, and with which authorization |
 | D7 | Runtime web-testing tools | **Authorized 2026-12-02 (M6 assignment):** Playwright, one suitable browser and OWASP ZAP; official, version-pinned, integrity-verified, SAFE-managed or project-local; container execution preferred; combined budget 3 GiB (used ≈ 2.95 GB); no global Docker settings, global packages, `sudo`, paid services or additional browsers; no macOS VM download |
+| D8 | Visual design | **Decided 2026-12-03:** AC-M6-07 satisfied; current visual design acceptable for v1.0 development; aesthetic refinements deferred until after v1.0; functional, accessibility, security and usability improvements continue |
 | D6 | Publication | **Authorized 2026-12-03 (M7 assignment):** create the public repository `audiophreak/safe` after the disclosure failure is resolved and publication validation passes. Push `main` and its reviewed history and later validated M7 commits. Hosted CI may use the December Actions allocation. No formal v1.0 release |
 | — | Production testing scope | Owner requirement 2026-12-01: separately authorized, P1/P2 only in v1; production exploitation and destructive testing disabled (ADR-0018) |
 
@@ -183,6 +184,10 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-03 | M6 conditional acceptance, M7 and publication authorization received (END OF ASSIGNMENT confirmed) | Recorded; M8 not authorized |
 | 2026-12-03 | Owner-reported M6 validation failure (`gitleaks dir: leaks found`, HEAD `4ba9aad`) reproduced without re-running the suite | Root cause: gitleaks scanned the whole working directory, including git-ignored `tests/__pycache__`. The `.pyc` held a **synthetic** GitHub-token fixture that CPython had constant-folded from split literals. Claude Code's shell sets `PYTHONDONTWRITEBYTECODE=1`, so earlier Claude runs never wrote the file. History clean; no real credential. Analysis: `docs/disclosure-failure-2026-12-03.md` |
 | 2026-12-03 | Disclosure remediation | 21 fixtures now built at run time (`assemble`). New compiled-constant check. Gitleaks runs over tree, workspace, history and artifacts with redacted fingerprints. No exclusions; workspace scope stays blocking. Regression tests added |
+| 2026-12-03 | Full validation of the remediation commit (HEAD `ba61c8a`, tree `104231c`, clean; `safe-m6-validate.sh` v2 under the new runlog standard, bytecode writing enabled) | **734 passed, 0 failed, 0 skipped**; coverage 85.4 %; disclosure PASS on tree, compiled constants, workspace, history and artifacts; console start/stop; no leftovers; exit 0. Results: `validation-logs/safe-m6-validate-20261203T192333Z-f1e177/` |
+| 2026-12-03 | Publication | Pre-publication review passed (one ref; no sensitive file types in history; noreply identities; licensing; workflow pins verified against upstream tags v7.0.1/v7.1.0/v7.0.2). README states under-development status (`bf529ba`). Created public `audiophreak/safe`; pushed `main` (remote commit and tree equal local: `bf529ba`, tree `027f531`). Least-privilege Actions, secret scanning, push protection, Dependabot alerts and private vulnerability reporting enabled |
+| 2026-12-03 | Hosted CI run 47188387440 on `bf529ba` | **Failed.** Results: quality (Linux mypy: Darwin-only branch unreachable); Ubuntu 3.13/3.14 (sandbox-dependent tests errored instead of skipping; self-test /tmp ownership); macOS 3.13/3.14 (663–664 passed, 69 skipped; `dynamic start` required Docker for staging (product defect); one timing flake on 3.13). Fixed in M7 |
+| 2026-12-03 | M7 implementation | Reporting (5 formats, schema validation, profiles, exports, `safe verify`); release gate and policy; risk acceptance; dispositions; remediation; audit chain; console Reports and Risk pages; multi-target, disciplines, settings, P5 scope; stall/crash and control-matrix E2E; R-48 relay hardening; Git-history secret scanning (race between gitleaks' hard-link view and concurrent snapshot verification found and fixed); CI portability fixes |
 | 2026-12-03 | Script-output standard | `tools/runlog.py` + `tools/runlog.sh`: private full log, redacted upload-safe report and JSON summary under `~/SecurityAssessments/planning/validation-logs/`. Exit status, interruption, redaction and permissions tested (`tests/test_runlog.py`, 11 tests). `~/Claude/safe-m1…m6` scripts retrofitted; `safe-m6-validate.sh` v2 |
 
 ## Verified facts (2026-12-01)
@@ -202,7 +207,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 ## Resumption instructions
 
-1. Read this file, then `docs/m6-implementation.md`, `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
+1. Read this file, then `docs/m7-implementation.md`, `docs/m6-implementation.md`, `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
    `docs/milestone-roadmap.md` and `docs/acceptance-criteria.md`.
 2. Do not start a milestone whose gate is not recorded as owner-approved in "Gate approvals".
 3. Validate locally before changing anything: commands in `docs/development.md`.

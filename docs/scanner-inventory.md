@@ -72,3 +72,11 @@ inside the two-week buffer); the owner's personal browser (never used).
 Measured storage (2026-12-02): ≈ 2.95 GB in total, within 3 GiB (3.22 GB). The breakdown is in
 m6-implementation §6. Tool images use Docker's conservative unique size: 1.02 GB for the browser and
 0.88 GB for ZAP, whose unpacked content is ≈ 0.5 GB.
+
+## Git-history secrets (M7)
+
+`gitleaks-history` uses the same pinned Gitleaks 8.30.1 binary. It scans SAFE's read-only history view in `dir`
+mode inside the scanner sandbox: every blob reachable from the pinned commit that is not in the current tree,
+extracted through hardened Git plumbing. Gitleaks never runs against the target repository (ADR-0032). No new
+tool was installed.
+

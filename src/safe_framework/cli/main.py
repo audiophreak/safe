@@ -766,6 +766,14 @@ def self_test(
 from safe_framework.cli.ai_cmd import ai_app  # noqa: E402
 from safe_framework.cli.dynamic_cmd import approvals_app, dynamic_app, runtime_app  # noqa: E402
 from safe_framework.cli.findings_cmd import findings_app, scans_app  # noqa: E402
+from safe_framework.cli.governance_cmd import (  # noqa: E402
+    disposition,
+    gate_app,
+    remediation_app,
+    report,
+    risk_app,
+    verify,
+)
 from safe_framework.cli.standards_cmd import schemas_app, standards_app  # noqa: E402
 from safe_framework.cli.tools_cmd import tools_app  # noqa: E402
 
@@ -778,6 +786,12 @@ app.add_typer(findings_app, name="findings")
 app.add_typer(scans_app, name="scans")
 app.add_typer(standards_app, name="standards")
 app.add_typer(schemas_app, name="schemas")
+app.add_typer(gate_app, name="gate")
+app.add_typer(risk_app, name="risk")
+app.add_typer(remediation_app, name="remediation")
+app.command("report")(report)
+app.command("verify")(verify)
+findings_app.command("disposition")(disposition)
 
 
 def main() -> None:

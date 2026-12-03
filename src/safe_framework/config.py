@@ -245,6 +245,22 @@ class RuntimeConfig(_Strict):
     docker_executable: str | None = None  # absolute path; default: the Docker CLI found on PATH
 
 
+class GovernanceConfig(_Strict):
+    """Release governance (M7). Only the owner edits this; models and the console's AI views never can."""
+
+    # Recorded on every risk acceptance; acceptances are refused until it is set.
+    owner_identity: str | None = Field(default=None, min_length=2, max_length=120)
+    # Absolute path to a private (0600) YAML release policy; default: the built-in safe-default policy.
+    release_policy_file: str | None = None
+
+    @field_validator("owner_identity")
+    @classmethod
+    def _plain(cls, v: str | None) -> str | None:
+        if v is not None and (any(ord(c) < 32 for c in v) or "<" in v or ">" in v):
+            raise ValueError("owner_identity must be plain text")
+        return v
+
+
 class SafeConfig(_Strict):
     schema_version: Literal[1] = 1
     service: ServiceConfig = Field(default_factory=ServiceConfig)
@@ -255,6 +271,7 @@ class SafeConfig(_Strict):
     ai: AIConfig = Field(default_factory=AIConfig)
     targets: TargetsConfig = Field(default_factory=TargetsConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
+    governance: GovernanceConfig = Field(default_factory=GovernanceConfig)
 
     def canonical_json(self) -> str:
         return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
