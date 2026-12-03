@@ -9,20 +9,20 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M7 — Reporting and release governance** (in progress) |
+| Current milestone | **M7 — Reporting and release governance** (at the acceptance gate) |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
 | M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
 | M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
 | M4 state | **Conditionally accepted** 2026-12-02; open exceptions: AC-M4-01 (live Claude Code validation), AC-M4-08 (real-model recall), D3/D5 (live inference, billing, integration) |
 | M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6 (browser/ZAP containment, HTTPS identity); AC-M5-06/17 open (no I3 VM; native macOS runtime validation outstanding); R-44 not accepted → mitigated in M6 |
-| M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (completed in M7). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
+| M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (met in M7, except UI-02 and the WCAG audit). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
 | Next milestone | M8 (not authorized; do not begin) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
 | Local workspace | `~/Developer/application-security-framework` (migration to `~/Developer/safe` planned, not done) |
 | Remote repository | **Public: https://github.com/audiophreak/safe** (created 2026-12-03, owner-authorized). `main` pushed after disclosure remediation and pre-publication review; no tags, no releases |
-| Hosted CI | Runs 2026-12-03 (4 + re-run). On `9a0227d`: quality and Ubuntu 3.13/3.14 and macOS 3.14 PASS; macOS 3.13 intermittent timing failures (diagnosed and addressed in the following commit; final state in the ledger). Linux is not a supported platform (no scanner sandbox; sandbox-dependent tests skipped) |
+| Hosted CI | **Green on `1a4e388`** (run 47208688001, 2026-12-03): quality + macOS 3.13/3.14 + Ubuntu 3.13/3.14 pass with explicit environment-dependent skips. Earlier runs found and drove fixes for portability defects, a CI-account disclosure false positive, a supervision defect and two timing-dependent tests (ledger). Linux is not a supported platform |
 
 ## Gate approvals
 
@@ -193,6 +193,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-03 | Push `b935ead`; hosted CI run 47199124233 | quality **PASS** (lint, format, mypy, disclosure with history and gitleaks on Linux). Tests: macOS 3.13/3.14 744 passed, 76 skipped, 1 failed; Ubuntu 3.13/3.14 674 passed, 146 skipped, 1 failed. The single failure was `test_escaped_descendant_is_tracked_and_terminated`. Its new diagnostics showed a **real supervision defect**: a descendant first seen inside the worker's group that later calls `setsid` was never re-checked (no warning, stale process group recorded). Fixed: known descendants are re-checked and re-recorded on a group change (start time must match). Deterministic regression fault `escape_descendant_late` added; it fails without the fix and passes with it |
 | 2026-12-03 | **Full M7 validation on the fix commit** (HEAD `9a0227d`, tree `0916479`, clean; results `validation-logs/safe-m7-validate-20261203T205749Z-fdd891/`) | **822 passed, 0 failed, 0 skipped**; coverage 85.6 %; all gates PASS (lint, format, `mypy --strict` macOS + Linux, schemas, console, deterministic export, wheel 240 files, disclosure on tree/compiled constants/workspace/history/artifacts, self-test, AI defaults, console start/stop, no leftovers); exit 0 |
 | 2026-12-03 | Push `9a0227d`; hosted CI run 47205096128 | quality **PASS**; Ubuntu 3.13 **PASS** (676 passed, 146 skipped); Ubuntu 3.14 **PASS** (676/146); macOS 3.14 **PASS** (746 passed, 76 skipped); macOS 3.13 failed once in `test_self_test_smoke` (cause not visible: truncated assertion, now reports the failing checks) and on re-run in `test_manifest_expiry_requires_reauthorization` (4 s manifest window shorter than a slow runner's run, so expiry correctly FAILED the run; window widened, stop-before-expiry asserted). Skips are environment-dependent (no Docker, scanners, browser, official artifacts; Linux has no Seatbelt) and are not counted as passes |
+| 2026-12-03 | Push `1a4e388`; **hosted CI run 47208688001: SUCCESS** | quality PASS (lint, format, mypy, full-history disclosure with gitleaks on Linux); macOS 3.13 and 3.14: 746 passed, 76 skipped; Ubuntu 3.13 and 3.14: 676 passed, 146 skipped; 0 failed. Skips are environment-dependent (no Docker, scanners, browser or official artifacts on hosted runners; no Seatbelt sandbox on Linux) and are not passes. Linux results are recorded separately; Linux is not a supported platform |
+| 2026-12-03 | M7 | **At the acceptance gate** (final report) |
 | 2026-12-03 | Script-output standard | `tools/runlog.py` + `tools/runlog.sh`: private full log, redacted upload-safe report and JSON summary under `~/SecurityAssessments/planning/validation-logs/`. Exit status, interruption, redaction and permissions tested (`tests/test_runlog.py`, 11 tests). `~/Claude/safe-m1…m6` scripts retrofitted; `safe-m6-validate.sh` v2 |
 
 ## Verified facts (2026-12-01)
