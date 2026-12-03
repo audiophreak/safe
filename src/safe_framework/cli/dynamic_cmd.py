@@ -26,7 +26,7 @@ from safe_framework.runtime.images import image_status
 from safe_framework.runtime.macos import native_preflight, probe_native, vm_feasibility
 from safe_framework.schemas.common import PolicyLevel
 
-runtime_app = typer.Typer(no_args_is_help=True, help="Runtime isolation status and environment cleanup (M5).")
+runtime_app = typer.Typer(no_args_is_help=True, help="Runtime isolation, tool images and environment cleanup (M5/M6).")
 dynamic_app = typer.Typer(no_args_is_help=True, help="Dynamic assessment sessions (M5).")
 approvals_app = typer.Typer(no_args_is_help=True, help="Owner decisions on proposed exploit validations (M5).")
 JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output on stdout.")]
@@ -93,6 +93,63 @@ def runtime_check(as_json: JsonOpt = False) -> None:
         for n, o in sorted(OPERATIONS.items())
     }
     out(data, as_json)
+
+
+tools_rt_app = typer.Typer(
+    no_args_is_help=True, help="SAFE-managed browser and OWASP ZAP images for isolated replicas (M6)."
+)
+runtime_app.add_typer(tools_rt_app, name="tools")
+ToolArg = Annotated[str, typer.Argument(help="safe-browser | safe-zap | all")]
+
+
+def _tool_ids(tool: str) -> list[str]:
+    from safe_framework.runtime import tools as rt
+
+    if tool == "all":
+        return list(rt.TOOLS)
+    if tool not in rt.TOOLS:
+        raise typer.BadParameter(f"unknown runtime tool {tool!r} (known: {', '.join(rt.TOOLS)}, all)")
+    return [tool]
+
+
+@tools_rt_app.command("status")
+@handle
+def rt_tools_status(as_json: JsonOpt = False) -> None:
+    """Installed runtime tools: image id matches the receipt, versions, licences, sizes."""
+    from safe_framework.dynamic.runtime_tools import playwright_available
+    from safe_framework.runtime import tools as rt
+
+    eng = engine()
+    ok, why = playwright_available()
+    out(
+        {
+            "tools": rt.status(eng.layout, Docker(eng.config.runtime.docker_executable)),
+            "playwright": {"available": ok, "detail": why},
+        },
+        as_json,
+    )
+
+
+@tools_rt_app.command("install")
+@handle
+def rt_tools_install(tool: ToolArg = "all", as_json: JsonOpt = False) -> None:
+    """Build a pinned tool image (owner-authorized download; integrity-verified; the only networked SAFE build)."""
+    from safe_framework.runtime import tools as rt
+
+    eng = engine()
+    d = Docker(eng.config.runtime.docker_executable)
+    out({"installed": [rt.install(eng.layout, d, t) for t in _tool_ids(tool)]}, as_json)
+
+
+@tools_rt_app.command("remove")
+@handle
+def rt_tools_remove(tool: ToolArg, as_json: JsonOpt = False) -> None:
+    """Remove a SAFE tool image (label-verified) and its receipt."""
+    from safe_framework.runtime import tools as rt
+
+    eng = engine()
+    d = Docker(eng.config.runtime.docker_executable)
+    out({"removed": [rt.remove(eng.layout, d, t) for t in _tool_ids(tool)]}, as_json)
 
 
 @runtime_app.command("recover")

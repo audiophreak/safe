@@ -57,6 +57,21 @@ from safe_framework.store import repo
 from safe_framework.version import version_info
 
 STATIC_DIR = Path(__file__).parent / "static"
+#: Production static export of the SAFE Console (built from ``console/`` by tools/build_console.py).
+CONSOLE_DIR = Path(__file__).parent / "console"
+CONSOLE_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",  # React Server Component payloads of the static export
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".png": "image/png",
+    ".woff2": "font/woff2",
+}
+_CONSOLE_PATH = re.compile(r"^[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*$")
+_INLINE_SCRIPT = re.compile(rb"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.S)
+_hash_cache: dict[tuple[str, int, int], str] = {}
 log = logging.getLogger("safe.service")
 
 
@@ -164,19 +179,14 @@ def create_app(
     async def _internal(_r: Request, _exc: Exception) -> JSONResponse:
         return JSONResponse({"error": {"code": "internal_error", "message": "internal error"}}, status_code=500)
 
-    # ------------------------------------------------------------------ static console (M1 foundation)
-    @app.get("/", include_in_schema=False)
-    @app.get("/index.html", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
-
+    # ------------------------------------------------------------------ launch page (one-time token exchange)
     @app.get("/auth/launch", include_in_schema=False)
     def launch_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "launch.html", media_type="text/html")
 
     @app.get("/static/{name}", include_in_schema=False)
     def static(name: str) -> Response:
-        allowed = {"console.js": "text/javascript", "launch.js": "text/javascript", "console.css": "text/css"}
+        allowed = {"launch.js": "text/javascript"}
         if name not in allowed:
             return JSONResponse({"error": {"code": "not_found", "message": "not found"}}, status_code=404)
         return FileResponse(STATIC_DIR / name, media_type=allowed[name])
@@ -233,11 +243,13 @@ def create_app(
             "version": version_info(),
             "pid": os.getpid(),
             "capabilities": {
-                "assessment_mode": "simulated-only (M1)",
+                "assessment_modes": ["simulated (labelled; never a security result)", "static (real scanners)"],
                 "adapters": [c.model_dump(mode="json") for c in adapter_capabilities(engine.config.ai)],
-                "dynamic_testing": "not available (M5)",
-                "real_scanners": "not available (M3)",
-                "ai_providers": "offline fake provider only (M4 decides real providers)",
+                "dynamic_testing": "isolated replicas (container_i2) and manifest-authorized staging; P1–P5 policy",
+                "runtime_tools": "browser (Playwright/Chromium) and OWASP ZAP inside isolated replicas when installed",
+                "ai_providers": "fake and manual enabled; real inference disabled (owner authorization required)",
+                "native_macos_runtime": "unavailable (requires a disposable macOS VM, I3)",
+                "security_verdict": "NOT_ASSESSED until M7 reporting",
             },
         }
 
@@ -527,7 +539,68 @@ def create_app(
             actor=_actor(request),
         )
 
+    from safe_framework.service.console_api import register as register_console_api
+
+    register_console_api(app, engine, actor=_actor, port=settings.port)
+
+    # ------------------------------------------------------------------ SAFE Console (static export; last route)
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def console(path: str) -> Response:  # HEAD: the client router probes page existence before prefetching
+        return console_file(path)
+
     return SecurityGateway(app, settings, engine.conn)
+
+
+def _not_found() -> JSONResponse:
+    return JSONResponse({"error": {"code": "not_found", "message": "not found"}}, status_code=404)
+
+
+def script_hashes(file: Path) -> str:
+    """CSP source list for the export's inline bootstrap scripts (exact SHA-256; no 'unsafe-inline')."""
+    import base64
+    import hashlib
+
+    st = file.stat()
+    key = (str(file), st.st_mtime_ns, st.st_size)
+    if key not in _hash_cache:
+        hashes = {
+            "'sha256-" + base64.b64encode(hashlib.sha256(m.group(1)).digest()).decode() + "'"
+            for m in _INLINE_SCRIPT.finditer(file.read_bytes())
+            if m.group(1)
+        }
+        _hash_cache[key] = " ".join(sorted(hashes))
+    return _hash_cache[key]
+
+
+def console_file(path: str, root: Path | None = None) -> Response:
+    """Serve one file of the static export: allowlisted characters and extensions, no traversal, no links."""
+    base = root or CONSOLE_DIR
+    if path.startswith(("api/", "auth/", "static/")) or path in ("api", "auth"):
+        return _not_found()
+    rel = path or "index.html"
+    if not _CONSOLE_PATH.fullmatch(rel) or any(seg in (".", "..") for seg in rel.split("/")) or len(rel) > 200:
+        return _not_found()
+    if "." not in rel.rsplit("/", 1)[-1]:
+        rel += ".html"  # page routes (/new → new.html)
+    ext = "." + rel.rsplit(".", 1)[-1]
+    if ext not in CONSOLE_TYPES:
+        return _not_found()
+    if not base.is_dir():
+        return JSONResponse(
+            {"error": {"code": "console_not_built", "message": "console assets are not installed"}}, status_code=503
+        )
+    root_res = base.resolve()
+    try:
+        real = (root_res / rel).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return _not_found()
+    # the resolved path must be exactly the requested one inside the export: no symlink anywhere, no escape
+    if real != root_res / rel or root_res not in real.parents or not real.is_file():
+        return _not_found()
+    headers: dict[str, str] = {}
+    if ext == ".html":
+        headers["x-safe-csp-script-hashes"] = script_hashes(real)
+    return FileResponse(real, media_type=CONSOLE_TYPES[ext], headers=headers)
 
 
 def _check_prefixed(value: str, prefix: str) -> None:

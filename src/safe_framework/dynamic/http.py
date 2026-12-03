@@ -12,7 +12,13 @@
   variables (``trust_env=False``).
 * A change of the ``Server`` header between requests of one action is reported as a runtime
   identity change.
-* HTTPS runtime destinations are refused in M5 (no certificate pinning yet).
+* **HTTPS (M6)** needs an explicit :class:`TlsTrust` for that origin: SAFE trusts only the CA given
+  there (never the system store, never "verification off"), checks the server name over SNI, and
+  pins the leaf certificate's SHA-256 for the environment. A different leaf raises
+  :class:`CertificateChanged` and stops the action. HTTPS without a trust configuration is refused.
+* **Routes**: a logical origin (``https://app.replica.test:8443``) may be routed to a loopback
+  relay (:mod:`safe_framework.runtime.relay`). The destination check still runs against the logical
+  URL; only the socket goes to the relay, which forwards to one fixed internal destination.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable
@@ -29,7 +36,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from safe_framework.errors import AuthorizationDenied
+from safe_framework.errors import AuthorizationDenied, IntegrityViolation
 from safe_framework.schemas.network import (
     DEFAULT_PORTS,
     DestinationCheck,
@@ -62,6 +69,26 @@ class DestinationDenied(AuthorizationDenied):
         self.url = url
 
 
+class CertificateChanged(IntegrityViolation):
+    code = "certificate_changed"
+
+
+@dataclass(frozen=True)
+class TlsTrust:
+    """Explicit, per-origin trust: one CA (PEM), the expected server name, an optional leaf pin."""
+
+    ca_pem: str
+    server_name: str
+    leaf_sha256: str | None = None
+
+    def context(self) -> ssl.SSLContext:
+        ctx = ssl.create_default_context(cadata=self.ca_pem)  # cadata given → no system trust store
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.check_hostname = True
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        return ctx
+
+
 @dataclass
 class Exchange:
     method: str
@@ -76,6 +103,8 @@ class Exchange:
     resolved: tuple[str, ...]
     redirect: dict[str, Any] | None = None
     identity_note: str | None = None
+    tls: dict[str, Any] | None = None
+    routed_via: str | None = None
 
     def record(self) -> dict[str, Any]:
         """Evidence form; credentials are recorded by identity name, never by value."""
@@ -98,6 +127,8 @@ class Exchange:
             "resolved": list(self.resolved),
             "redirect": self.redirect,
             "identity_note": self.identity_note,
+            "tls": self.tls,
+            "routed_via": self.routed_via,
         }
 
 
@@ -141,6 +172,8 @@ class SafeHttpClient:
         resolver: Resolver | None = None,
         transport: httpx.BaseTransport | None = None,
         limiter: RateLimiter | None = None,
+        routes: dict[str, tuple[str, int]] | None = None,
+        tls: dict[str, TlsTrust] | None = None,
     ):
         self.policy = policy
         self.limiter = limiter or RateLimiter(rate, max(1, burst))  # shared per session when given
@@ -150,10 +183,26 @@ class SafeHttpClient:
         self.pins: dict[str, tuple[str, ...]] = {}
         self.servers: dict[str, str] = {}
         self.sent = 0
+        #: "host:port" of a logical origin → loopback (address, port) of a relay.
+        self.routes = dict(routes or {})
+        #: "host:port" of an HTTPS origin → its explicit trust.
+        self.tls = dict(tls or {})
+        self.observed_leaf: dict[str, str] = {}
         self._client = httpx.Client(follow_redirects=False, trust_env=False, timeout=timeout, transport=transport)
+        self._tls_clients: dict[str, httpx.Client] = {}
 
     def close(self) -> None:
         self._client.close()
+        for c in self._tls_clients.values():
+            c.close()
+
+    def _client_for(self, origin: str) -> httpx.Client:
+        trust = self.tls[origin]
+        if origin not in self._tls_clients:
+            self._tls_clients[origin] = httpx.Client(
+                follow_redirects=False, trust_env=False, timeout=self.timeout, verify=trust.context()
+            )
+        return self._tls_clients[origin]
 
     def __enter__(self) -> SafeHttpClient:
         return self
@@ -175,25 +224,41 @@ class SafeHttpClient:
     ) -> Exchange:
         method = method.upper()
         parts = urlsplit(url)
-        if parts.scheme != "http":
+        host = (parts.hostname or "").lower()
+        port = parts.port or DEFAULT_PORTS.get(parts.scheme, 0)
+        origin = f"{host}:{port}"
+        if parts.scheme not in ("http", "https"):
+            raise DestinationDenied(DestinationCheck(DestinationDecision.INVALID_URL, "unsupported scheme"), url)
+        if parts.scheme == "https" and origin not in self.tls:
             raise DestinationDenied(
-                DestinationCheck(DestinationDecision.INVALID_URL, "only http runtime destinations are supported in M5"),
+                DestinationCheck(
+                    DestinationDecision.INVALID_URL,
+                    "HTTPS needs an explicit trust configuration for this origin (no system trust, no verify-off)",
+                ),
                 url,
             )
         decision, resolved = self.check(method, url)
         if not decision.allowed:
             raise DestinationDenied(decision, url)
-        host = (parts.hostname or "").lower()
         self.pins.setdefault(host, resolved)
         addr = resolved[0]
-        port = parts.port or DEFAULT_PORTS["http"]
-        netloc = f"[{addr}]:{port}" if ":" in addr else f"{addr}:{port}"
-        pinned_url = urlunsplit(("http", netloc, parts.path or "/", parts.query, ""))
+        route = self.routes.get(origin)
+        c_addr, c_port = route if route else (addr, port)
+        if route and addr not in ("127.0.0.1", "::1"):
+            raise DestinationDenied(
+                DestinationCheck(DestinationDecision.ADDRESS_NOT_ALLOWED, "route without loopback"), url
+            )
+        netloc = f"[{c_addr}]:{c_port}" if ":" in c_addr else f"{c_addr}:{c_port}"
+        pinned_url = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
         hdrs = {"Host": parts.netloc, "User-Agent": "SAFE-dynamic/0.1", **(headers or {})}
+        trust = self.tls.get(origin) if parts.scheme == "https" else None
+        client = self._client_for(origin) if trust else self._client
+        ext = {"sni_hostname": trust.server_name} if trust else None
         self.limiter.acquire()
         started = time.monotonic()
         self.sent += 1
-        with self._client.stream(method, pinned_url, headers=hdrs, content=body) as resp:
+        with client.stream(method, pinned_url, headers=hdrs, content=body, extensions=ext) as resp:
+            tls_info = self._verify_leaf(origin, trust, resp) if trust else None
             chunks: list[bytes] = []
             size = 0
             truncated = False
@@ -215,6 +280,8 @@ class SafeHttpClient:
                 truncated,
                 (time.monotonic() - started) * 1000,
                 resolved,
+                tls=tls_info,
+                routed_via="loopback relay (docker exec)" if route else None,
             )
         server = ex.response_headers.get("server", "")
         prev = self.servers.setdefault(f"{host}:{port}", server)
@@ -230,3 +297,24 @@ class SafeHttpClient:
             rd = _check_redirect(self.policy, url, loc, "GET", rres)
             ex.redirect = {"location": loc, "decision": rd.decision.value, "followed": False, "detail": rd.detail}
         return ex
+
+    def _verify_leaf(self, origin: str, trust: TlsTrust, resp: httpx.Response) -> dict[str, Any]:
+        """The handshake already verified chain and name against the explicit CA; also pin the leaf."""
+        stream = resp.extensions.get("network_stream")
+        sslobj = stream.get_extra_info("ssl_object") if stream is not None else None
+        der = sslobj.getpeercert(True) if sslobj is not None else None
+        if not der or sslobj is None:
+            raise CertificateChanged("TLS peer certificate unavailable; the action is stopped")
+        leaf = hashlib.sha256(der).hexdigest()
+        expected = trust.leaf_sha256 or self.observed_leaf.get(origin)
+        if expected is not None and leaf != expected:
+            raise CertificateChanged(f"TLS leaf certificate changed ({expected[:16]}… → {leaf[:16]}…); action stopped")
+        self.observed_leaf.setdefault(origin, leaf)
+        return {
+            "server_name": trust.server_name,
+            "version": sslobj.version(),
+            "cipher": (sslobj.cipher() or ("",))[0],
+            "leaf_sha256": leaf,
+            "pinned": trust.leaf_sha256 is not None,
+            "trust": "explicit per-environment CA (system trust store not used)",
+        }

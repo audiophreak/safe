@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import threading
@@ -56,11 +57,33 @@ MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 PUBLIC_GET = ("/", "/index.html", "/auth/launch", "/api/v1/health")
 PUBLIC_PREFIX = ("/static/",)
 PUBLIC_POST = ("/auth/launch",)
+#: Static console files (page shells, scripts, styles) carry no data: every datum comes from authenticated APIs.
+_CONSOLE_ASSET = re.compile(r"^/[A-Za-z0-9._~/-]{0,200}$")
+CSP_HASHES_HEADER = b"x-safe-csp-script-hashes"
+_CSP_HASHES = re.compile(r"^(?:'sha256-[A-Za-z0-9+/]{43}=' ?){0,64}$")
 
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
+
+
+def csp_with_hashes(hashes: str) -> str:
+    """The strict CSP plus exact hashes of a console page's inline bootstrap scripts (never 'unsafe-inline')."""
+    if not hashes or not _CSP_HASHES.fullmatch(hashes.strip()):
+        return CSP
+    return CSP.replace("script-src 'self';", f"script-src 'self' {hashes.strip()};")
+
+
+def is_console_asset(path: str) -> bool:
+    return (
+        not path.startswith(("/api/", "/auth/"))
+        and path not in ("/api", "/auth")
+        and bool(_CONSOLE_ASSET.fullmatch(path))
+        and ".." not in path
+    )
+
+
 SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"content-security-policy", CSP.encode()),
     (b"x-frame-options", b"DENY"),
@@ -287,9 +310,10 @@ class SecurityGateway:
         if length > self.settings.max_request_bytes:
             await send_json(send, 413, "payload_too_large", "request body too large")
             return
-        public = (method in ("GET", "HEAD") and (path in PUBLIC_GET or path.startswith(PUBLIC_PREFIX))) or (
-            method == "POST" and path in PUBLIC_POST
-        )
+        public = (
+            method in ("GET", "HEAD")
+            and (path in PUBLIC_GET or path.startswith(PUBLIC_PREFIX) or is_console_asset(path))
+        ) or (method == "POST" and path in PUBLIC_POST)
         principal: Principal | None = None
         if not public or path in PUBLIC_POST:
             principal = await anyio.to_thread.run_sync(self._authenticate, headers)
@@ -343,13 +367,20 @@ class SecurityGateway:
                 return  # the 413 response has already been sent
             if msg["type"] == "http.response.start":
                 started = True
+                raw = list(msg.get("headers", []))
+                hashes = next((v.decode("latin-1") for k, v in raw if k.lower() == CSP_HASHES_HEADER), "")
                 hdrs = [
                     (k, v)
-                    for k, v in msg.get("headers", [])
+                    for k, v in raw
                     if not k.lower().startswith(b"access-control-")
                     and k.lower() not in {h for h, _ in SECURITY_HEADERS}
+                    and k.lower() != CSP_HASHES_HEADER
                 ]
-                msg["headers"] = [*hdrs, *SECURITY_HEADERS]
+                sec = [
+                    (h, csp_with_hashes(hashes).encode() if h == b"content-security-policy" else v)
+                    for h, v in SECURITY_HEADERS
+                ]
+                msg["headers"] = [*hdrs, *sec]
             await send(msg)
 
         try:

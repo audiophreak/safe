@@ -140,7 +140,7 @@ def test_runtime_resource_measurement(envs: Engine, tmp_path: Path, monkeypatch:
     env_id = st["environment"]["id"]
     d = Docker()
     p = f"safe-{env_id[4:16].lower()}"
-    usage = {n: (d.stats(f"{p}-{n}") or {}).get("MemUsage") for n in ("app", "canary", "gw")}
+    usage = {n: (d.stats(f"{p}-{n}") or {}).get("MemUsage") for n in ("app", "canary", "relay")}
     digests = json.loads(rows(envs, "SELECT image_digests_json FROM runtime_environments")[0]["image_digests_json"])
     base = (d.inspect(BASE_IMAGE_REF, kind="image") or {}).get("Size", 0)
     extra = {k: int((d.inspect(v, kind="image") or {}).get("Size", 0)) - int(base) for k, v in digests.items()}
@@ -151,12 +151,12 @@ def test_runtime_resource_measurement(envs: Engine, tmp_path: Path, monkeypatch:
         "provision_seconds": round(provision_s, 1),
         "teardown_seconds": round(teardown_s, 1),
         "container_memory_usage": usage,
-        "memory_limits_mib": {"app": 128, "canary": 64, "gateway": 64},
-        "cpu_limits": {"app": 0.5, "canary": 0.25, "gateway": 0.25},
+        "memory_limits_mib": {"app": 128, "canary": 64, "relay": 64},
+        "cpu_limits": {"app": 0.5, "canary": 0.25, "relay": 0.25},
         "base_image_bytes": base,
         "built_image_extra_bytes": extra,
         "containers_per_environment": 3,
-        "networks_per_environment": 2,
+        "networks_per_environment": 1,
     }
     if os.environ.get("SAFE_M5_MEASURE_OUT"):
         Path(os.environ["SAFE_M5_MEASURE_OUT"]).write_text(json.dumps(m, indent=1))
@@ -182,9 +182,18 @@ def test_isolation_verified_before_any_target_traffic(
         "egress_direct_ip_blocked",
         "egress_dns_blocked",
         "host_gateway_blocked",
+        "no_default_route",
         "target_reachable_internally",
     ):
         assert probe[name]["ok"], probe[name]
+    # R-44: the relay (SAFE's only path in) has no route out either; nothing publishes a port
+    assert {c["name"] for c in rep["relay_probe"] if c["ok"]} == {
+        "no_default_route",
+        "egress_ip_blocked",
+        "egress_ip2_blocked",
+        "host_gateway_blocked",
+    }
+    assert any(n.endswith("-relay") for n in rep["static"])
     for checks in rep["static"].values():
         assert all(c["ok"] for c in checks), checks
     assert rep["internal_network"]["internal"] is True
@@ -226,23 +235,24 @@ def test_static_isolation_check_rejects_weakened_containers() -> None:
         "non_root_user": {"Config": {**good["Config"], "User": "0"}},
         "read_only_rootfs": {"HostConfig": {**good["HostConfig"], "ReadonlyRootfs": False}},
         "no_docker_socket": {"Mounts": [{"Source": "/var/run/docker.sock"}]},
-        "networks": {"NetworkSettings": {"Networks": {"n-int": {}, "bridge": {}}}},
+        "networks_internal_only": {"NetworkSettings": {"Networks": {"n-int": {}, "bridge": {}}}},
         "memory_limit": {"HostConfig": {**good["HostConfig"], "Memory": 0}},
-        "ports_loopback_only": {
-            "HostConfig": {**good["HostConfig"], "PortBindings": {"8080/tcp": [{"HostIp": "0.0.0.0"}]}}
+        "no_published_ports": {
+            "HostConfig": {**good["HostConfig"], "PortBindings": {"8080/tcp": [{"HostIp": "127.0.0.1"}]}}
         },
+        "no_host_network": {"HostConfig": {**good["HostConfig"], "NetworkMode": "host"}},
     }
     for check, patch in bad_cases.items():
         checks = {c.name: c.ok for c in verify_container({**good, **patch}, spec, internal_networks={"n-int"})}
         assert checks[check] is False, check
     probe_ok = (
         "uid 101\ncapeff 0000000000000000\nrootfs readonly\ndocker_sock absent\nmem_max 134217728\n"
-        "pids_max 64\negress_ip 7\negress_dns 6\nhost_gateway 6\ntarget 200\n"
+        "pids_max 64\negress_ip 7\negress_dns 6\ndefault_routes 0\nhost_gateway 6\ntarget 200\n"
     )
     assert all(c.ok for c in evaluate_probe(probe_ok, Limits()))
-    leaky = probe_ok.replace("egress_ip 7", "egress_ip 0").replace("uid 101", "uid 0")
+    leaky = probe_ok.replace("egress_ip 7", "egress_ip 0").replace("uid 101", "uid 0").replace("routes 0", "routes 1")
     failed = {c.name for c in evaluate_probe(leaky, Limits()) if not c.ok}
-    assert failed == {"egress_direct_ip_blocked", "probe_non_root"}
+    assert failed == {"egress_direct_ip_blocked", "probe_non_root", "no_default_route"}
 
 
 def test_untrusted_build_instructions_are_refused() -> None:
@@ -288,11 +298,9 @@ def test_resource_limits_and_watchdog(envs: Engine, tmp_path: Path, monkeypatch:
     r = d.run(["exec", target, "sh", "-c", "touch /etc/x 2>&1; echo rc=$?"], check=False)
     assert "Read-only file system" in r.stdout
     # memory: the vulnerable /stress endpoint allocates beyond the 128 MiB cgroup limit → OOM kill
-    port = json.loads(rows(envs, "SELECT baseline_json FROM runtime_environments")[0]["baseline_json"])["identity"][
-        "gateway_port"
-    ]
-    with SafeHttpClient(mgr.client(port, spec).policy, rate=10, timeout=20) as c, contextlib.suppress(Exception):
-        c.request("GET", f"http://127.0.0.1:{port}/stress?mb=200")
+    with mgr.client(env_id, spec) as c, contextlib.suppress(Exception):
+        c.timeout = 20
+        c.request("GET", spec.logical_origin + "/stress?mb=200")
     deadline = time.monotonic() + 15
     health = mgr.container_health(env_id, spec)
     while not (health["oom_killed"] or not health["running"]) and time.monotonic() < deadline:
@@ -610,7 +618,10 @@ def test_production_gating(
         if d.kind == "allowed":
             assert op.name in ("http.observe", "check.security_headers") and op.policy.rank <= 2
     spec = runtime_spec(endpoints=("/", "/admin", "/search?q=x"))
-    st = D.start_session(engine, aid, spec=spec, manifest=m, policy=PolicyLevel.P5)
+    for too_high in (PolicyLevel.P3, PolicyLevel.P4, PolicyLevel.P5):  # AC-M6-10: not even selectable
+        with pytest.raises(AuthorizationDenied, match="limited to P1/P2"):
+            D.start_session(engine, aid, spec=spec, manifest=m, policy=too_high)
+    st = D.start_session(engine, aid, spec=spec, manifest=m, policy=PolicyLevel.P2)
     st = D.run_session(engine, st["session_id"])
     ran = {a["operation"] for a in st["actions"] if a["state"] == "SUCCEEDED"}
     assert ran <= {"http.observe", "check.security_headers"}

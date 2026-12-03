@@ -85,6 +85,8 @@ class OpContext:
     identities: dict[str, str]
     canary: str
     instrumentation: Callable[[], dict[str, Any]] | None = None
+    #: browser/ZAP adapters of an isolated replica (None elsewhere: no network containment there)
+    tools: Any = None
 
 
 @dataclass
@@ -100,6 +102,8 @@ class OpResult:
     #: "observed" facts need no validation; "suspected" ones need a validation operation to confirm
     strength: Literal["observed", "suspected", "confirmed"] = "observed"
     validation: str | None = None  # operation that can confirm a suspected condition
+    #: scanner-reported conditions (ZAP); recorded as *suspected* findings, never confirmed by the scanner
+    scanner_findings: list[dict[str, Any]] = field(default_factory=list)
 
 
 Executor = Callable[[OpContext, Any], OpResult]
@@ -298,6 +302,51 @@ def op_instrumentation(ctx: OpContext, p: NoParams) -> OpResult:
     return OpResult([], {"container": ctx.instrumentation() if ctx.instrumentation else None})
 
 
+def _tools(ctx: OpContext) -> Any:
+    if ctx.tools is None:
+        raise PermissionError(
+            "browser and ZAP run only inside an isolated replica's internal network (no containment elsewhere)"
+        )
+    return ctx.tools
+
+
+def op_browser_observe(ctx: OpContext, p: PathParams) -> OpResult:
+    obs = _tools(ctx).visit(_url(ctx, p.path))
+    return OpResult([], {"browser": obs}, assertion=None)
+
+
+def op_browser_dom_xss(ctx: OpContext, p: ParamProbe) -> OpResult:
+    var = f"__safe_canary_{secrets.token_hex(4)}"
+    payload = f'<svg onload="window.{var}=1">'
+    obs = _tools(ctx).visit(_url(ctx, p.path, {p.param: payload}), canary_var=var)
+    hit = obs.get("canary_executed") is True
+    return OpResult(
+        [],
+        {"browser": obs, "canary_payload": "benign: sets one window variable"},
+        assertion=hit,
+        finding_class="reflected_xss",
+        location=f"{p.path}?{p.param}",
+        title="Script execution confirmed in an isolated browser (benign canary)",
+        severity="medium",
+    )
+
+
+def _zap(ctx: OpContext, mode: str) -> OpResult:
+    from safe_framework.dynamic.runtime_tools import zap_findings
+
+    t = _tools(ctx)
+    rep = t.zap(mode, max_minutes=t.spec.tools.zap_max_minutes, rate=ctx.client.limiter.rate)
+    return OpResult([], {"zap": rep}, assertion=None, scanner_findings=zap_findings(rep.get("alerts", [])))
+
+
+def op_zap_baseline(ctx: OpContext, p: NoParams) -> OpResult:
+    return _zap(ctx, "baseline")
+
+
+def op_zap_active(ctx: OpContext, p: NoParams) -> OpResult:
+    return _zap(ctx, "active")
+
+
 C, PL, R, T, DM = Capability, PolicyLevel, OperationRiskClass, TechniqueClass, DataModification
 OPERATIONS: dict[str, OperationDef] = {
     o.name: o
@@ -447,18 +496,40 @@ OPERATIONS: dict[str, OperationDef] = {
             max_requests=1,
         ),
         OperationDef(
-            "browser.dom_check",
+            "browser.observe",
+            C.DAST_PASSIVE,
+            PL.P2,
+            R.R1_OBSERVE,
+            T.READ_ONLY_PROOF,
+            DM.NONE,
+            PathParams,
+            op_browser_observe,
+            "Load a page in SAFE's isolated browser; record requests, console, cookies and blocked requests",
+            max_requests=0,
+        ),
+        OperationDef(
+            "browser.dom_xss",
             C.DAST_ACTIVE,
             PL.P3,
             R.R2_PROBE,
             T.INJECTION_CANARY,
             DM.NONE,
-            PathParams,
-            None,
-            "Browser-based functional security check",
-            available=False,
-            unavailable_reason="no isolated browser runtime: Playwright and browser binaries are not installed "
-            "(owner decision required; the owner's personal browser is never used)",
+            ParamProbe,
+            op_browser_dom_xss,
+            "Benign script canary executed in SAFE's isolated browser (JavaScript execution check)",
+            max_requests=0,
+        ),
+        OperationDef(
+            "zap.baseline",
+            C.DAST_PASSIVE,
+            PL.P2,
+            R.R1_OBSERVE,
+            T.READ_ONLY_PROOF,
+            DM.NONE,
+            NoParams,
+            op_zap_baseline,
+            "OWASP ZAP spider (no form submission) and passive scan; SAFE-built plan without active jobs",
+            max_requests=0,
         ),
         OperationDef(
             "zap.active_scan",
@@ -467,12 +538,10 @@ OPERATIONS: dict[str, OperationDef] = {
             R.R2_PROBE,
             T.INJECTION_CANARY,
             DM.NONE,
-            PathParams,
-            None,
-            "OWASP ZAP active scan",
-            available=False,
-            unavailable_reason="OWASP ZAP is not installed and needs a Java runtime or its container image "
-            "(large download; owner decision required)",
+            NoParams,
+            op_zap_active,
+            "OWASP ZAP active scan (low strength, one thread, delayed) of the isolated replica",
+            max_requests=0,
         ),
     )
 }

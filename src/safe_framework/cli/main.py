@@ -655,6 +655,85 @@ def open_cmd(
     out({"opened": info["url"]}, as_json, lambda d: typer.echo(f"opened the SAFE console at {d['opened']}/"))
 
 
+console_app = typer.Typer(
+    invoke_without_command=True,
+    help="SAFE Console: `safe console` starts the service if needed and opens the console; "
+    "`safe console stop` stops it.",
+)
+app.add_typer(console_app, name="console")
+
+
+@console_app.callback()
+@handle
+def console_start(
+    ctx: typer.Context,
+    port: Annotated[int | None, typer.Option("--port", help="Loopback port (default from config: 48765).")] = None,
+    print_url: Annotated[
+        bool, typer.Option("--print-url", help="Print the one-time sign-in URL instead of opening a browser.")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """One startup command: initialize if needed, start the loopback service (detached), open a signed-in console."""
+    if ctx.invoked_subcommand is not None:
+        return
+    from safe_framework.service.security import create_launch_token
+    from safe_framework.service.server import check_port_available, service_running, service_url, wait_for_health
+    from safe_framework.supervision.spawn import spawn_detached_service
+
+    initialized = False
+    try:
+        eng = engine()
+    except PrerequisiteMissing as exc:
+        if exc.error_code != "not_initialized":
+            raise
+        controller.initialize(CTX.state_dir, CTX.evidence_dir)
+        initialized = True
+        eng = engine()
+    info = service_running(eng.layout)
+    started = False
+    if info is None:
+        p = port or eng.config.service.port
+        check_port_available(eng.config.service.host, p)
+        spawn_detached_service(eng.layout, p)
+        if not wait_for_health(service_url(eng.config.service.host, p)):
+            raise SafeError("service did not become healthy; see logs/service.log in SAFE's state directory")
+        info = service_running(eng.layout)
+        if info is None:
+            raise SafeError("service did not record its identity")
+        started = True
+    conn = eng.conn()
+    try:
+        token = create_launch_token(conn, eng.config.service.launch_token_ttl_seconds)
+    finally:
+        conn.close()
+    url = f"{info['url']}/auth/launch#t={token}"
+    result = {"console": f"{info['url']}/", "service_started": started, "initialized": initialized}
+    if print_url:
+        out(
+            {**result, "sign_in_url": url, "expires_in_seconds": eng.config.service.launch_token_ttl_seconds},
+            as_json,
+            lambda d: typer.echo(d["sign_in_url"]),
+        )
+        return
+    opener = "/usr/bin/open" if sys.platform == "darwin" else shutil.which("xdg-open")
+    if not opener or not os.path.exists(opener):
+        raise PrerequisiteMissing("no browser opener available; use `safe console --print-url`")
+    subprocess.run([opener, url], check=False, stdin=subprocess.DEVNULL, timeout=30)
+    out(result, as_json, lambda d: typer.echo(f"SAFE Console opened at {d['console']} (stop with `safe console stop`)"))
+
+
+@console_app.command("stop")
+@handle
+def console_stop(
+    stop_assessments: Annotated[
+        bool, typer.Option("--stop-assessments", help="Also request a graceful stop of active assessments.")
+    ] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """One shutdown command: stop the local service (assessments keep running unless --stop-assessments)."""
+    shutdown(stop_assessments=stop_assessments, as_json=as_json)
+
+
 @app.command("self-test")
 @handle
 def self_test(

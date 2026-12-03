@@ -44,7 +44,9 @@ def connect(path: Path, *, create: bool = False, readonly: bool = False) -> sqli
     check_private_file(path)
     for suffix in ("-wal", "-shm"):
         side = Path(str(path) + suffix)
-        if side.exists() or side.is_symlink():
+        # another connection may checkpoint and delete a side file between the existence test and the check
+        # (seen under concurrent console polling); a vanished side file is harmless, anything present is checked
+        with suppress(FileNotFoundError):
             check_private_file(side)
     if readonly:
         uri = f"file:{path}?mode=ro"

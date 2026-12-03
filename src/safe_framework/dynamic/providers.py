@@ -123,6 +123,13 @@ class SyntheticProvider:
                     "probe.reflection",
                     {"path": path, "param": param},
                 )
+                if (context.get("tools") or {}).get("browser"):
+                    add(
+                        "reflected_xss",
+                        f"{path}?{param} may execute injected script in a browser",
+                        "browser.dom_xss",
+                        {"path": path, "param": param},
+                    )
             if param in ("next", "redirect", "return"):
                 add(
                     "open_redirect",

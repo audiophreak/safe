@@ -8,8 +8,15 @@
   The target is never exercised behind an unverified boundary.
 * **Baseline and identity (ENV-02, TGT-09, AC-M5-18).** The fingerprint covers the image digests,
   the configuration fingerprint and the version endpoint body. The *runtime identity* adds the
-  container id, start time and gateway port. It is re-verified before every dispatched action,
-  and any change not made by SAFE refuses the action.
+  container id, start time, relay container id and (HTTPS) the pinned leaf certificate. It is
+  re-verified before every dispatched action, and any change not made by SAFE refuses the action.
+* **Reachability (M6, R-44).** No container publishes a port or joins a routed bridge. SAFE
+  reaches the target through an in-process loopback relay that spawns ``docker exec <relay> nc
+  <alias> <port>`` per connection (:mod:`safe_framework.runtime.relay`). The relay container is a
+  hardened instance of the pinned base image on the internal network only; its egress is probed.
+* **HTTPS (M6, AC-M5-02).** With ``tls.mode: safe_test_ca`` SAFE creates a disposable CA and leaf
+  per environment (:mod:`safe_framework.runtime.tlsca`); the client trusts only that CA, checks the
+  server name and pins the leaf. TLS verification is never disabled.
 * **Reset (ENV-03)** recreates the target container from the same image digest and verifies the
   fingerprint against the baseline.
 * **Cleanup (ENV-05)** removes only objects whose labels prove SAFE created them for this
@@ -19,17 +26,19 @@
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import secrets
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from safe_framework.dynamic.http import SafeHttpClient
+from safe_framework.dynamic.http import RateLimiter, SafeHttpClient, TlsTrust
 from safe_framework.engine.controller import Engine
 from safe_framework.errors import AuthorizationDenied, IntegrityViolation, PrerequisiteMissing, SafeError
 from safe_framework.fsutil import (
@@ -39,9 +48,18 @@ from safe_framework.fsutil import (
     remove_owned_tree,
     resolve_contained,
 )
+from safe_framework.runtime import tlsca
 from safe_framework.runtime.docker import ENV_LABEL, OWNER_LABEL, OWNER_VALUE, Docker, DockerError, labels_args
 from safe_framework.runtime.images import BASE_IMAGE_REF, require_base, validate_dockerfile
-from safe_framework.runtime.isolation import ContainerSpec, Limits, create_args, run_probe, verify_container
+from safe_framework.runtime.isolation import (
+    ContainerSpec,
+    Limits,
+    create_args,
+    probe_from,
+    run_probe,
+    verify_container,
+)
+from safe_framework.runtime.relay import Relay
 from safe_framework.runtime.spec import RuntimeSpec, compare_with_production
 from safe_framework.schemas.common import canonical_json, sha256_of
 from safe_framework.schemas.network import Destination, DestinationPolicy
@@ -50,29 +68,22 @@ from safe_framework.store.db import write_tx
 from safe_framework.timeutil import now_iso
 
 INSTALL_LABEL = "safe.install"
-GATEWAY_CONF = """\
-worker_processes 1;
-pid /tmp/nginx.pid;
-error_log stderr warn;
-events { worker_connections 128; }
-http {
-  client_body_temp_path /tmp/cb; proxy_temp_path /tmp/p; fastcgi_temp_path /tmp/f;
-  uwsgi_temp_path /tmp/u; scgi_temp_path /tmp/s;
-  access_log off;
-  client_max_body_size 64k;
-  resolver 127.0.0.11 valid=2s ipv6=off;
-  resolver_timeout 2s;
-  server {
-    listen 8080;
-    location / {
-      set $safe_upstream http://__ALIAS__:__PORT__;
-      proxy_pass $safe_upstream;
-      proxy_redirect off;
-      proxy_connect_timeout 5s; proxy_read_timeout 15s;
-    }
-  }
-}
-"""
+RELAY_LIMITS = Limits(64, 0.25, 64, 4)
+RELAY_COMMAND = ["-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"]
+_RELAYS: dict[str, Relay] = {}
+_RELAYS_LOCK = threading.Lock()
+
+
+def _stop_relays(prefix: str = "") -> int:
+    with _RELAYS_LOCK:
+        keys = [k for k in _RELAYS if k.startswith(prefix)]
+        relays = [_RELAYS.pop(k) for k in keys]
+    for r in relays:
+        r.stop()
+    return len(relays)
+
+
+atexit.register(_stop_relays)
 
 
 class RuntimeBlocked(SafeError):
@@ -86,8 +97,13 @@ class Identity:
     container_id: str
     started_at: str
     image_digest: str
-    gateway_port: int
+    relay_container_id: str
     version_sha256: str
+    tls_leaf_sha256: str | None = None
+
+
+def prefix_of(env_id: str) -> str:
+    return f"safe-{env_id[4:16].lower()}"
 
 
 def install_id(engine: Engine) -> str:
@@ -246,18 +262,18 @@ class EnvironmentManager:
         build = secrets.token_hex(6)
         creds = {i: secrets.token_urlsafe(24) for i in spec.identities}
         canary = "SAFE-CANARY-" + secrets.token_hex(8)
+        tls = _tls_material(spec)
         self._update(
             env_id,
             credentials_json=canonical_json(
-                {"identities": creds, "canary": canary, "build": build, "kind": "disposable-synthetic"}
+                {"identities": creds, "canary": canary, "build": build, "kind": "disposable-synthetic", "tls": tls}
             ),
         )
-        int_net, edge_net = f"{p}-int", f"{p}-edge"
-        for name, is_internal in ((int_net, True), (edge_net, False)):
-            lab = self.labels(env_id, aid, sid, "network")
-            rid = self._record(env_id, "network", name, lab)
-            r = d.run(["network", "create", *(["--internal"] if is_internal else []), *labels_args(lab), name])
-            self._created(rid, r.stdout.strip())
+        int_net = f"{p}-int"
+        lab = self.labels(env_id, aid, sid, "network")
+        rid = self._record(env_id, "network", int_net, lab)
+        r = d.run(["network", "create", "--internal", *labels_args(lab), int_net])
+        self._created(rid, r.stdout.strip())
         _maybe_crash(crash_after, "networks")
         digests: dict[str, str] = {}
         for svc in (spec.target_service, *spec.substitutes):
@@ -265,8 +281,7 @@ class EnvironmentManager:
                 env_id, sid, aid, p, svc.name, svc.context, svc.dockerfile, snapshot_dir
             )
         _maybe_crash(crash_after, "images")
-        gw_image = self._build_gateway(env_id, sid, aid, p, spec.target_service.alias, spec.target_service.port)
-        env_values = _render_env(spec.env, creds, canary, build)
+        env_values = _render_env(spec.env, creds, canary, build, tls)
         sub_specs = [
             ContainerSpec(
                 f"{p}-{s.name}",
@@ -280,48 +295,41 @@ class EnvironmentManager:
             for s in spec.substitutes
         ]
         target_spec = self.target_spec(env_id, sid, aid, p, spec, digests[spec.target_service.name], env_values, lim)
-        gw_spec = ContainerSpec(
-            f"{p}-gw",
-            gw_image,
-            [edge_net],
-            self.labels(env_id, aid, sid, "gateway"),
-            Limits(64, 0.25, 32, 8),
-            publish_loopback_port=8080,
-        )
+        relay_spec = self.relay_spec(env_id, sid, aid)
         for cs in (*sub_specs, target_spec):
             self._start(env_id, cs)
         _maybe_crash(crash_after, "target")
-        gw_id = self._start(env_id, gw_spec, start=False)
-        d.run(["network", "connect", int_net, gw_id])
-        d.run(["start", gw_id])
-        port = self._gateway_port(gw_id)
-        self._update(env_id, gateway_url=f"http://127.0.0.1:{port}", image_digests_json=canonical_json(digests))
-        self._wait_healthy(port, spec)
+        self._start(env_id, relay_spec)
+        self._update(env_id, gateway_url=f"relay:{spec.logical_origin}", image_digests_json=canonical_json(digests))
+        self._wait_healthy(env_id, spec)
         # ---- isolation verification before any test traffic (static + active)
-        report: dict[str, Any] = {"static": {}, "probe": None}
+        report: dict[str, Any] = {"static": {}, "probe": None, "reachability": "docker-exec relay; no published port"}
         failures: list[str] = []
-        for cs, internal, edge in [(s, {int_net}, set()) for s in sub_specs] + [
-            (target_spec, {int_net}, set()),
-            (gw_spec, {int_net}, {edge_net}),
-        ]:
+        for cs in (*sub_specs, target_spec, relay_spec):
             data = d.inspect(cs.name) or {}
-            checks = verify_container(data, cs, internal_networks=internal, edge_networks=edge)
+            checks = verify_container(data, cs, internal_networks={int_net})
             report["static"][cs.name] = [c.__dict__ for c in checks]
             failures += [f"{cs.name}:{c.name}" for c in checks if not c.ok]
         probe_name = f"{p}-probe"
         plab = self.labels(env_id, aid, sid, "probe")
         prid = self._record(env_id, "container", probe_name, plab)
+        svc = spec.target_service
         pchecks, raw = run_probe(
             d,
             name=probe_name,
             network=int_net,
             labels=plab,
-            target=f"{spec.target_service.alias}:{spec.target_service.port}",
+            target=f"{spec.scheme}://{spec.url_host}:{svc.port}{spec.health_path}",
             limits=lim,
+            ca_pem=(tls or {}).get("ca_pem"),
+            connect_to=f"{spec.url_host}:{svc.port}:{svc.alias}:{svc.port}" if spec.tls else "",
         )
         self._created(prid, probe_name)
         report["probe"] = {"checks": [c.__dict__ for c in pchecks], "raw": raw}
         failures += [f"probe:{c.name}" for c in pchecks if not c.ok]
+        rchecks = probe_from(d, relay_spec.name)
+        report["relay_probe"] = [c.__dict__ for c in rchecks]
+        failures += [f"relay:{c.name}" for c in rchecks if not c.ok]
         net = d.inspect(int_net, kind="network") or {}
         report["internal_network"] = {"name": int_net, "internal": net.get("Internal") is True}
         if net.get("Internal") is not True:
@@ -333,13 +341,14 @@ class EnvironmentManager:
         if failures:
             raise RuntimeBlocked("runtime isolation could not be verified: " + ", ".join(failures[:8]))
         # ---- baseline (ENV-02) and replica comparison (TGT-10)
-        ident = self.observe_identity(env_id, gw_port=port, container=target_spec.name, spec=spec)
+        ident = self.observe_identity(env_id, container=target_spec.name, spec=spec)
         config_fp = sha256_of(
             {
                 "limits": spec.limits.model_dump(),
                 "env_keys": sorted(spec.env),
                 "substitutes": [s.name for s in spec.substitutes],
                 "image": digests,
+                "tls": spec.tls.model_dump(mode="json") if spec.tls else None,
             }
         )
         fingerprint = sha256_of({"digests": digests, "config": config_fp, "version": ident.version_sha256})
@@ -367,6 +376,20 @@ class EnvironmentManager:
             "platform": platform,
             "synthetic_data_set": spec.synthetic_data_set,
             "credentials": "disposable (generated per environment)",
+            "transport": {
+                "scheme": spec.scheme,
+                "logical_origin": spec.logical_origin,
+                "tls": (
+                    {
+                        "mode": spec.tls.mode,
+                        "server_name": spec.tls.server_name,
+                        "leaf_sha256": ident.tls_leaf_sha256,
+                        "trust": "explicit per-environment CA; never the system store; verification never disabled",
+                    }
+                    if spec.tls
+                    else None
+                ),
+            },
             "substitutions": {s.name: "mocked" for s in spec.substitutes},
             "comparison": cmp_.model_dump(mode="json"),
             "limitations": list(cmp_.limitations()),
@@ -399,7 +422,7 @@ class EnvironmentManager:
             [f"{prefix}-int"],
             self.labels(env_id, aid, sid, "target"),
             lim,
-            aliases=[spec.target_service.alias],
+            aliases=[spec.target_service.alias, *([spec.tls.server_name] if spec.tls else [])],
             env=env_values,
         )
 
@@ -442,27 +465,6 @@ class EnvironmentManager:
         finally:
             remove_owned_tree(tmp, allowed_parent=adir / "runtime")
 
-    def _build_gateway(self, env_id: str, sid: str, aid: str, prefix: str, alias: str, port: int) -> str:
-        adir = self.engine.layout.assessment_dir(aid)
-        ensure_private_dir(adir / "runtime")
-        tmp = make_owned_tempdir(adir / "runtime", "gw-")
-        try:
-            (tmp / "nginx.conf").write_text(GATEWAY_CONF.replace("__ALIAS__", alias).replace("__PORT__", str(port)))
-            (tmp / "nginx.conf").chmod(0o644)  # read by the image's unprivileged user; the directory stays private
-            (tmp / "Dockerfile").write_text(f"FROM {BASE_IMAGE_REF}\nCOPY nginx.conf /etc/nginx/nginx.conf\n")
-            tag = f"{prefix}-gw:build"
-            lab = self.labels(env_id, aid, sid, "image")
-            rid = self._record(env_id, "image", tag, lab)
-            r = self.docker.run(
-                ["build", "--quiet", "--network", "none", "--pull=false", *labels_args(lab), "--tag", tag, str(tmp)],
-                timeout=300,
-            )
-            image_id = r.stdout.strip().splitlines()[-1]
-            self._created(rid, image_id)
-            return image_id
-        finally:
-            remove_owned_tree(tmp, allowed_parent=adir / "runtime")
-
     def _start(self, env_id: str, cs: ContainerSpec, *, start: bool = True) -> str:
         rid = self._record(env_id, "container", cs.name, cs.labels)
         r = self.docker.run(create_args(cs))
@@ -472,69 +474,121 @@ class EnvironmentManager:
             self.docker.run(["start", cid])
         return cid
 
-    def _gateway_port(self, gw: str) -> int:
-        for _ in range(40):
-            r = self.docker.run(["port", gw, "8080/tcp"], check=False, timeout=30)
-            for line in r.stdout.splitlines():
-                host, _, port = line.strip().rpartition(":")
-                if host == "127.0.0.1" and port.isdigit():
-                    return int(port)
-                if host and host != "127.0.0.1":
-                    raise RuntimeBlocked(f"gateway published on a non-loopback address ({host})")
-            time.sleep(0.25)
-        st = (self.docker.inspect(gw) or {}).get("State") or {}
-        raise RuntimeBlocked(
-            f"gateway is not published on 127.0.0.1 (state {st.get('Status')}, exit "
-            f"{st.get('ExitCode')}): {self.docker.logs(gw, max_bytes=600)!r}"
+    def relay_spec(self, env_id: str, sid: str, aid: str) -> ContainerSpec:
+        """SAFE's relay: the pinned base image (SAFE-chosen, never the target's), internal network only."""
+        return ContainerSpec(
+            f"{prefix_of(env_id)}-relay",
+            BASE_IMAGE_REF,
+            [f"{prefix_of(env_id)}-int"],
+            self.labels(env_id, aid, sid, "relay"),
+            RELAY_LIMITS,
+            entrypoint="sh",
+            command=RELAY_COMMAND,
         )
 
-    def client(self, port: int, spec: RuntimeSpec, *, resolver: Any = None) -> SafeHttpClient:
-        pol = DestinationPolicy(
+    def relay(self, env_id: str, host: str, port: int) -> Relay:
+        """This process's loopback relay to one fixed internal destination (started on first use)."""
+        key = f"{env_id}|{host}|{port}"
+        with _RELAYS_LOCK:
+            r = _RELAYS.get(key)
+            if r is not None and r.alive:
+                return r
+            name = f"{prefix_of(env_id)}-relay"
+            data = self.docker.owned(name, "container", env_id)
+            labels = ((data or {}).get("Config") or {}).get("Labels") or {}
+            if data is None or labels.get("safe.role") != "relay" or not (data.get("State") or {}).get("Running"):
+                raise RuntimeBlocked("relay container missing, stopped or not owned by this environment")
+            r = Relay(self.docker.exe, str(data["Id"]), host, port, env=self.docker._env()).start()
+            _RELAYS[key] = r
+            return r
+
+    def close_relays(self, env_id: str) -> int:
+        return _stop_relays(f"{env_id}|")
+
+    def destination_policy(self, spec: RuntimeSpec) -> DestinationPolicy:
+        return DestinationPolicy(
             destinations=(
                 Destination(
                     target_name="replica",
-                    scheme="http",
-                    host="127.0.0.1",
-                    port=port,
+                    scheme="https" if spec.tls else "http",
+                    host=spec.url_host,
+                    port=spec.target_service.port,
                     methods=frozenset({"GET", "HEAD", "OPTIONS", "POST"}),
                     allowed_addresses=("127.0.0.1/32",),
                 ),
             )
         )
+
+    def client(
+        self, env_id: str, spec: RuntimeSpec, *, rate: float | None = None, limiter: RateLimiter | None = None
+    ) -> SafeHttpClient:
+        """A checked client for this environment's logical origin, routed through the relay.
+
+        No DNS: the logical host resolves only to the relay's loopback address; everything else has
+        no resolution. HTTPS trusts only this environment's CA and pins its leaf.
+        """
+        svc = spec.target_service
+        origin = f"{spec.url_host}:{svc.port}"
+        relay = self.relay(env_id, svc.alias, svc.port)
+
+        def resolver(host: str) -> tuple[str, ...]:
+            if host == spec.url_host:
+                return ("127.0.0.1",)
+            raise OSError("environment clients do not resolve other names")
+
+        trust: dict[str, TlsTrust] = {}
+        if spec.tls is not None:
+            row = self.row(env_id)
+            t = (json.loads(row["credentials_json"] or "{}").get("tls")) or {}
+            base = json.loads(row["baseline_json"] or "{}").get("identity") or {}
+            pin = t.get("leaf_sha256") or base.get("tls_leaf_sha256")
+            trust[origin] = TlsTrust(str(t.get("ca_pem") or spec.tls.ca_pem), spec.tls.server_name, pin)
         return SafeHttpClient(
-            pol, rate=spec.max_requests_per_second, timeout=spec.request_timeout_seconds, resolver=resolver
+            self.destination_policy(spec),
+            rate=rate or spec.max_requests_per_second,
+            timeout=spec.request_timeout_seconds,
+            resolver=resolver,
+            limiter=limiter,
+            routes={origin: ("127.0.0.1", relay.listen_port)},
+            tls=trust,
         )
 
-    def _wait_healthy(self, port: int, spec: RuntimeSpec, timeout: float = 30.0) -> None:
+    def _wait_healthy(self, env_id: str, spec: RuntimeSpec, timeout: float = 30.0) -> None:
         end = time.monotonic() + timeout
         last = ""
-        with self.client(port, spec) as c:
+        with self.client(env_id, spec) as c:
             c.limiter.rate = 20.0
             while time.monotonic() < end:
                 try:
-                    status = c.request("GET", f"http://127.0.0.1:{port}{spec.health_path}").status
+                    status = c.request("GET", spec.logical_origin + spec.health_path).status
                     if status == 200:
                         return
                     last = f"HTTP {status}"
+                except IntegrityViolation:
+                    raise
                 except Exception as exc:  # noqa: BLE001 - retried until the deadline
                     last = exc.__class__.__name__
                 time.sleep(0.25)
         raise RuntimeBlocked(f"target did not become healthy within {timeout:g}s ({last})")
 
     # ------------------------------------------------------------------ identity (TGT-09, AC-M5-18)
-    def observe_identity(self, env_id: str, *, gw_port: int, container: str, spec: RuntimeSpec) -> Identity:
+    def observe_identity(self, env_id: str, *, container: str, spec: RuntimeSpec) -> Identity:
         data = self.docker.owned(container, "container", env_id)
         if data is None:
             raise IntegrityViolation("target container missing or not owned by this environment")
+        relay = self.docker.owned(f"{prefix_of(env_id)}-relay", "container", env_id)
+        if relay is None:
+            raise IntegrityViolation("relay container missing or not owned by this environment")
         st = data.get("State") or {}
-        with self.client(gw_port, spec) as c:
-            body = c.request("GET", f"http://127.0.0.1:{gw_port}{spec.health_path}").body
+        with self.client(env_id, spec) as c:
+            ex = c.request("GET", spec.logical_origin + spec.health_path)
         return Identity(
             str(data.get("Id")),
             str(st.get("StartedAt")),
             str(data.get("Image")),
-            gw_port,
-            hashlib.sha256(body).hexdigest(),
+            str(relay.get("Id")),
+            hashlib.sha256(ex.body).hexdigest(),
+            (ex.tls or {}).get("leaf_sha256"),
         )
 
     def verify_identity(self, env_id: str, spec: RuntimeSpec, *, action_id: str | None = None) -> dict[str, Any]:
@@ -543,8 +597,11 @@ class EnvironmentManager:
         if row["state"] != "in_use" or not row["baseline_json"]:
             return self._identity_result(env_id, action_id, None, None, "unavailable", f"environment is {row['state']}")
         base = json.loads(row["baseline_json"])
-        expected = Identity(**base["identity"])
-        prefix = f"safe-{env_id[4:16].lower()}"
+        try:
+            expected = Identity(**base["identity"])
+        except TypeError:
+            return self._identity_result(env_id, action_id, None, None, "unavailable", "baseline predates M6 identity")
+        prefix = prefix_of(env_id)
         name = f"{prefix}-{spec.target_service.name}"
         try:
             data = self.docker.owned(name, "container", env_id)
@@ -562,9 +619,13 @@ class EnvironmentManager:
                     problems.append("container restarted or stopped")
                 if st.get("OOMKilled"):
                     problems.append("container was OOM-killed")
-                observed = self.observe_identity(env_id, gw_port=expected.gateway_port, container=name, spec=spec)
+                observed = self.observe_identity(env_id, container=name, spec=spec)
                 if observed.version_sha256 != expected.version_sha256:
                     problems.append("version endpoint changed")
+                if observed.relay_container_id != expected.relay_container_id:
+                    problems.append("relay container replaced")
+                if observed.tls_leaf_sha256 != expected.tls_leaf_sha256:
+                    problems.append("TLS leaf certificate changed")
         except (SafeError, OSError) as exc:
             return self._identity_result(
                 env_id,
@@ -586,7 +647,7 @@ class EnvironmentManager:
             sha256_of(expected.__dict__),
             obs_sha,
             "verified",
-            "container, image, start time and version unchanged",
+            "container, image, start time, relay, certificate and version unchanged",
         )
 
     def check_staleness(self, env_id: str, max_seconds: int) -> bool:
@@ -616,7 +677,7 @@ class EnvironmentManager:
         row = self.row(env_id)
         base = json.loads(row["baseline_json"])
         self._update(env_id, state="resetting", state_reason=reason)
-        prefix = f"safe-{env_id[4:16].lower()}"
+        prefix = prefix_of(env_id)
         name = f"{prefix}-{spec.target_service.name}"
         old = self.docker.owned(name, "container", env_id)
         if old is not None:
@@ -632,13 +693,12 @@ class EnvironmentManager:
             prefix,
             spec,
             digests[spec.target_service.name],
-            _render_env(spec.env, creds["identities"], creds["canary"], creds["build"]),
+            _render_env(spec.env, creds["identities"], creds["canary"], creds["build"], creds.get("tls")),
             lim,
         )
         self._start(env_id, ts)
-        port = base["identity"]["gateway_port"]
-        self._wait_healthy(port, spec)
-        ident = self.observe_identity(env_id, gw_port=port, container=ts.name, spec=spec)
+        self._wait_healthy(env_id, spec)
+        ident = self.observe_identity(env_id, container=ts.name, spec=spec)
         config_fp = json.loads(row["replica_json"])["configuration_fingerprint"]
         fp = sha256_of({"digests": digests, "config": config_fp, "version": ident.version_sha256})
         verified = fp == base["fingerprint_sha256"]
@@ -682,6 +742,7 @@ class EnvironmentManager:
         row = self.row(env_id)
         if row["state"] == "cleaned":
             return {"state": "cleaned", "remaining": []}
+        self.close_relays(env_id)  # this process's relay listeners and their docker-exec children
         self._update(env_id, state="cleaning", state_reason=reason)
         failures: list[str] = []
         order = {"container": 0, "network": 1, "image": 2, "volume": 1, "process": 0}
@@ -796,7 +857,7 @@ class EnvironmentManager:
 
     def container_health(self, env_id: str, spec: RuntimeSpec) -> dict[str, Any]:
         """Watchdog sample: OOM kills, exits and resource use of the target container."""
-        name = f"safe-{env_id[4:16].lower()}-{spec.target_service.name}"
+        name = f"{prefix_of(env_id)}-{spec.target_service.name}"
         data = self.docker.owned(name, "container", env_id) or {}
         st = data.get("State") or {}
         stats = self.docker.stats(name) if st.get("Running") else None
@@ -845,7 +906,27 @@ def _maybe_crash(point: str | None, here: str) -> None:
         raise _InjectedCrash(here)
 
 
-def _render_env(env: dict[str, str], creds: dict[str, str], canary: str, build: str) -> dict[str, str]:
+def _tls_material(spec: RuntimeSpec) -> dict[str, Any] | None:
+    """Disposable test PKI (safe_test_ca) or the owner's CA (owner_ca); stored with the disposable credentials."""
+    if spec.tls is None:
+        return None
+    if spec.tls.mode == "owner_ca":
+        return {"mode": "owner_ca", "ca_pem": spec.tls.ca_pem, "server_name": spec.tls.server_name}
+    pki = tlsca.create(spec.tls.server_name, aliases=(spec.target_service.alias,))
+    return {
+        "mode": "safe_test_ca",
+        "ca_pem": pki.ca_pem,
+        "cert_pem": pki.cert_pem,
+        "key_pem": pki.key_pem,
+        "leaf_sha256": pki.leaf_sha256,
+        "spki_sha256_b64": pki.spki_sha256_b64,
+        "server_name": pki.server_name,
+    }
+
+
+def _render_env(
+    env: dict[str, str], creds: dict[str, str], canary: str, build: str, tls: dict[str, Any] | None = None
+) -> dict[str, str]:
     import re
 
     out: dict[str, str] = {}
@@ -857,6 +938,10 @@ def _render_env(env: dict[str, str], creds: dict[str, str], canary: str, build: 
                 return canary
             if ph == "build":
                 return build
+            if ph in ("tls_cert", "tls_key"):
+                if not tls or "cert_pem" not in tls:
+                    raise AuthorizationDenied("TLS placeholder without SAFE test PKI")
+                return str(tls["cert_pem" if ph == "tls_cert" else "key_pem"])
             name = ph.split(":", 1)[1]
             if name not in creds:
                 raise AuthorizationDenied(f"placeholder names an unknown identity {name!r}")

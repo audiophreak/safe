@@ -42,11 +42,14 @@ def reap_children() -> int:
 ENV_ALLOWLIST = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TZ")
 # Coverage measurement of subprocesses during the test suite (no effect otherwise).
 ENV_PASSTHROUGH_PREFIXES = ("COVERAGE_",)
+#: SAFE settings a child must share with its parent (the scanner toolchain location override).
+ENV_PASSTHROUGH_SAFE = ("SAFE_TOOLS_DIR",)
 
 
 def minimal_env(layout: Layout, extra: Mapping[str, str] | None = None, tmpdir: Path | None = None) -> dict[str, str]:
     env = {k: os.environ[k] for k in ENV_ALLOWLIST if k in os.environ}
     env.update({k: v for k, v in os.environ.items() if k.startswith(ENV_PASSTHROUGH_PREFIXES)})
+    env.update({k: os.environ[k] for k in ENV_PASSTHROUGH_SAFE if k in os.environ})
     env.setdefault("PATH", "/usr/bin:/bin")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONUNBUFFERED"] = "1"

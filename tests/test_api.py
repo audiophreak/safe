@@ -267,7 +267,9 @@ def test_assessment_routes(engine: Engine, session: tuple[TestClient, str], targ
     r = c.post(f"/api/v1/assessments/{aid}/resume", json={}, headers=mut(csrf))
     assert r.status_code == 409
     svc = c.get("/api/v1/service").json()
-    assert svc["capabilities"]["assessment_mode"].startswith("simulated")
+    caps = svc["capabilities"]
+    assert caps["assessment_modes"][0].startswith("simulated") and caps["security_verdict"].startswith("NOT_ASSESSED")
+    assert caps["native_macos_runtime"].startswith("unavailable") and "disabled" in caps["ai_providers"]
 
 
 def test_api_stop_and_resume(configure: ConfigWriter, target_name: str) -> None:
@@ -315,10 +317,10 @@ def test_target_registration_via_api(configure: ConfigWriter, tmp_path: Path) ->
 
 def test_static_console_is_public_but_inert(client: TestClient) -> None:
     r = client.get("/")
-    assert r.status_code == 200 and "simulated phases only" in r.text
-    assert "script-src 'self'" in r.headers["content-security-policy"]
-    assert "<script>" not in r.text  # no inline script (CSP-compatible)
-    assert client.get("/static/console.js").status_code == 200
+    assert r.status_code == 200 and "SAFE Console" in r.text
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "unsafe-inline" not in csp and "unsafe-eval" not in csp
+    assert client.get("/static/console.js").status_code == 404  # M1 placeholder replaced by the M6 console
     assert client.get("/static/other.js").status_code == 404
     page = client.get("/auth/launch")
     assert page.status_code == 200 and "launch.js" in page.text

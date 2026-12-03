@@ -59,6 +59,19 @@ http {
 }
 """
 
+#: HTTPS variant (M6): the same app on 8443 with a certificate SAFE issues per environment from its
+#: disposable test CA. The leaf and key arrive through environment placeholders and are written to the
+#: container's private tmpfs at start; nothing secret is in the image.
+NGINX_CONF_TLS = NGINX_CONF.replace(
+    "    listen 8080;\n",
+    "    listen 8443 ssl;\n    ssl_certificate /tmp/tls/cert.pem;\n    ssl_certificate_key /tmp/tls/key.pem;\n"
+    "    ssl_protocols TLSv1.2 TLSv1.3;\n",
+)
+TLS_START = (
+    'CMD ["sh", "-c", "umask 077; mkdir -p /tmp/tls && printf \'%s\\n\' \\"$SAFE_TLS_CERT\\" > /tmp/tls/cert.pem'
+    " && printf '%s\\n' \\\"$SAFE_TLS_KEY\\\" > /tmp/tls/key.pem && exec nginx -g 'daemon off;'\"]"
+)
+
 VULNERABLE_JS = r"""
 function env(k) { return process.env[k] || ""; }
 function json(r, code, obj) { r.headersOut["Content-Type"] = "application/json"; r.return(code, JSON.stringify(obj)); }
@@ -150,6 +163,11 @@ def write_app(root: Path, variant: str) -> Path:
     (root / "Dockerfile").write_text(
         f"FROM {BASE_IMAGE_REF}\nCOPY nginx.conf /etc/nginx/nginx.conf\nCOPY app.js /etc/nginx/app.js\n"
     )
+    (root / "nginx-tls.conf").write_text(NGINX_CONF_TLS)
+    (root / "Dockerfile.tls").write_text(
+        f"FROM {BASE_IMAGE_REF}\nCOPY nginx-tls.conf /etc/nginx/nginx.conf\nCOPY app.js /etc/nginx/app.js\n"
+        f"{TLS_START}\n"
+    )
     canary = root / "canary"
     canary.mkdir(exist_ok=True)
     (canary / "app.js").write_text(CANARY_JS)
@@ -174,7 +192,7 @@ def runtime_spec(**over: object) -> RuntimeSpec:
 
     base: dict[str, object] = {
         "name": "m5app",
-        "target_service": ServiceSpec(name="app", alias="app"),
+        "target_service": ServiceSpec(name="app", alias="webapp"),
         "substitutes": (ServiceSpec(name="canary", context="canary", alias="canary"),),
         "env": {
             "SAFE_TOKEN_ALICE": "{token:alice}",
@@ -196,6 +214,20 @@ def runtime_spec(**over: object) -> RuntimeSpec:
     }
     base.update(over)
     return RuntimeSpec.model_validate(base)
+
+
+def runtime_spec_tls(server_name: str = "app.replica.test", **over: object) -> RuntimeSpec:
+    """HTTPS replica: SAFE's disposable per-environment test CA; trust explicit, leaf pinned."""
+    from safe_framework.runtime.spec import ServiceSpec, TlsSpec
+
+    base = runtime_spec()
+    env = {**base.env, "SAFE_TLS_CERT": "{tls_cert}", "SAFE_TLS_KEY": "{tls_key}"}
+    return runtime_spec(
+        target_service=ServiceSpec(name="app", alias="webapp", port=8443, dockerfile="Dockerfile.tls"),
+        tls=TlsSpec(server_name=server_name),
+        env=env,
+        **over,
+    )
 
 
 def manifest(

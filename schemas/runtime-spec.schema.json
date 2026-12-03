@@ -154,6 +154,36 @@
       "title": "RuntimeLimits",
       "type": "object"
     },
+    "RuntimeToolSpec": {
+      "additionalProperties": false,
+      "description": "Owner-selected runtime tools for an isolated replica (M6). Policy still decides every action.",
+      "properties": {
+        "browser": {
+          "default": false,
+          "title": "Browser",
+          "type": "boolean"
+        },
+        "zap": {
+          "default": "off",
+          "enum": [
+            "off",
+            "baseline",
+            "active"
+          ],
+          "title": "Zap",
+          "type": "string"
+        },
+        "zap_max_minutes": {
+          "default": 2,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Zap Max Minutes",
+          "type": "integer"
+        }
+      },
+      "title": "RuntimeToolSpec",
+      "type": "object"
+    },
     "ServiceSpec": {
       "additionalProperties": false,
       "properties": {
@@ -196,6 +226,46 @@
         "alias"
       ],
       "title": "ServiceSpec",
+      "type": "object"
+    },
+    "TlsSpec": {
+      "additionalProperties": false,
+      "description": "HTTPS for the replica (M6, AC-M5-02). Trust is explicit and per environment; never global.\n\n* ``safe_test_ca``: SAFE creates a disposable CA and a leaf for ``server_name`` per environment.\n  The target receives the leaf and key through the ``{tls_cert}``/``{tls_key}`` placeholders.\n  SAFE trusts only that CA for this environment and pins the leaf.\n* ``owner_ca``: the target image brings its own certificate; the owner supplies the CA\n  certificate (PEM) that SAFE must trust for this environment only. The first observed leaf is\n  pinned for the life of the environment.",
+      "properties": {
+        "ca_pem": {
+          "anyOf": [
+            {
+              "maxLength": 16384,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ca Pem"
+        },
+        "mode": {
+          "default": "safe_test_ca",
+          "enum": [
+            "safe_test_ca",
+            "owner_ca"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "server_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+          "title": "Server Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server_name"
+      ],
+      "title": "TlsSpec",
       "type": "object"
     },
     "ValueSource": {
@@ -323,6 +393,20 @@
     },
     "target_service": {
       "$ref": "#/$defs/ServiceSpec"
+    },
+    "tls": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TlsSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tools": {
+      "$ref": "#/$defs/RuntimeToolSpec"
     }
   },
   "required": [

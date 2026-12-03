@@ -914,7 +914,9 @@ def status_dict(engine: Engine, conn: sqlite3.Connection, assessment_id: str) ->
         "target": target["name"] if target else None,
         "depth": row["depth"],
         "mode": row["mode"],
-        "simulated": True,
+        # M6 fix: only simulated-mode assessments are simulated; static runs real scanners. The verdict stays
+        # NOT_ASSESSED either way (no security verdict before M7 reporting).
+        "simulated": row["mode"] == "simulated",
         "security_verdict": "NOT_ASSESSED",
         "state": state.value,
         "state_reason": row["state_reason"],
@@ -1008,7 +1010,7 @@ def list_assessments(engine: Engine, *, limit: int = 50) -> list[dict[str, Any]]
             " JOIN targets t ON t.id = a.target_id ORDER BY a.created_at DESC LIMIT ?",
             (max(1, min(limit, 500)),),
         ).fetchall()
-        return [dict(r) | {"simulated": True} for r in rows]
+        return [dict(r) | {"simulated": r["mode"] == "simulated"} for r in rows]
     finally:
         conn.close()
 

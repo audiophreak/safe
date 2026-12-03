@@ -13,7 +13,7 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, field_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from safe_framework.fsutil import validate_relpath
 from safe_framework.schemas.common import Name, StrictModel, ValueSource, sha256_of
@@ -65,6 +65,53 @@ class ProductionReference(StrictModel):
     scale: str | None = Field(default=None, max_length=80)
 
 
+HostName = Annotated[
+    str,
+    StringConstraints(
+        min_length=1,
+        max_length=200,
+        pattern=r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+    ),
+]
+
+
+class TlsSpec(StrictModel):
+    """HTTPS for the replica (M6, AC-M5-02). Trust is explicit and per environment; never global.
+
+    * ``safe_test_ca``: SAFE creates a disposable CA and a leaf for ``server_name`` per environment.
+      The target receives the leaf and key through the ``{tls_cert}``/``{tls_key}`` placeholders.
+      SAFE trusts only that CA for this environment and pins the leaf.
+    * ``owner_ca``: the target image brings its own certificate; the owner supplies the CA
+      certificate (PEM) that SAFE must trust for this environment only. The first observed leaf is
+      pinned for the life of the environment.
+    """
+
+    mode: Literal["safe_test_ca", "owner_ca"] = "safe_test_ca"
+    server_name: HostName
+    ca_pem: str | None = Field(default=None, max_length=16_384)
+
+    @field_validator("ca_pem")
+    @classmethod
+    def _pem(cls, v: str | None) -> str | None:
+        if v is not None and "-----BEGIN CERTIFICATE-----" not in v:
+            raise ValueError("ca_pem must be a PEM certificate")
+        return v
+
+    @model_validator(mode="after")
+    def _mode(self) -> TlsSpec:
+        if (self.mode == "owner_ca") != (self.ca_pem is not None):
+            raise ValueError("ca_pem is required for owner_ca and not allowed for safe_test_ca")
+        return self
+
+
+class RuntimeToolSpec(StrictModel):
+    """Owner-selected runtime tools for an isolated replica (M6). Policy still decides every action."""
+
+    browser: bool = False
+    zap: Literal["off", "baseline", "active"] = "off"
+    zap_max_minutes: int = Field(default=2, ge=1, le=10)
+
+
 class RuntimeSpec(StrictModel):
     schema_version: Literal[1] = 1
     name: Name
@@ -86,6 +133,10 @@ class RuntimeSpec(StrictModel):
     max_identity_staleness_seconds: int = Field(default=60, ge=1, le=3600)
     synthetic_data_set: Name = "synthetic-default"
     production_reference: ProductionReference | None = None
+    #: HTTPS replica (M6). Absent = plain HTTP on the internal network.
+    tls: TlsSpec | None = None
+    #: Browser and ZAP (isolated replicas only); ``zap: active`` still needs P3 and DAST_ACTIVE.
+    tools: RuntimeToolSpec = Field(default_factory=RuntimeToolSpec)
 
     @field_validator("env")
     @classmethod
@@ -94,9 +145,32 @@ class RuntimeSpec(StrictModel):
 
         for val in v.values():
             for ph in re.findall(r"\{([^}]*)\}", val):
-                if not (ph in ("canary", "build") or re.fullmatch(r"token:[A-Za-z0-9._-]{1,64}", ph)):
+                if not (
+                    ph in ("canary", "build", "tls_cert", "tls_key") or re.fullmatch(r"token:[A-Za-z0-9._-]{1,64}", ph)
+                ):
                     raise ValueError(f"unsupported placeholder {{{ph}}}")
         return v
+
+    @model_validator(mode="after")
+    def _tls_placeholders(self) -> RuntimeSpec:
+        uses_tls = any(("{tls_cert}" in x or "{tls_key}" in x) for x in self.env.values())
+        if uses_tls and (self.tls is None or self.tls.mode != "safe_test_ca"):
+            raise ValueError("{tls_cert}/{tls_key} need tls.mode safe_test_ca")
+        return self
+
+    @property
+    def scheme(self) -> str:
+        return "https" if self.tls else "http"
+
+    @property
+    def url_host(self) -> str:
+        """Host of the logical URL: the certificate's server name for HTTPS, the internal alias otherwise."""
+        return self.tls.server_name if self.tls else self.target_service.alias
+
+    @property
+    def logical_origin(self) -> str:
+        """Stable destination identity (bound into approvals); independent of SAFE's ephemeral relay port."""
+        return f"{self.scheme}://{self.url_host}:{self.target_service.port}"
 
     @property
     def sha256(self) -> str:
@@ -205,8 +279,9 @@ def compare_with_production(
         dim(
             D.NETWORK_EXPOSURE,
             ref.network_exposure if ref else None,
-            "internal-network+loopback-gateway",
-            limitation="replica reachable only through SAFE's loopback gateway; no egress",
+            "internal-network-only+docker-exec-relay",
+            limitation="replica reachable only through SAFE's in-process loopback relay (docker exec); "
+            "no egress, no published port",
         ),
         dim(
             D.SCALE_RESOURCES,

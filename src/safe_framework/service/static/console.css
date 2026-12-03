@@ -1,9 +1,0 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0 auto; max-width: 70rem; padding: 1rem; }
-.banner { border: 1px solid #b58900; padding: .5rem .75rem; border-radius: .25rem; }
-pre { overflow: auto; padding: .5rem; border: 1px solid #8884; max-height: 22rem; }
-table { border-collapse: collapse; width: 100%; }
-td, th { border-bottom: 1px solid #8884; padding: .25rem .5rem; text-align: left; }
-#events { font-family: ui-monospace, monospace; font-size: .85rem; max-height: 24rem; overflow: auto; }
-.controls { display: flex; gap: .5rem; align-items: center; }
-small { font-weight: normal; opacity: .7; }

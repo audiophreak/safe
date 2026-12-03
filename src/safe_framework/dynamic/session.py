@@ -212,6 +212,13 @@ def start_session(
             )
         if env.environment_class is not EnvironmentClass.ISOLATED_REPLICA and manifest.destinations is None:
             raise AuthorizationDenied("staging/production sessions need manifest destinations")
+        if env.environment_class is EnvironmentClass.PRODUCTION and policy.rank > PolicyLevel.P2.rank:
+            # AC-M6-10: production cannot even be *configured* above P2 (the decision engine also caps it)
+            raise AuthorizationDenied(
+                f"production targets are limited to P1/P2 in v1; policy {policy.value} cannot be selected"
+            )
+        if env.environment_class is EnvironmentClass.PRODUCTION and (spec.tools.browser or spec.tools.zap != "off"):
+            raise AuthorizationDenied("browser and ZAP run only inside isolated replicas, never against production")
         sid = repo.new_id("dyn")
         with write_tx(conn):
             conn.execute(
@@ -300,19 +307,23 @@ class _Run:
         self.mgr = EnvironmentManager(engine, docker) if self.env_id else None
         if self.env_id and self.mgr:
             env = self.mgr.row(self.env_id)
-            base = json.loads(env["baseline_json"] or "{}")
-            self.port = int(base.get("identity", {}).get("gateway_port", 0))
             creds = json.loads(env["credentials_json"] or "{}")
             self.identities: dict[str, str] = creds.get("identities", {})
             self.canary: str = creds.get("canary", "")
-            self.base_url = f"http://127.0.0.1:{self.port}"
-            self.policy_dest = self.mgr.client(self.port, self.spec).policy
+            self.port = self.spec.target_service.port
+            # logical origin (stable; bound into approvals); traffic is routed through the relay
+            self.base_url = self.spec.logical_origin
+            self.policy_dest = self.mgr.destination_policy(self.spec)
+            from safe_framework.dynamic.runtime_tools import ToolRuntime
+
+            self.tools: ToolRuntime | None = ToolRuntime(self.mgr, self.env_id, self.spec, self.aid, sid)
         else:
             assert self.manifest.destinations is not None  # noqa: S101 - checked at start
             d = next(x for x in self.manifest.destinations.destinations if x.target_name == self.target_name)
             self.base_url = f"{d.scheme}://{d.host}:{d.port}"
             self.policy_dest = DestinationPolicy(destinations=(d,))
             self.identities, self.canary, self.port = {}, "", d.port
+            self.tools = None
 
     def rate(self) -> float:
         r = min(self.spec.max_requests_per_second, self.manifest.max_requests_per_second)
@@ -324,6 +335,8 @@ class _Run:
         """Per action (resolution pins per action); one rate limiter for the whole session run."""
         if self.limiter is None:
             self.limiter = RateLimiter(self.rate(), 1)
+        if self.mgr is not None and self.env_id:
+            return self.mgr.client(self.env_id, self.spec, rate=self.rate(), limiter=self.limiter)
         return SafeHttpClient(
             self.policy_dest,
             rate=self.rate(),
@@ -739,6 +752,17 @@ class _Run:
         self.watchdog(action_id)
         if result is not None and result.finding_class and not err:
             self.record_finding(act, op, result, eid)
+        if result is not None and not err:
+            for sf in result.scanner_findings[:200]:  # scanner-reported → suspected, never confirmed by the scanner
+                self.ensure_finding(
+                    sf["finding_class"],
+                    sf["location"],
+                    title=sf["title"],
+                    severity=sf["severity"] if sf["severity"] in ("high", "medium", "low", "info") else "info",
+                    status="suspected",
+                    evidence=[eid],
+                    action_id=action_id,
+                )
         return state
 
     def _run_op(self, op: OperationDef, params: BaseModel) -> tuple[OpResult | None, str | None]:
@@ -748,7 +772,7 @@ class _Run:
             mgr, env_id = self.mgr, self.env_id
             instr = (lambda: mgr.container_health(env_id, self.spec)) if mgr is not None and env_id else None
             with self.client() as c:
-                ctx = OpContext(c, self.base_url, self.identities, self.canary, instrumentation=instr)
+                ctx = OpContext(c, self.base_url, self.identities, self.canary, instrumentation=instr, tools=self.tools)
                 res = op.run(ctx, params)
                 if c.sent > max(op.max_requests, 0) and op.max_requests:
                     return res, "operation exceeded its request budget"
@@ -917,6 +941,7 @@ class _Run:
             "suspected": suspected,
             "done": done,
             "policy": self.policy.value,
+            "tools": {"browser": bool(self.tools is not None and self.spec.tools.browser)},
         }
 
     def baseline_round(self) -> None:
@@ -925,6 +950,13 @@ class _Run:
         self.add_action(origin="baseline", op_name="check.security_headers", params={"path": "/"}, rnd=0)
         if self.mgr:
             self.add_action(origin="baseline", op_name="runtime.instrumentation", params={}, rnd=0)
+            t = self.spec.tools
+            if t.browser:
+                self.add_action(origin="baseline", op_name="browser.observe", params={"path": "/"}, rnd=0)
+            if t.zap in ("baseline", "active"):
+                self.add_action(origin="baseline", op_name="zap.baseline", params={}, rnd=0)
+            if t.zap == "active":  # still decided by policy: below P3 or without DAST_ACTIVE it is refused
+                self.add_action(origin="baseline", op_name="zap.active_scan", params={}, rnd=0)
 
     def proposal_round(self, rnd: int) -> int:
         raw = self.provider.propose(self.context())
@@ -1383,8 +1415,15 @@ def status(engine: Engine, sid: str) -> dict[str, Any]:
                     "replica_limitations": json.loads(e["replica_json"] or "{}").get("limitations"),
                 }
         approvals = ap.list_requests(conn, session_id=sid)
+        try:
+            m = AuthorizationManifestV2.model_validate_json(row["manifest_json"])
+            env_class: str | None = _env_auth(m, _target_name(row)).environment_class.value
+        except (SafeError, ValueError):
+            env_class = None
         return {
             "session_id": sid,
+            "environment_class": env_class,
+            "production_restricted": env_class == "production",
             "assessment_id": row["assessment_id"],
             "state": row["state"],
             "state_reason": row["state_reason"],
