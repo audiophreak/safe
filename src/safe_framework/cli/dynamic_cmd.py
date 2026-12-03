@@ -84,14 +84,30 @@ def runtime_check(as_json: JsonOpt = False) -> None:
         "preflight": native_preflight(probe_native()),
         "vm": vm_feasibility(evidence_dir=str(eng.layout.evidence_dir)),
     }
-    data["operations"] = {
-        n: (
-            {"available": True, "policy": o.policy.value, "risk": o.risk.value}
-            if o.available
-            else {"available": False, "reason": o.unavailable_reason}
+    tool_ok: dict[str, tuple[bool, str]] = {}
+    try:
+        from safe_framework.dynamic.runtime_tools import playwright_available
+        from safe_framework.runtime import tools as rt
+
+        st = {t["tool"]: t for t in rt.status(eng.layout, Docker(eng.config.runtime.docker_executable))}
+        pw_ok, pw_why = playwright_available()
+        tool_ok["browser."] = (
+            st["safe-browser"]["available"] and pw_ok,
+            st["safe-browser"]["reason"] if pw_ok else pw_why,
         )
-        for n, o in sorted(OPERATIONS.items())
-    }
+        tool_ok["zap."] = (st["safe-zap"]["available"], st["safe-zap"]["reason"])
+    except PrerequisiteMissing as exc:
+        tool_ok = {"browser.": (False, exc.message), "zap.": (False, exc.message)}
+
+    def op_status(name: str, o: Any) -> dict[str, Any]:
+        if not o.available:
+            return {"available": False, "reason": o.unavailable_reason}
+        for prefix, (ok, why) in tool_ok.items():
+            if name.startswith(prefix) and not ok:
+                return {"available": False, "policy": o.policy.value, "reason": f"runtime tool unavailable: {why}"}
+        return {"available": True, "policy": o.policy.value, "risk": o.risk.value}
+
+    data["operations"] = {n: op_status(n, o) for n, o in sorted(OPERATIONS.items())}
     out(data, as_json)
 
 

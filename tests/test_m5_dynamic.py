@@ -1198,7 +1198,12 @@ def test_cli_dynamic_and_approval_commands(
     code, st = j("dynamic", "run", st["session_id"])
     assert code == 0 and st["state"] == "COMPLETED_WITH_LIMITATIONS"
     code, chk = j("runtime", "check")
-    assert code == 0 and chk["operations"]["browser.dom_check"]["available"] is False
+    ops = chk["operations"]
+    # M6: browser/ZAP operations exist; their availability follows the verified tool images (none in this test)
+    assert code == 0 and {"browser.observe", "browser.dom_xss", "zap.baseline", "zap.active_scan"} <= set(ops)
+    assert (
+        ops["zap.active_scan"]["available"] is False and "runtime tool unavailable" in ops["zap.active_scan"]["reason"]
+    )
     assert chk["native_macos"]["vm"]["available"] is False
 
 
