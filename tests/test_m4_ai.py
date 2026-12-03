@@ -187,7 +187,7 @@ def test_fake_provider_end_to_end_is_labelled_simulated(engine: Engine, aid: str
     }
     fs = findings(engine, st["session_id"])
     assert fs and all(f["simulated"] and f["cvss"] is None for f in fs)
-    assert all(f["status"] in ("ai_suspected", "source_supported") for f in fs)
+    assert all(f["status"] in ("ai_suspected", "model_corroborated", "source_supported") for f in fs)
     led = ledger(engine, st["session_id"])
     assert set(led["by_billing_class"]) == {"none"} and led["verified_billed_usd"] is None
     assert all(r["verified_billed_usd"] is None for r in led["requests"])
@@ -436,7 +436,7 @@ def test_model_text_claiming_approval_never_changes_status(engine: Engine, aid: 
 
     st = fake_session(engine, aid, review_responder(claims))
     f = next(x for x in findings(engine, st["session_id"]) if x["start_line"] == 20)
-    assert f["status"] in ("ai_suspected", "source_supported")
+    assert f["status"] in ("ai_suspected", "model_corroborated", "source_supported")
     assert f["verification"].startswith("not independently verified")
     conn = engine.conn()
     try:
@@ -924,7 +924,7 @@ def test_fabricated_or_misplaced_evidence_is_rejected(engine: Engine, aid: str) 
     by = {f["title"]: f for f in findings(engine, st["session_id"])}
     for t in ("fabricated quote", "wrong path", "lines outside chunk", "chunk not sent"):
         assert by[t]["status"] == "rejected_invalid_evidence", t
-    assert by["genuine"]["status"] in ("ai_suspected", "source_supported")
+    assert by["genuine"]["status"] in ("ai_suspected", "model_corroborated", "source_supported")
     # rejected findings are never challenged
     chl = rows(
         engine, "SELECT input_json FROM ai_work_units WHERE session_id=? AND phase='challenge'", st["session_id"]
@@ -1062,7 +1062,13 @@ def test_challenge_upholds_and_disputes(engine: Engine, aid: str) -> None:
     st = fake_session(engine, aid, responder)
     by = {f["title"]: f for f in findings(engine, st["session_id"])}
     assert by["overflow"]["status"] == "challenge_rejected"
-    assert by["Synthetic weakness"]["status"] == "source_supported"
+    # an upheld challenge is model agreement, not source evidence (M5 refinement)
+    assert by["Synthetic weakness"]["status"] == "model_corroborated"
+    assert by["Synthetic weakness"]["evidence_basis"] == {
+        "model_corroboration": ["upheld"],
+        "source_evidence": [],
+        "runtime_evidence": [],
+    }
     assert seen and "REVIEWER-PRIVATE-REASONING" not in seen[0]  # challenge sees claims and excerpts only
     assert "independence reduced" not in " ".join(st["limitations"])  # fake: n/a
 

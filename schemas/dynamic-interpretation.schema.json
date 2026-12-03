@@ -1,0 +1,27 @@
+{
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/dynamic-interpretation.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "notes": {
+      "items": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Notes",
+      "type": "array"
+    },
+    "schema": {
+      "const": "safe.dynamic.interpretation.v1",
+      "title": "Schema",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "title": "Interpretation",
+  "type": "object"
+}

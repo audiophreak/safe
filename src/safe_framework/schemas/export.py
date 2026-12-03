@@ -19,6 +19,8 @@ from safe_framework.ai.schemas import (
     ReviewResponse,
     ThreatModelResponse,
 )
+from safe_framework.dynamic.providers import Interpretation, ProposalSet
+from safe_framework.runtime.spec import RuntimeSpec
 from safe_framework.schemas import EXPORTED_MODELS
 from safe_framework.standards.models import CatalogDescriptor, NormalizedCatalog, Provenance, RequirementResult
 
@@ -35,6 +37,9 @@ ALL_MODELS: dict[str, type[BaseModel]] = {
     "ai-challenge-response": ChallengeResponse,
     "ai-manual-result": ManualResult,
     "ai-target-policy": TargetAIPolicy,
+    "runtime-spec": RuntimeSpec,
+    "dynamic-proposals": ProposalSet,
+    "dynamic-interpretation": Interpretation,
 }
 
 

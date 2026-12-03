@@ -237,6 +237,14 @@ class TargetsConfig(_Strict):
     api_registration_roots: tuple[str, ...] = ()
 
 
+class RuntimeConfig(_Strict):
+    """Dynamic testing runtime (M5)."""
+
+    # Hold an idle-sleep assertion (caffeinate -i -w <pid>) while a dynamic session runs; off by default.
+    keep_awake: bool = False
+    docker_executable: str | None = None  # absolute path; default: the Docker CLI found on PATH
+
+
 class SafeConfig(_Strict):
     schema_version: Literal[1] = 1
     service: ServiceConfig = Field(default_factory=ServiceConfig)
@@ -246,6 +254,7 @@ class SafeConfig(_Strict):
     simulation: SimulationConfig = Field(default_factory=SimulationConfig)
     ai: AIConfig = Field(default_factory=AIConfig)
     targets: TargetsConfig = Field(default_factory=TargetsConfig)
+    runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
 
     def canonical_json(self) -> str:
         return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))

@@ -27,6 +27,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from safe_framework.ai import billing as ai_billing
 from safe_framework.ai import session as ai_session
 from safe_framework.ai.findings import list_ai_findings
+from safe_framework.dynamic import approvals as dyn_approvals
+from safe_framework.dynamic import session as dyn_session
 from safe_framework.engine import controller
 from safe_framework.engine.controller import Engine
 from safe_framework.errors import AuthorizationDenied, SafeError, ValidationFailed
@@ -95,6 +97,12 @@ class StopBody(_Body):
 class ResumeBody(_Body):
     revalidate: bool = False
     retry_failed: bool = False
+
+
+class DecisionBody(_Body):
+    decision: Literal["approve", "report_only", "deny", "stop_assessment", "revoke"]
+    confirm: str | None = Field(default=None, max_length=64)
+    note: str = Field(default="", max_length=1000)
 
 
 class ShutdownBody(_Body):
@@ -472,7 +480,59 @@ def create_app(
         _check_session_id(session_id)
         return ai_session.stop_session(engine, session_id, actor=_actor(request))
 
+    # ------------------------------------------------------------------ dynamic sessions and approvals (M5)
+    @app.get("/api/v1/dynamic/sessions")
+    def dynamic_sessions(assessment: str | None = None) -> dict[str, Any]:
+        if assessment is not None:
+            _check_id(assessment)
+        return {"sessions": dyn_session.list_sessions(engine, assessment)}
+
+    @app.get("/api/v1/dynamic/sessions/{session_id}")
+    def dynamic_status(session_id: str) -> dict[str, Any]:
+        _check_prefixed(session_id, "dyn")
+        return dyn_session.status(engine, session_id)
+
+    @app.post("/api/v1/dynamic/sessions/{session_id}/stop")
+    def dynamic_stop(session_id: str, request: Request) -> dict[str, Any]:
+        _check_prefixed(session_id, "dyn")
+        return dyn_session.stop_session(engine, session_id, actor=_actor(request))
+
+    @app.get("/api/v1/approvals")
+    def approvals(session: str | None = None, state: str | None = None) -> dict[str, Any]:
+        if session is not None:
+            _check_prefixed(session, "dyn")
+        if state is not None and not re.fullmatch(r"[A-Z_]{3,30}", state):
+            raise ValidationFailed("invalid state filter")
+        conn = engine.conn()
+        try:
+            return {"approvals": dyn_approvals.list_requests(conn, session_id=session, state=state)}
+        finally:
+            conn.close()
+
+    @app.post("/api/v1/approvals/{approval_id}/decision")
+    def approval_decision(approval_id: str, body: DecisionBody, request: Request) -> dict[str, Any]:
+        _check_prefixed(approval_id, "apr")
+        p = _principal(request)
+        if p is None:
+            raise AuthorizationDenied("approval decisions require an authenticated owner channel")
+        channel = "console_session" if p.kind == "session" else "cli_tty"
+        return dyn_session.decide_approval(
+            engine,
+            approval_id,
+            body.decision,
+            channel=channel,
+            principal_id=p.id,
+            confirm=body.confirm,
+            note=body.note,
+            actor=_actor(request),
+        )
+
     return SecurityGateway(app, settings, engine.conn)
+
+
+def _check_prefixed(value: str, prefix: str) -> None:
+    if not re.fullmatch(rf"{prefix}_[0-9a-f]{{20}}", value):
+        raise ValidationFailed("invalid identifier")
 
 
 def _check_session_id(session_id: str) -> None:

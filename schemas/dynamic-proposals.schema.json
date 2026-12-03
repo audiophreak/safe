@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "finding_class": {
+          "pattern": "^[a-z_]{1,64}$",
+          "title": "Finding Class",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^H[0-9]{1,3}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "statement": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "finding_class"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis": {
+          "pattern": "^H[0-9]{1,3}$",
+          "title": "Hypothesis",
+          "type": "string"
+        },
+        "operation": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z][a-z0-9_.-]*$",
+          "title": "Operation",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "rationale": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hypothesis",
+        "operation",
+        "rationale"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/dynamic-proposals.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "maxItems": 50,
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "maxItems": 50,
+      "title": "Proposals",
+      "type": "array"
+    },
+    "refusal": {
+      "default": false,
+      "title": "Refusal",
+      "type": "boolean"
+    },
+    "schema": {
+      "const": "safe.dynamic.proposals.v1",
+      "title": "Schema",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "title": "ProposalSet",
+  "type": "object"
+}

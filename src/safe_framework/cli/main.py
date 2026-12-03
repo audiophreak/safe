@@ -32,8 +32,8 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     help=(
         "SAFE — Security Assessment Framework for Everyone "
-        "(M4: engine, standards catalogs, sandboxed static scanners and AI sessions with the offline fake or "
-        "manual provider; real inference disabled; no dynamic testing)."
+        "(M5: engine, standards catalogs, sandboxed static scanners, AI sessions (fake/manual providers; real "
+        "inference disabled) and dynamic testing of isolated container replicas with per-action approvals)."
     ),
 )
 target_app = typer.Typer(no_args_is_help=True, help="Register and manage authorized target repositories.")
@@ -683,12 +683,16 @@ def self_test(
 
 
 from safe_framework.cli.ai_cmd import ai_app  # noqa: E402
+from safe_framework.cli.dynamic_cmd import approvals_app, dynamic_app, runtime_app  # noqa: E402
 from safe_framework.cli.findings_cmd import findings_app, scans_app  # noqa: E402
 from safe_framework.cli.standards_cmd import schemas_app, standards_app  # noqa: E402
 from safe_framework.cli.tools_cmd import tools_app  # noqa: E402
 
 app.add_typer(tools_app, name="tools")
 app.add_typer(ai_app, name="ai")
+app.add_typer(runtime_app, name="runtime")
+app.add_typer(dynamic_app, name="dynamic")
+app.add_typer(approvals_app, name="approvals")
 app.add_typer(findings_app, name="findings")
 app.add_typer(scans_app, name="scans")
 app.add_typer(standards_app, name="standards")

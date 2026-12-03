@@ -907,8 +907,8 @@ def _plan_challenge(conn: sqlite3.Connection, engine: Engine, row: sqlite3.Row) 
     cands = [
         r["id"]
         for r in conn.execute(
-            "SELECT id FROM ai_findings WHERE session_id=? AND status IN ('ai_suspected','source_supported')"
-            " ORDER BY path, start_line, id",
+            "SELECT id FROM ai_findings WHERE session_id=? AND status IN"
+            " ('ai_suspected','model_corroborated','source_supported') ORDER BY path, start_line, id",
             (sid,),
         )
     ]

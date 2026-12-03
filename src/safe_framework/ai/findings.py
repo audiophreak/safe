@@ -7,10 +7,17 @@ Statuses are assigned by these engine rules only — never taken from model outp
   audit, never reported as a weakness.
 * ``ai_suspected`` — every citation verified against the snapshot-derived chunk; nothing else
   supports it. A model assertion alone never gets further than this.
-* ``source_supported`` — verified citations **and** independent support: a deterministic scanner
-  finding at an overlapping location, or an independent challenge review that upheld it.
+* ``model_corroborated`` — an independent challenge model upheld it. **Model agreement is not
+  evidence**: it never establishes source support or vulnerability verification (M5 refinement).
+* ``source_supported`` — verified citations **and** demonstrable deterministic source evidence: a
+  deterministic scanner finding at an overlapping location. Only engine-produced evidence counts.
 * ``challenge_rejected`` — the independent challenge disputed it and no deterministic finding
   supports it.
+
+Every finding also reports its evidence basis separately: ``model_corroboration`` (challenge
+verdicts), ``source_evidence`` (deterministic finding ids) and ``runtime_evidence`` (runtime-
+confirmed dynamic findings correlated by the engine, M5). Runtime confirmation is recorded on the
+dynamic finding, never by changing an AI finding's status to "verified".
 
 There is no "verified vulnerability" status in M4 (the database refuses one): runtime
 confirmation needs M5 evidence rules. AI findings never carry CVSS scores (column constrained to
@@ -222,14 +229,18 @@ def persist_challenge(
     for v in response.verdicts:
         fid = refs.get(v.finding_ref)
         row = conn.execute("SELECT * FROM ai_findings WHERE id=? AND session_id=?", (fid, session_id)).fetchone()
-        if fid is None or row is None or row["status"] not in ("ai_suspected", "source_supported"):
+        if (
+            fid is None
+            or row is None
+            or row["status"] not in ("ai_suspected", "model_corroborated", "source_supported")
+        ):
             stats["ignored"] += 1
             continue
         ev_errors = [e for e in (check_evidence(r, allowed) for r in v.evidence) if e]
         corroborated = bool(json.loads(row["corroborated_by_json"]))
         status = row["status"]
-        if v.verdict == "upheld":
-            status = "source_supported"
+        if v.verdict == "upheld" and not corroborated:
+            status = "model_corroborated"  # agreement between models is not source evidence
         elif v.verdict == "disputed" and not corroborated:
             status = "challenge_rejected"
         challenge = {
@@ -278,6 +289,13 @@ def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str
                 "corroborated_by": json.loads(r["corroborated_by_json"]),
                 "conflicts_with": json.loads(r["conflicts_json"]),
                 "challenge": json.loads(r["challenge_json"]) if r["challenge_json"] else None,
+                "evidence_basis": {
+                    "model_corroboration": (
+                        [json.loads(r["challenge_json"])["verdict"]] if r["challenge_json"] else []
+                    ),
+                    "source_evidence": json.loads(r["corroborated_by_json"]),
+                    "runtime_evidence": json.loads(r["runtime_evidence_json"]),
+                },
                 "cvss": None,
                 "cvss_note": "no CVSS: SAFE scores only publisher-supplied vectors; AI findings have none",
                 "simulated": bool(r["simulated"]),
