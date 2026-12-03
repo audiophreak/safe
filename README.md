@@ -4,25 +4,27 @@
 deterministic security tooling, advanced AI reasoning, adaptive dynamic testing, threat modeling,
 and standards-based security verification through a unified web console and CLI.**
 
-> **Status: M4 (AI assessment engine) — at the owner acceptance gate.**
+> **Status: M5 (dynamic assessment engine) — at the owner acceptance gate.**
 >
 > What works today:
 >
-> - Sandboxed static scans (secrets, dependencies, SAST, SBOM, macOS/shell/launchd configuration
->   checks) with `safe assess TARGET --static`.
-> - AI sessions on a completed static assessment (`safe ai …`), with two providers: the offline
->   **fake** provider (deterministic, **simulated**, not AI analysis) and the **manual** workflow,
->   in which you run the exported requests in your own Claude Code session and import the results.
+> - Sandboxed static scans (`safe assess TARGET --static`).
+> - AI sessions with the offline fake or manual provider (`safe ai …`). **Real inference is
+>   disabled**, and SAFE makes no claim that Anthropic has approved its integration.
+> - Dynamic testing of **SAFE-built, verified, disposable container replicas** of web/API targets
+>   (`safe dynamic …`):
+>   - every action is a typed operation checked by an independent policy engine (P1–P5);
+>   - exploit validations wait for a per-action owner approval (`safe approvals …`);
+>   - adaptive proposals come from a deterministic **synthetic** provider.
 >
-> **Real inference is disabled.** The optional local Claude Code and API adapters are implemented
-> but off by default, and they were tested only against local stand-ins, never a live service. The
-> default metered spending authorization is USD 0. SAFE makes no claim that Anthropic has approved
-> its integration.
+> Not available:
 >
-> AI findings are *suspected* or *source-supported*, never verified, and carry no CVSS. There is
-> no dynamic testing (M5) and no gate verdict (M7): every assessment ends with
-> `security_verdict = NOT_ASSESSED`. Detection has been measured only on SAFE's synthetic fixtures.
-> See [docs/milestone-roadmap.md](docs/milestone-roadmap.md).
+> - browser checks and ZAP (not installed);
+> - native macOS runtime testing (needs a disposable macOS VM);
+> - gate verdicts (M7): every assessment stays `security_verdict = NOT_ASSESSED`.
+>
+> Detection has been measured only on SAFE's synthetic fixtures. See
+> [docs/milestone-roadmap.md](docs/milestone-roadmap.md).
 
 ## What SAFE will do
 
@@ -80,12 +82,13 @@ Naming: product **SAFE**, command `safe`, web interface **SAFE Console**, Python
 | M2 implementation (standards engine, amendment schemas) | [docs/m2-implementation.md](docs/m2-implementation.md) |
 | M3 implementation (sandboxed static scanners) | [docs/m3-implementation.md](docs/m3-implementation.md) |
 | M4 implementation (AI engine, providers, disclosure, billing) | [docs/m4-implementation.md](docs/m4-implementation.md) |
+| M5 implementation (runtime isolation, dynamic testing, approvals) | [docs/m5-implementation.md](docs/m5-implementation.md) |
 | AI billing policy / AI data-disclosure policy | [docs/ai-billing-policy.md](docs/ai-billing-policy.md) · [docs/ai-data-disclosure-policy.md](docs/ai-data-disclosure-policy.md) |
-| M5 isolation architecture (design) | [docs/m5-isolation-architecture.md](docs/m5-isolation-architecture.md) |
+| M5 isolation architecture | [docs/m5-isolation-architecture.md](docs/m5-isolation-architecture.md) |
 | AC-M3-11 owner review (copy-ready) | [docs/ac-m3-11-owner-review.md](docs/ac-m3-11-owner-review.md) |
 | Scanner inventory | [docs/scanner-inventory.md](docs/scanner-inventory.md) |
-| CLI reference (M1–M4) | [docs/cli-reference.md](docs/cli-reference.md) |
-| Local API (M1–M4) | [docs/local-api.md](docs/local-api.md) |
+| CLI reference (M1–M5) | [docs/cli-reference.md](docs/cli-reference.md) |
+| Local API (M1–M5) | [docs/local-api.md](docs/local-api.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Known limitations | [docs/known-limitations.md](docs/known-limitations.md) |
 | Targets, testing policies, exploit approvals (design) | [docs/targets-and-testing-policies.md](docs/targets-and-testing-policies.md) |

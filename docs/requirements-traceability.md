@@ -8,7 +8,7 @@ named) · **Implemented** (code exists; not yet independently verified) · **Ver
 (implemented and covered by passing local tests; dates per row). Nothing is "Verified (CI)" yet:
 hosted CI has not run.
 
-| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-02, M4) |
+| Req | Design reference | Milestone | Acceptance tests | Status (2026-12-02, M5) |
 |---|---|---|---|---|
 | ARC-01 | architecture §2, m1-implementation §2 | M1–M7 | AC-M1-10, AC-M8-05 | Partial — engine components separated (CLI, service, controller, runner, store, policy, supervision, adapters); standards/findings/reporting/governance later |
 | ARC-02 | architecture §1, ADR-0003, ADR-0014 | M1, M6 | AC-M6-01, AC-M6-06 | Verified (local) — one controller for CLI and API |
@@ -45,7 +45,7 @@ hosted CI has not run.
 | AI-07 | ai §3.4, ADR-0022 | M4 | AC-M4-02, AC-M4-03, AC-M1-11 | **Verified (local, M4)** — effective model recorded; mismatch discards the response and waits; unavailable model waits; no fallback (argv and API-call assertions) |
 | AI-08 | ai §4, ADR-0022, ai-data-disclosure-policy | M4 | AC-M4-04, AC-M4-05 | **Verified (local, M4)** — agent files/hooks excluded, secrets redacted (100 % on fixture), delimiters neutralized, empty cwd + allowlisted env + `--safe-mode`/no tools for Claude Code (stub) |
 | BILL-01…04, 07 | requirements §3.5a, ADR-0016 | M1 (rules), M4 (providers) | AC-M1-11, AC-M4-06 | Verified (local) with synthetic configurations |
-| AI-09…12 | ADR-0022, ai-data-disclosure-policy, m4-implementation | M4 | AC-M4-05, AC-M4-11…14 | **Verified (local, M4)** — synthetic fixtures |
+| AI-09…12 | ADR-0022/0025, ai-data-disclosure-policy, m4-implementation | M4, M5 | AC-M4-05, AC-M4-11…14 | **Verified (local)** — M5 refinement: model agreement → `model_corroborated` (never source support); evidence basis reports model, source and runtime evidence separately |
 | BILL-09 | ADR-0023, ai-billing-policy | M4 | AC-M4-06, AC-M4-15 | **Verified (local, M4)** — ledger with estimate / provider-reported / verified (always empty) |
 | BILL-05/06 | requirements §3.5a | M1, M4 | AC-M1-11, AC-M4-02/03 | Verified (local) — substitution detection; fallback is a schema invariant |
 | BILL-08 | requirements §3.5a, ADR-0023 | M1, M4, M7 | AC-M1-11, AC-M4-06 | Verified (local, M4) — enforcement statement in every status, ledger and API view; report rendering M7 |
@@ -53,24 +53,24 @@ hosted CI has not run.
 | INT-02 | requirements §3.5b, ADR-0022 | M1+ | AC-M1-11 | Verified (local, M4) — no credential code; Claude Code env strips credentials; API key read from a named environment variable at call time and never stored (test asserts absence from ledger/evidence) |
 | INT-03 | requirements §3.5b, ADR-0016, ADR-0022 | M4 | — | Implemented (documentation): no approval claim; D5 decided by the owner at the M4 gate |
 | INT-04 | requirements §3.5b | M1, M4 | AC-M1-11, AC-M4-01 | Verified (local) — every M4 test uses the fake, manual, a local stub or an SDK-shaped fake |
-| DYN-01…06 | dynamic-testing-architecture | M5 | AC-M5-01…07 | Designed — manifest validation/expiry and runtime contract stand-in in M1; DYN-04/06 amended 2026-12-01 |
-| TGT-01…08 | targets-and-testing-policies §2, §6, ADR-0017 | M2 (schemas), M3 (revision/artifact/image), M5 (runtime targets) | AC-M2-07/08, AC-M3-07, AC-M5-15/16/17 | Partial — schemas + invariants Verified (local, M2); operations from M3 (engine registers `source_repository` only) |
-| CAP-01…05 | targets-and-testing-policies §1, §3, ADR-0018 | M2, M3, M5 | AC-M2-07, AC-M3-08/09 | Partial — capability catalogue and effective-plan computation Verified (local, M2); no capability runs yet |
-| POL-01…09 | targets-and-testing-policies §4, ADR-0018 | M2 (schemas/invariants), M5 (enforcement) | AC-M2-08, AC-M5-08/09/14, AC-M6-10, AC-M8-06/08 | Partial — code ceilings and manifest-v2 invariants Verified (local, M2); runtime enforcement M5 |
-| APR-01…10 | targets-and-testing-policies §5, ADR-0019 | M2 (schemas), M5 (workflow), M6 (console), M7 (reports) | AC-M2-07/08, AC-M5-10…13, AC-M6-09, AC-M7-09, AC-M8-07 | Partial — request/decision schemas and binding Verified (local, M2); no workflow |
-| TGT-09/10 | targets-and-testing-policies §2.1 | M2 (schemas), M5 | AC-M2-09, AC-M5-18, AC-M5-22 | Partial — binding schema Verified (local, M2); enforcement M5 |
-| APR-11…13 | targets-and-testing-policies §5.6 | M2 (schemas), M5 | AC-M2-09, AC-M5-19, AC-M8-09 | Partial — nonce/expiry/revocation/replay decision logic Verified (local, M2); workflow M5 |
-| NET-01…05 | targets-and-testing-policies §4.4 | M2 (schemas), M5 | AC-M2-09, AC-M5-20, AC-M8-09 | Partial — destination policy and per-hop decision Verified (local, M2); proxy M5 |
-| ENV-01…05 | targets-and-testing-policies §2.7 | M2 (schemas), M5 | AC-M2-09, AC-M5-21, AC-M8-10 | Partial — lifecycle/inventory invariants Verified (local, M2); operations M5 |
-| ISO-01…03 | targets-and-testing-policies §2.6 | M2 (schemas), M5 | AC-M2-09, AC-M5-17, AC-M8-10 | Partial — risk classes and minimum isolation Verified (local, M2); enforcement M5 |
-| AIDYN-01…04 | targets-and-testing-policies §7, ADR-0012 | M4 (proposals), M5 (execution) | AC-M4-09/10, AC-M5-08, AC-M8-07 | Designed |
+| DYN-01…06 | dynamic-testing-architecture, ADR-0024/0025, m5-implementation | M5 | AC-M5-01…07 | **Verified (local, M5)** for web/API targets in container_i2 replicas and loopback staging-class fixtures: manifest-gated typed operations, egress blocked and logged, rate limits and timeouts measured, cleanup verified. Browser (Playwright) and ZAP adapters **not available** (owner decision on installation); native macOS runtime not available (no I3 VM) |
+| TGT-01…08 | targets-and-testing-policies §2, §6, ADR-0017, ADR-0024 | M2–M5 | AC-M2-07/08, AC-M3-07, AC-M5-15/16/17 | Partial — isolated replicas (digest-pinned, synthetic data, disposable credentials, mocked integrations, comparison) and correlation **Verified (local, M5)**; native macOS (I3) runtime targets not available |
+| CAP-01…05 | targets-and-testing-policies §1, §3, ADR-0018/0025 | M2, M3, M5 | AC-M2-07, AC-M3-08/09, AC-M5-08 | Verified (local, M5) for DAST passive/active, API security, IAST-style container instrumentation and exploit validation on replicas; fuzzing, AI adversarial suites, browser checks NOT TESTED |
+| POL-01…09 | targets-and-testing-policies §4, ADR-0018/0025 | M2, M5 | AC-M2-08, AC-M5-08/09/14 | **Verified (local, M5)** — enforcement at proposal and dispatch; matrix test; production gating (P1/P2, allowed checks, 1 req/s) against a loopback production-class fixture; P5 rules bounded; destructive classes refused |
+| APR-01…10 | targets-and-testing-policies §5, ADR-0019/0025 | M2, M5, M6, M7 | AC-M5-10…13 | **Verified (local, M5)** — persistent requests with full binding, typed confirmation, CLI and API channels, report-only/deny/stop/revoke, dependent-work blocking; console UI M6, report rendering M7 |
+| TGT-09/10 | targets-and-testing-policies §2.1, ADR-0024 | M2, M5 | AC-M5-18, AC-M5-22 | **Verified (local, M5)** — identity re-verified before each dispatch (restart blocks); 11-dimension replica comparison with value sources/unknown and applicability |
+| APR-11…13 | targets-and-testing-policies §5.6, ADR-0025 | M2, M5 | AC-M5-19 | **Verified (local, M5)** — expiry, revocation before and during execution, nonce/replay/epoch/assessment refusal, atomic use records |
+| NET-01…05 | targets-and-testing-policies §4.4, ADR-0024/0025 | M2, M5 | AC-M5-20 | **Verified (local, M5)** — per-hop checks, redirects never followed, DNS rebinding/resolution change, port/scheme/method refusal, server identity change flagged; container egress blocked by an internal network. HTTPS certificate pinning not implemented (HTTPS runtime destinations refused) |
+| ENV-01…05 | targets-and-testing-policies §2.7, ADR-0024 | M2, M5 | AC-M5-21 | **Verified (local, M5)** — write-ahead inventory (crash injection), baseline, verified reset, recovery/orphan sweep, verified cleanup and reported failures |
+| ISO-01…03 | targets-and-testing-policies §2.6, ADR-0024, m5-isolation-architecture | M2, M5 | AC-M5-17 | Partial — container_i2 verified for web/API replicas; macOS I0–I3 rules enforced in policy (exploit validation refused below I3); **no I3 VM available** (owner decision) |
+| AIDYN-01…04 | targets-and-testing-policies §7, ADR-0012/0025 | M4, M5 | AC-M4-09/10, AC-M5-05/08 | Partial — workflow, independent enforcement, escalation denial/logging and engine-only confirmation **Verified (local, M5)** with the deterministic synthetic provider; real-model proposals not exercised (inference disabled) |
 | PROF-01…05 | macos-assessment-profile, scanner-strategy §5 | M3–M5, M10 | AC-M3-02, AC-M5-04, AC-M10-04 | Designed |
 | STD-01…04 | standards-strategy, m2-implementation, m2-requirements-reconciliation | M2 | AC-M2-01…06, AC-M2-10, AC-M3-10/11 | **Verified (local, M2)** with official artifacts: ASVS 5.0.0 (AC-M2-01), CWE 5.0, CWE Top 25 2025 (membership), FIRST CVSS v4.0 tables and examples (AC-M2-03: 63/64 match, 1 proven page error), Top 10 2025, API Top 10 2023, WSTG 4.2, MASVS 2.1.0; SAFE-authored macOS and shell/launchd baselines imported (content review pending, AC-M3-11); finding-level CWE validation from M3 (AC-M3-10) |
 | DEP-01/02 | assessment-lifecycle §3 | M3–M5 | AC-M4-08, AC-M5-01 | Partial — depth phase sets implemented (simulated) |
 | TOOL-01…03 | scanner-strategy, m3-implementation, ADR-0020/0021 | M3 | AC-M3-01…06 | **Verified (local, M3)** — adapter contract kit (failure ≠ clean), 7 adapters, tiers and deviations documented; real-scanner tests on synthetic fixtures |
 | EVD-01…06 | evidence-and-data-model | M7 (schemas M1) | AC-M7-03…06, AC-M2-04, AC-M2-10 | Partial — evidence metadata, hashing, content addressing; coverage rules (absence ≠ PASS, evidence-backed states, cross-assessment containment, explicit denominators, formula-safe CSV) Verified (local, M2); result producers M3–M5 |
 | TOOL-04/05 | m3-implementation §5, known-limitations | before operational assessments (M10/M12) | — | **Not implemented** — retained as explicit requirements; no operational assessment may start without them |
-| EVD-07…09 | evidence-and-data-model §3a, targets-and-testing-policies §2.3, §5.4 | M2 (schemas), M5, M7 | AC-M2-07, AC-M5-12, AC-M7-07/08 | Partial — finding targeting fields and applicability rating Verified (local, M2) |
+| EVD-07…09 | evidence-and-data-model §3a, ADR-0025 | M2, M5, M7 | AC-M5-12, AC-M7-07/08 | Partial — observed/suspected/runtime_confirmed/refuted/inconclusive with validation state and production applicability **Verified (local, M5)**; report rendering M7 |
 | GATE-01…03 | ADR-0009, evidence model | M7 | AC-M7-01, AC-M7-02 | Designed — outcome verdict fixed to NOT_ASSESSED in M1 |
 | DATA-01/02 | evidence-and-data-model §7, local-hosting §6 | M1 | AC-M1-09 | Verified (local) |
 | DATA-03 | evidence-and-data-model §7 | M1, M7 | AC-M7-04 | Partial — redaction implemented; retention/backup/export M7/M9 |
@@ -78,7 +78,7 @@ hosted CI has not run.
 | DATA-05 | — | M4 | — | Designed |
 | PUB-01…03 | public-repository-governance | M0 (tool), M1 (CI), M9 | AC-M0-05, AC-M1-13, AC-M9-03, AC-M9-06 | Partial — check tool extended; CI defined; publication not authorized |
 | RES-01 | resource-management | M1, M5 | AC-M1-12 | Partial — disk/concurrency/output; CPU/memory M3 |
-| RES-02/03 | resource-management §4–5 | M5 | AC-M5-06 | Designed |
+| RES-02/03 | resource-management §4–5, runtime/keepawake.py | M5 | AC-M5-06 | Partial — assessment-scoped idle-sleep assertion (`caffeinate -i -w <pid>`, opt-in) implemented and tested; macOS permission/lock preflight implemented (WAITING reasons); memory-pressure pausing not implemented |
 | CLI-01 | cli-design | M1–M7 | AC-M1-10 | Partial — M1 commands |
 | CLI-02 | cli-reference | M1–M7 | AC-M1-10 | Verified (local) for M1 commands |
 | CI-01 | public-repository-governance §5, development | M1 | AC-M1-10 | Partial — local validation verified; workflow not yet run |

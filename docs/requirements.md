@@ -122,7 +122,7 @@ No credentials, local environment files, private instruction files or runtime st
 | AI-09 | Per-target AI disclosure policy (disabled by default; public code; authorized private code with who/when; redacted evidence only; retention requirement; prohibited data categories; path excludes) checked before any session is created | MUST (added M4, 2026-12-02) |
 | AI-10 | A disclosure manifest records exactly what may be transmitted (chunks with hashes, exclusions, redactions, routes, estimate); owner approval is bound to its hash and re-checked before every request or export | MUST (added M4) |
 | AI-11 | Manual user-operated workflow: structured request export and validated result import bound to session and bundle, refusing model substitution, duplicates and foreign results; provenance recorded as operator-declared | MUST (added M4) |
-| AI-12 | Finding status assigned by engine rules only: every citation verified against transmitted material; suspected, source-supported (deterministic corroboration or upheld independent challenge), challenge-rejected and invalid-evidence states; no "verified" status and no CVSS from AI output | MUST (added M4) |
+| AI-12 | Finding status assigned by engine rules only: every citation verified against transmitted material; states suspected, model-corroborated (an independent challenge model upheld it — model agreement is **not** evidence), source-supported (deterministic source evidence only), challenge-rejected and invalid-evidence; the evidence basis reports model corroboration, source evidence and runtime evidence separately; no "verified" status and no CVSS from AI output | MUST (added M4; refined M5 per owner instruction) |
 
 ### 3.5a Model usage billing (BILL) — owner decision D3
 

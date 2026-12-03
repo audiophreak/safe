@@ -1,6 +1,24 @@
-# M5 preparation: isolation architecture for dynamic testing and exploit validation
+# M5 isolation architecture for dynamic testing and exploit validation
 
-Status: **design only** (prepared in M4; nothing here is implemented). M4 performs no dynamic
+> **M5 status (2026-12-02).** The I2 boundary for web/API targets is **implemented and verified**
+> as `container_i2` ([ADR-0024](adr/0024-container-runtime-isolation.md)).
+>
+> - Docker Desktop Linux VM.
+> - An internal network with no egress, and a loopback-only gateway.
+> - Non-root, no capabilities, `no-new-privileges`, read-only root, cgroup memory/CPU/PID limits.
+> - No mounts and no Docker socket.
+> - Verified by static inspection plus an active probe before any target traffic.
+>
+> **I3 (disposable macOS VM) is not available.** There is no VM tool and no macOS image, and a
+> download needs owner authorization (see `safe runtime check`). Native execution and native
+> exploit validation stay disabled. The scanner sandbox is not used for targets.
+>
+> Measured per replica: provision 2.4 s, teardown 1.6 s, ~10 MiB real memory (limits 256 MiB),
+> ~35 KB extra image layers.
+>
+> The original design text follows (prepared in M4).
+
+Status (M4): **design only** (prepared in M4). M4 performs no dynamic
 testing, executes no target code and validates no exploit. This document carries forward the
 accepted designs (ADR-0012, ADR-0017…0021, [dynamic-testing-architecture.md](dynamic-testing-architecture.md),
 [targets-and-testing-policies.md](targets-and-testing-policies.md)) and records what M3/M4 taught.
@@ -50,6 +68,20 @@ v1; production exploitation and destructive testing remain disabled.
 | Evidence | Runtime confirmation only from engine-evaluated assertions on captured evidence (EVD-07…09); model narrative never proves a finding |
 
 ## 4. Unresolved items that M5 must decide or measure
+
+M5 outcome per item:
+
+1. **Memory.** Bounded by cgroup v2 in container_i2. An OOM kill was observed and detected by the
+   watchdog, which triggers a reset. Native host helpers: not applicable (no native runtime).
+2. **Attribution.** Complete for containers: removing the container ends every process. The host
+   side runs no target processes.
+3. **`sandbox-exec`.** Unchanged: scanners only.
+4. **VM provisioning.** Not measured: no VM capability is installed (owner decision).
+5. **Golden image.** Not applicable yet.
+6. **Evidence channel.** The container_i2 evidence path is HTTP exchanges captured by SAFE on the
+   host side. There are no shared folders.
+
+Original list:
 
 1. **Memory controls.** macOS offers no effective per-process memory limit for unprivileged
    processes. M5 must bound memory by VM/container sizing (I2/I3) and add a supervision watchdog

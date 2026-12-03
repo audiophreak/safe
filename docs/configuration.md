@@ -41,6 +41,8 @@ life, including resumes.
 | `ai.anthropic_api.api_key_env` | `ANTHROPIC_API_KEY` | Name of the environment variable holding the key; the key itself is never stored |
 | `ai.allow_model_substitution` / `ai.allow_paid_fallback` | false | Invariants; any other value is rejected |
 | `ai.billing.<provider>` | — | `billing_kind` (none/subscription/usage_credits/api_metered/unknown), `paid_usage_authorized`, `spend_limit_usd` (required with paid usage), `usage_limit_turns`, `limit_enforcement` (none/safe_ledger_estimate/provider_enforced), `authorized_by`, `authorized_at`, `inference_authorized` (M4: SAFE may initiate inference with this provider; requires who/when) |
+| `runtime.keep_awake` | `false` | Hold an idle-sleep assertion (`caffeinate -i -w <pid>`) while a dynamic session runs; ends with the process; changes no system setting |
+| `runtime.docker_executable` | unset | Absolute path of the Docker CLI; default: found on `PATH` or the standard Docker Desktop locations |
 | `targets.api_registration_roots` | `[]` | Directories under which the API may register targets; empty = API registration disabled |
 
 Validated example: [`examples/config.example.yaml`](../examples/config.example.yaml).

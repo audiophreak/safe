@@ -1,6 +1,6 @@
 # ADR-0022: Provider-independent AI sessions with an engine-enforced trust boundary
 
-- **Status:** Accepted for M4 (real providers implemented but disabled; live use decided at the M4 gate)
+- **Status:** Accepted for M4 (real providers implemented but disabled; live use decided at the M4 gate); **amended in M5**: an upheld challenge yields `model_corroborated` (model agreement is not source evidence); `source_supported` needs deterministic evidence; runtime evidence is reported separately
 - **Date:** 2026-12-02
 - **Amends:** ADR-0006 (invocation profile), ADR-0016 (provider independence)
 

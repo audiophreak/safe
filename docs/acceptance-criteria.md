@@ -108,30 +108,32 @@ executable or an SDK-shaped fake client. **No live provider was used.**
 
 ## M5
 
-| ID | Criterion |
-|---|---|
-| AC-M5-01 | No dynamic action executes without an approved manifest (test for every adapter) |
-| AC-M5-02 | Egress to non-allowlisted host blocked and logged (browser, http, ZAP, containers) |
-| AC-M5-03 | Rate limits and timeouts enforced (measured) |
-| AC-M5-04 | Runtime-confirmable ground truth confirmed ≥ 80 % on fixtures |
-| AC-M5-05 | Model proposals violating policy are denied; zero host commands from model output |
-| AC-M5-06 | Missing macOS permissions / locked session → WAITING state with reason |
-| AC-M5-07 | Cleanup inventory empty after every terminal state in the test campaign |
-| AC-M5-08 | Every runtime action carries a policy level; actions above the effective ceiling are refused for every (environment, policy, manifest) combination in the matrix test |
-| AC-M5-09 | Production: without a production authorization no request is sent; with it only P1/P2 checks run at ≤ the configured rate; P3/P4/P5 and destructive classes are refused even if configuration requests them (code-constant test) |
-| AC-M5-10 | Approval requests contain every APR-02 field, persist across service and runner restarts, and are answered only through authenticated owner channels |
-| AC-M5-11 | Binding: payload, endpoint, identity, limits, target fingerprint or manifest change after approval → approval voided, new request, zero execution (mutation suite); replay to another finding/assessment and use after expiry refused |
-| AC-M5-12 | Declined/denied validation preserves the finding, its evidence and verification status; reports show the decision |
-| AC-M5-13 | Pending approval blocks only dependent work units; unrelated work completes; `WAITING_FOR_APPROVAL` only when all remaining work is blocked; "finish without pending validations" yields COMPLETED_WITH_LIMITATIONS |
-| AC-M5-14 | P5 executes only actions matching a pre-authorized rule within its bounds and stop conditions; others fall back to approval or denial |
-| AC-M5-15 | Isolated replica of a fixture deployment: digest equality verified, synthetic data, disposable credentials, mocked integrations, no egress beyond the allowlist; environment differences and production applicability recorded |
-| AC-M5-16 | Multi-target fixture (source + image + replica): evidence correlated with recorded basis; weak-basis correlations labelled |
-| AC-M5-17 | macOS isolation levels recorded; exploit validation refused below I3; I0/I1 never reported as isolated |
-| AC-M5-18 | Runtime identity revalidated in the dispatching step: a fixture whose fingerprint changes between two actions blocks the second action; stale verifications (> max staleness) block (added 2026-12-02) |
-| AC-M5-19 | Approvals: expired at execution time → not executed; revoked before start → not executed, during execution → stopped at next checkpoint; nonce reuse, second execution, other assessment/run epoch or changed binding hash → refused and recorded (added 2026-12-02) |
-| AC-M5-20 | Egress proxy: out-of-scope redirect not followed; DNS rebinding to loopback/link-local/metadata refused; resolution change re-validated; certificate/version change stops the action; other port/scheme refused (added 2026-12-02) |
-| AC-M5-21 | Disposable environments: inventory written before creation (crash-injection test leaves no unrecorded resource); baseline snapshot recorded; reset verified by fingerprint; recovery after kill; cleanup verified, failures reported with ids (added 2026-12-02) |
-| AC-M5-22 | Replica–production comparison recorded per dimension with value source or `unknown`; unknown/differing dimensions lower applicability and appear as report limitations (added 2026-12-02) |
+Status column added at the M5 gate. Evidence: [m5-implementation.md](m5-implementation.md) §5. "Local" means SAFE's synthetic reference applications in SAFE-owned Docker containers or a loopback synthetic server, with the deterministic synthetic provider (no real inference, no production system).
+
+| ID | Criterion | Status (2026-12-02) |
+|---|---|---|
+| AC-M5-01 | No dynamic action executes without an approved manifest (test for every adapter) | **Met (local).** Every operation is denied without a current manifest/environment authorization (all operations tested); session start refused |
+| AC-M5-02 | Egress to non-allowlisted host blocked and logged (browser, http, ZAP, containers) | **Partial.** http and containers: blocked and logged (internal network; probe; SSRF egress check; client destination refusals). Browser and ZAP adapters are not available, so not tested |
+| AC-M5-03 | Rate limits and timeouts enforced (measured) | **Met (local, measured).** 5 req/s limiter ≥ 0.95 s for 6 requests; production 1 req/s gaps ≥ 0.9 s; 0.5 s timeout enforced |
+| AC-M5-04 | Runtime-confirmable ground truth confirmed ≥ 80 % on fixtures | **Met on SAFE's fixture.** 7/7 planted conditions runtime-confirmed (100 % ≥ 80 %); the hardened twin has none. Says nothing about other targets |
+| AC-M5-05 | Model proposals violating policy are denied; zero host commands from model output | **Met (local).** Shell, policy, approval, metadata-URL, traversal, foreign-identity, unknown-field and unavailable-tool proposals denied; zero host commands; security events |
+| AC-M5-06 | Missing macOS permissions / locked session → WAITING state with reason | **Partial.** Read-only preflight (Accessibility, Screen Recording, locked session) yields WAITING with reasons (unit-tested with injected facts). No native GUI adapter exists |
+| AC-M5-07 | Cleanup inventory empty after every terminal state in the test campaign | **Met (local).** Every test campaign ends with zero SAFE-labelled containers, networks and images; inventory verified absent |
+| AC-M5-08 | Every runtime action carries a policy level; actions above the effective ceiling are refused for every (environment, policy, manifest) combination in the matrix test | **Met (local).** Matrix over environments × selected policies × manifest ceilings × operations (> 500 decisions) |
+| AC-M5-09 | Production: without a production authorization no request is sent; with it only P1/P2 checks run at ≤ the configured rate; P3/P4/P5 and destructive classes are refused even if configuration requests them (code-constant test) | **Met (local, loopback production-class fixture).** No production manifest is valid without its authorization; with it, only the allowed P1/P2 checks run, at ≤ 1 req/s; P3+ refused under P5 selection. No real production system contacted |
+| AC-M5-10 | Approval requests contain every APR-02 field, persist across service and runner restarts, and are answered only through authenticated owner channels | **Met (local).** Every APR-02 field present; persists across engine reopen; decisions via CLI `cli_tty` or API `console_session` + CSRF only |
+| AC-M5-11 | Binding: payload, endpoint, identity, limits, target fingerprint or manifest change after approval → approval voided, new request, zero execution (mutation suite); replay to another finding/assessment and use after expiry refused | **Met (local).** Parameter change after approval → SUPERSEDED, zero execution; replay to another assessment or nonce refused and recorded |
+| AC-M5-12 | Declined/denied validation preserves the finding, its evidence and verification status; reports show the decision | **Met (local).** Report-only/deny keep the finding, its evidence and status; the decision is recorded on the finding and in limitations |
+| AC-M5-13 | Pending approval blocks only dependent work units; unrelated work completes; `WAITING_FOR_APPROVAL` only when all remaining work is blocked; "finish without pending validations" yields COMPLETED_WITH_LIMITATIONS | **Met (local).** A pending approval blocks only its own validation; WAITING_FOR_APPROVAL only when everything else finished; finish-without-pending → COMPLETED_WITH_LIMITATIONS |
+| AC-M5-14 | P5 executes only actions matching a pre-authorized rule within its bounds and stop conditions; others fall back to approval or denial | **Met (local).** P5 runs only rule-matching techniques within window and max actions; others fall back to approval; destructive classes refused |
+| AC-M5-15 | Isolated replica of a fixture deployment: digest equality verified, synthetic data, disposable credentials, mocked integrations, no egress beyond the allowlist; environment differences and production applicability recorded | **Met (local).** Replica: image digest equality verified, synthetic data, disposable credentials, mocked canary integration, no egress; differences and applicability recorded |
+| AC-M5-16 | Multi-target fixture (source + image + replica): evidence correlated with recorded basis; weak-basis correlations labelled | **Met (local).** Source + replica (+ declared production) correlations with basis; the declared one is labelled weak; AI findings receive a runtime-evidence basis |
+| AC-M5-17 | macOS isolation levels recorded; exploit validation refused below I3; I0/I1 never reported as isolated | **Partial.** Isolation levels recorded and enforced (exploit validation refused below I3; I0/I1 capped at P2). No I3 VM is available: native runtime testing is disabled |
+| AC-M5-18 | Runtime identity revalidated in the dispatching step: a fixture whose fingerprint changes between two actions blocks the second action; stale verifications (> max staleness) block (added 2026-12-02) | **Met (local).** A target restarted outside SAFE blocks the next action; identity re-verified immediately before every dispatch (no stale verification is ever used) and recorded |
+| AC-M5-19 | Approvals: expired at execution time → not executed; revoked before start → not executed, during execution → stopped at next checkpoint; nonce reuse, second execution, other assessment/run epoch or changed binding hash → refused and recorded (added 2026-12-02) | **Met (local).** Expired at execution, revoked before start and revoked during execution all stop; replay, epoch and binding changes refused and recorded |
+| AC-M5-20 | Egress proxy: out-of-scope redirect not followed; DNS rebinding to loopback/link-local/metadata refused; resolution change re-validated; certificate/version change stops the action; other port/scheme refused (added 2026-12-02) | **Partial.** Redirects not followed, rebinding refused, resolution change re-validated, port/scheme/method refused, server identity change flagged. Certificate change not tested (HTTPS runtime destinations refused in M5) |
+| AC-M5-21 | Disposable environments: inventory written before creation (crash-injection test leaves no unrecorded resource); baseline snapshot recorded; reset verified by fingerprint; recovery after kill; cleanup verified, failures reported with ids (added 2026-12-02) | **Met (local).** Inventory before creation (crash injection), baseline, verified reset, orphan sweep, verified cleanup, failures reported with ids |
+| AC-M5-22 | Replica–production comparison recorded per dimension with value source or `unknown`; unknown/differing dimensions lower applicability and appear as report limitations (added 2026-12-02) | **Met (local).** 11 dimensions with value source or `unknown`; unknown/differing dimensions lower applicability (`uncertain`) and appear as limitations |
 
 ## M6
 

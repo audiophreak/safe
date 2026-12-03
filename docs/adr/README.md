@@ -25,6 +25,8 @@
 | [ADR-0021](0021-scanner-acquisition-and-offline-intelligence.md) | Pinned scanner acquisition and offline vulnerability intelligence | Accepted for M3 |
 | [ADR-0022](0022-ai-provider-integration-and-trust-boundary.md) | Provider-independent AI sessions with an engine-enforced trust boundary | Accepted for M4 (real providers disabled) |
 | [ADR-0023](0023-ai-billing-budgets-and-ledger.md) | Pre-request authorization, SAFE-side budgets and a three-amount usage ledger | Accepted for M4 |
+| [ADR-0024](0024-container-runtime-isolation.md) | Container runtime isolation (container_i2) for web/API targets; native VM deferred | Accepted for M5 |
+| [ADR-0025](0025-dynamic-execution-policy-and-approvals.md) | Typed operations, an independent policy engine and bound per-action approvals | Accepted for M5 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
 

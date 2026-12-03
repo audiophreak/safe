@@ -98,6 +98,7 @@ flowchart LR
   levels and disposable VMs), policies P1–P5 with environment ceilings, approval workflow and
   binding, bounded exploit validation, environment differences, multi-target correlation.
 - **Acceptance:** AC-M5-01…07, AC-M5-08…17.
+- **Status (2026-12-02):** implemented for web/API targets in container_i2 replicas; at the acceptance gate. Browser/ZAP adapters, native macOS (I3) and real-model proposals not available (owner decisions); see m5-implementation.md.
 
 ## M6 — Web console
 

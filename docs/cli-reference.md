@@ -228,6 +228,27 @@ Real inference is disabled by default. `fake` (offline, **simulated**) and `manu
 Exit codes follow the table above: an authorization or policy refusal exits 4, and an invalid
 transition exits 6 (conflict).
 
+### `safe runtime …`, `safe dynamic …`, `safe approvals …` (M5) — dynamic testing
+
+Targets run only in SAFE-owned, verified container replicas (or manifest-named staging
+destinations). Proposals come from the deterministic synthetic provider. Design:
+[ADR-0024](adr/0024-container-runtime-isolation.md), [ADR-0025](adr/0025-dynamic-execution-policy-and-approvals.md).
+
+| Command | Purpose |
+|---|---|
+| `safe runtime check [--json]` | Docker engine and pinned image presence (no pulls); native macOS preflight; VM feasibility and blockers; available and unavailable operations |
+| `safe runtime recover` | Tear down environments of ended sessions and SAFE-labelled orphans of this installation |
+| `safe dynamic start ASSESSMENT --runtime-spec SPEC.yaml --manifest MANIFEST.yaml [--policy P1…P5]` | Validate the manifest (v2); build the replica offline from the snapshot; verify isolation (static and probe); record the baseline and replica comparison |
+| `safe dynamic run SESSION [--rounds N]` | Adaptive rounds in the foreground. Ctrl-C stops dispatch; terminal states clean the environment up |
+| `safe dynamic status SESSION` / `safe dynamic list [ASSESSMENT]` | Actions with policy decisions, findings with validation state and production applicability, approvals, limitations |
+| `safe dynamic stop SESSION` / `safe dynamic finish SESSION --without-pending` / `safe dynamic resume SESSION` | Stop (no further dispatch); finish without pending validations; resume an interrupted session on a fresh replica |
+| `safe dynamic correlate SESSION` | Correlate runtime-confirmed findings with static and AI findings (basis, strength, assumption) |
+| `safe approvals list [--session S] [--state PENDING]` | Requests with action, parameters, effects, side effects, data modification, limits, expiry and binding hash |
+| `safe approvals approve ID --confirm HASH12` | Approve exactly this validation (typed binding-hash prefix) |
+| `safe approvals report-only ID` / `deny ID` / `stop ID` / `revoke ID` | The other owner decisions |
+
+Policy or authorization refusals exit 4; invalid transitions exit 6.
+
 ### `safe version [--json]`
 Version, milestone, interchange schema version, Python, SQLite and platform facts.
 

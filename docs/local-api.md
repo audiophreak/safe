@@ -118,3 +118,15 @@ M4, because they disclose target material or record owner decisions.
 
 Session ids are validated (`ais_` + 20 hex characters) before any lookup.
 
+## Dynamic sessions and approvals (M5)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/dynamic/sessions[?assessment=…]` | Sessions |
+| GET | `/api/v1/dynamic/sessions/{session}` | Actions, findings, approvals, environment and isolation result, limitations |
+| POST | `/api/v1/dynamic/sessions/{session}/stop` | Mutation (session + CSRF): no further dispatch; environment cleaned up |
+| GET | `/api/v1/approvals[?session=…&state=…]` | Approval requests with their full binding details |
+| POST | `/api/v1/approvals/{approval}/decision` | Body `{"decision": "approve" \| "report_only" \| "deny" \| "stop_assessment" \| "revoke", "confirm": "<binding hash prefix>", "note": "…"}`. Recorded with channel `console_session` (browser session) or `cli_tty` (CLI token); approve requires `confirm` |
+
+Starting and running dynamic sessions stays CLI-only in M5: provisioning runs target code in containers.
+

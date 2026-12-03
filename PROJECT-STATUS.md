@@ -9,12 +9,13 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M4 — AI assessment engine** |
+| Current milestone | **M5 — Dynamic assessment engine** |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
 | M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
 | M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
-| M4 state | Implemented and locally validated with synthetic providers only; **at the M4 acceptance gate**. Real inference disabled; AC-M4-01 partial and AC-M4-08 not measured (both need authorized live runs) |
-| Next milestone | M5 (not started; requires owner approval at the M4 gate) |
+| M4 state | **Conditionally accepted** 2026-12-02; open exceptions: AC-M4-01 (live Claude Code validation), AC-M4-08 (real-model recall), D3/D5 (live inference, billing, integration) |
+| M5 state | Implemented and locally validated on synthetic reference applications; **at the M5 acceptance gate**. Partial: AC-M5-02/06/17/20 (browser/ZAP not installed, no I3 VM, no HTTPS runtime destinations) |
+| Next milestone | M6 (not started; requires owner approval at the M5 gate) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -32,7 +33,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M2 | Conditionally accepted: AC-M2-01 accepted; AC-M2-03 accepted subject to independent recalculation and differential testing (done in M3); SAFE-authored controls to be reviewed under AC-M3-11; M1 hosted-CI/Linux exception preserved | 2026-12-02 |
 | M3 | Conditionally accepted; AC-M3-11 open for the owner's content review; M4 authorized; M1 hosted-CI/Linux exception preserved; containment safeguards and risk records preserved; Git-history secrets and container/infrastructure coverage retained as explicit requirements | 2026-12-02 |
 | M2 (final) | Accepted; AC-M2-03 closed (independent FIRST reference comparison) | 2026-12-02 |
-| M4 | Pending (acceptance gate) | — |
+| M4 | Conditionally accepted; exceptions AC-M3-11, AC-M4-01, AC-M4-08, D3/D5, AC-M1-10 retained; M5 authorized; AI classification refinement required (done in M5) | 2026-12-02 |
+| M5 | Pending (acceptance gate) | — |
 
 ## Owner decisions
 
@@ -132,6 +134,21 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | M4 | **At the acceptance gate.** Owner decisions: M4 acceptance; D5/D3 for any live provider (enable `claude_code` or `anthropic_api`, record inference and metered authorizations, approve adding a pinned `anthropic` SDK); AC-M4-01 (second half) and AC-M4-08 need authorized live runs; AC-M3-11 content review still open |
 
 
+## M5 progress ledger
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-02 | M4 conditional acceptance and M5 authorization received (END OF ASSIGNMENT confirmed before implementation) | Recorded; M6 not authorized |
+| 2026-12-02 | Baseline reconciliation | The earlier monitor result (634 passed, `exit=1`, `m4-validation.log`) was the *first* M4 run, on an uncommitted tree before the redaction fix; the script's own default-provider check failed there. The final M4 run (635 passed, `exit=0`, `m4-validation-final.log`) used the final code; only documentation changed before commit `eebc086`/`e2714d8`. Re-run on the exact committed tree (HEAD `e2714d8`, tree `b9f65f6`, clean): **635 passed, 0 failed, 0 skipped, exit 0** (`m5-pre-baseline.log`) |
+| 2026-12-02 | Runtime inventory (read-only) | Docker Desktop 29.10.1 (linux/arm64, seccomp, cgroup v2) installed, shared with other projects; official `nginxinc/nginx-unprivileged:1.30.6-alpine` (njs) present by digest; ZAP, Java, Playwright, browser bundles, VM tools and macOS images absent; 276 GiB free; nothing installed or downloaded |
+| 2026-12-02 | Isolation prototype with throwaway SAFE-labelled resources | Offline build; internal network blocks direct-IP and DNS egress and `host.docker.internal`; non-root, no capabilities, read-only root, cgroup limits; loopback-only gateway; prototype removed and verified |
+| 2026-12-02 | AI classification refinement (owner instruction) | Upheld challenge → `model_corroborated` (never `source_supported`); evidence basis split into model / source / runtime (migration v6) |
+| 2026-12-02 | M5 implementation | Runtime layer (container_i2, environments, replicas, comparison), typed operations, policy engine, persistent approvals, adaptive workflow with synthetic provider, correlation, macOS preflight/VM feasibility, keep-awake, CLI `safe runtime/dynamic/approvals`, API routes, schemas (docs/m5-implementation.md, ADR-0024/0025) |
+| 2026-12-02 | Defects found while building and testing | Docker Desktop rejects `max-file=1` with compressed logs (→ 2); private snapshot file modes made images unreadable for the unprivileged user (→ SAFE-owned context copy with normalised modes); gateway config written 0600 (→ 0644 inside the private build dir); nginx resolver timeout 30 s slowed blocked-egress checks (→ 2 s); reproductions of approved validations created stray requests (→ reuse the original approval); per-action rate limiter let production checks exceed 1 req/s (→ one limiter per session run); server-side risk table wrongly applied to macOS environments; regex look-ahead unsupported by pydantic (→ traversal validator) |
+| 2026-12-02 | Measured runtime requirements | Per replica: provision 2.0–2.4 s, teardown 1.6 s, ~10 MiB real memory (limits 256 MiB), ~35 KB extra image layers per service, 3 containers / 2 networks |
+| 2026-12-02 | First consolidated M5 validation | Stopped at the format gate (a test added after formatting); fixed |
+| 2026-12-02 | Second consolidated M5 validation | ruff/format/`mypy --strict` clean (107 files); schemas drift-free; **666 passed, 0 failed, 0 skipped**; coverage 85.6 % (87.1 % excluding the sandboxed-subprocess module); wheel complete (134 files). **Disclosure check FAILED**: a new risk-register row named a private operational project. Name removed; full-history disclosure PASS. The script stopped there, so self-test and leftover checks are re-run on the committed tree (next row) |
+
 ## Verified facts (2026-12-01)
 
 - Development host: macOS 27 on Apple silicon; Python 3.14.10; SQLite 3.54.1; uv 0.13.10; git present;
@@ -149,7 +166,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 ## Resumption instructions
 
-1. Read this file, then `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
+1. Read this file, then `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
    `docs/milestone-roadmap.md` and `docs/acceptance-criteria.md`.
 2. Do not start a milestone whose gate is not recorded as owner-approved in "Gate approvals".
 3. Validate locally before changing anything: commands in `docs/development.md`.

@@ -1,4 +1,4 @@
-# Known limitations and open security concerns (M1–M4)
+# Known limitations and open security concerns (M1–M5)
 
 Status as of 2026-12-02. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
@@ -47,12 +47,38 @@ claim. Items marked **[future]** are planned for a later milestone.
    - Provider retention terms apply (Fable 5.2: 30 days, no ZDR).
    - Not implemented in M4: attack-chain analysis, requirement-level (ASVS) verification and
      remediation verification. AI findings are never "verified" and carry no CVSS.
+2b. **Dynamic testing (M5).**
+   - Runs only against SAFE-built isolated container replicas (container_i2) of web/API targets,
+     or manifest-named staging destinations.
+   - **Not available:**
+     - browser-based checks: Playwright and browsers are not installed, and the owner's personal
+       Chrome is never used;
+     - OWASP ZAP: not installed, and it needs Java or its container image (large download);
+     - fuzzing and AI adversarial suites;
+     - HTTPS runtime destinations: no certificate pinning yet;
+     - native macOS runtime testing and native exploit validation: no I3 VM; an image download
+       (~15–18 GiB) and a VM tool need owner authorization.
+   - Proposals come from the deterministic **synthetic** provider. The adaptive workflow is
+     demonstrated, not real-model effectiveness.
+   - Detection was measured only on SAFE's reference applications: 7/7 planted conditions on the
+     vulnerable fixture, none on the hardened twin.
+2c. **container_i2 residuals.**
+   - The boundary is shared-kernel container isolation inside Docker Desktop's Linux VM, not a VM
+     per target.
+   - The SAFE gateway sits on an edge bridge with an outbound route; it runs only SAFE's fixed
+     configuration.
+   - Docker is shared with the owner's other projects. SAFE touches only label-verified objects of
+     its own installation.
+   - The pinned base image is used only if already present (`--pull never`).
+   - Provider-side and kernel-level escape risks are out of scope.
+
 3. **Assessment-level approvals** (`WAITING_FOR_APPROVAL`, `safe approve/reject`) exist in the
    state machine only; no code path requests one. AI sessions (M4) have their own approvals:
    - disclosure-manifest approval;
    - an owner decision after budget, authorization or model-availability stops.
 
-   Exploit-validation approvals remain M5. **[future: M5]**
+   Exploit-validation approvals are implemented for dynamic sessions in M5; the console UI follows
+   in M6. **[future: M6]**
 4. **Snapshots** contain committed content only; Git LFS objects are snapshotted as pointer files;
    submodules are recorded but not fetched; symlinks are recorded but not materialized.
 5. **Temporary console page** (`/`) is an M1 monitoring aid, not the SAFE Console. **[future: M6]**
