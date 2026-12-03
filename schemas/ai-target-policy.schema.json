@@ -1,0 +1,96 @@
+{
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/ai-target-policy.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authorized_at": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Authorized At"
+    },
+    "authorized_by": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Authorized By"
+    },
+    "exclude_paths": {
+      "default": [],
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[^\\x00]+$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Exclude Paths",
+      "type": "array"
+    },
+    "mode": {
+      "default": "disabled",
+      "enum": [
+        "disabled",
+        "public_code",
+        "authorized_private_code",
+        "redacted_evidence_only"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    },
+    "prohibited": {
+      "default": [
+        "credentials"
+      ],
+      "items": {
+        "enum": [
+          "credentials",
+          "personal_data",
+          "data_files",
+          "infrastructure_configuration"
+        ],
+        "type": "string"
+      },
+      "title": "Prohibited",
+      "type": "array"
+    },
+    "retention": {
+      "default": "standard",
+      "enum": [
+        "standard",
+        "zero_data_retention"
+      ],
+      "title": "Retention",
+      "type": "string"
+    }
+  },
+  "title": "TargetAIPolicy",
+  "type": "object"
+}

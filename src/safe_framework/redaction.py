@@ -41,6 +41,11 @@ SENSITIVE_KEYS = re.compile(
     r"(?i)(password|passwd|secret|token|api[_-]?key|authorization|cookie|credential|private[_-]?key|csrf)"
 )
 
+#: SAFE's own configuration fields whose names contain a sensitive word but whose values are not
+#: secrets (an amount, the *name* of an environment variable). Their values still go through
+#: pattern-based redaction.
+NON_SECRET_KEYS = frozenset({"metered_authorization_usd", "api_key_env"})
+
 
 def _home_patterns() -> list[tuple[re.Pattern[str], str]]:
     pats: list[tuple[re.Pattern[str], str]] = []
@@ -79,7 +84,11 @@ def redact(value: Any, *, _depth: int = 0) -> Any:
                 out["…"] = f"[{len(value) - MAX_ITEMS} more keys]"
                 break
             key = str(k)
-            if SENSITIVE_KEYS.search(key) and not isinstance(v, bool | int | float | type(None)):
+            if (
+                SENSITIVE_KEYS.search(key)
+                and key not in NON_SECRET_KEYS
+                and not isinstance(v, bool | int | float | type(None))
+            ):
                 out[key] = REDACTED
             else:
                 out[key] = redact(v, _depth=_depth + 1)

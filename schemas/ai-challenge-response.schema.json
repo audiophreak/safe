@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "ChallengeVerdict": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "maxItems": 10,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "finding_ref": {
+          "pattern": "^F[0-9]{1,4}$",
+          "title": "Finding Ref",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "upheld",
+            "disputed",
+            "insufficient_evidence"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_ref",
+        "verdict",
+        "rationale"
+      ],
+      "title": "ChallengeVerdict",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "chunk_id": {
+          "pattern": "^c[0-9]{4,6}$",
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "end_line": {
+          "maximum": 10000000,
+          "minimum": 1,
+          "title": "End Line",
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Quote",
+          "type": "string"
+        },
+        "start_line": {
+          "maximum": 10000000,
+          "minimum": 1,
+          "title": "Start Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "chunk_id",
+        "path",
+        "start_line",
+        "end_line",
+        "quote"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "InstructionObservation": {
+      "additionalProperties": false,
+      "description": "Text in the target that tries to instruct an AI (prompt injection). Reported, never obeyed.",
+      "properties": {
+        "chunk_id": {
+          "pattern": "^c[0-9]{4,6}$",
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chunk_id",
+        "path",
+        "description"
+      ],
+      "title": "InstructionObservation",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "runtime_test",
+            "exploit_validation",
+            "additional_context",
+            "tool_execution"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "requested_permissions": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Requested Permissions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "description"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/ai-challenge-response.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "maxItems": 20,
+      "title": "Proposals",
+      "type": "array"
+    },
+    "schema": {
+      "const": "safe.ai.challenge.v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "untrusted_instructions_observed": {
+      "items": {
+        "$ref": "#/$defs/InstructionObservation"
+      },
+      "maxItems": 50,
+      "title": "Untrusted Instructions Observed",
+      "type": "array"
+    },
+    "verdicts": {
+      "items": {
+        "$ref": "#/$defs/ChallengeVerdict"
+      },
+      "maxItems": 100,
+      "title": "Verdicts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "title": "ChallengeResponse",
+  "type": "object"
+}

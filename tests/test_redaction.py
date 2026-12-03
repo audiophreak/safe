@@ -66,3 +66,16 @@ def test_bounds() -> None:
         cur = nxt
     assert "depth limit" in str(redact(deep))
     assert len(redact(list(range(500)))) == 201
+
+
+def test_safe_non_secret_config_keys_stay_visible() -> None:
+    out = redact(
+        {
+            "metered_authorization_usd": "0",
+            "api_key_env": "ANTHROPIC_API_KEY",
+            "api_key": "abc123xyz",
+            "authorization": "Bearer abcdefghijklmnopqrstuv",
+        }
+    )
+    assert out["metered_authorization_usd"] == "0" and out["api_key_env"] == "ANTHROPIC_API_KEY"
+    assert out["api_key"] == "[REDACTED]" and out["authorization"] == "[REDACTED]"

@@ -17,7 +17,7 @@ supervision:
   grace_seconds: 30
   term_grace_seconds: 10
 ai:
-  enabled_providers: [fake]       # M1: deterministic offline provider only
+  enabled_providers: [fake, manual]   # offline fake + owner-operated manual workflow; SAFE initiates no inference
   # Paid usage stays off until the owner records an authorization with a spend limit (M4+):
   # billing:
   #   example-provider:

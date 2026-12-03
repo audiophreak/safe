@@ -32,7 +32,8 @@ app = typer.Typer(
     pretty_exceptions_enable=False,
     help=(
         "SAFE — Security Assessment Framework for Everyone "
-        "(M3: engine, standards catalogs and sandboxed static scanners; no AI or dynamic testing)."
+        "(M4: engine, standards catalogs, sandboxed static scanners and AI sessions with the offline fake or "
+        "manual provider; real inference disabled; no dynamic testing)."
     ),
 )
 target_app = typer.Typer(no_args_is_help=True, help="Register and manage authorized target repositories.")
@@ -366,7 +367,8 @@ def assess(
         as_json,
         lambda d: typer.echo(
             f"{'created' if d['created'] else 'existing'} assessment {d['assessment_id']} "
-            f"({d['state']}); SIMULATED phases only. Follow with `safe status {d['assessment_id']}`."
+            f"({d['state']}); {'static analysis' if d.get('mode') == 'static' else 'SIMULATED phases only'}. "
+            f"Follow with `safe status {d['assessment_id']}`."
         ),
     )
 
@@ -680,11 +682,13 @@ def self_test(
         raise typer.Exit(int(ExitCode.ERROR))
 
 
+from safe_framework.cli.ai_cmd import ai_app  # noqa: E402
 from safe_framework.cli.findings_cmd import findings_app, scans_app  # noqa: E402
 from safe_framework.cli.standards_cmd import schemas_app, standards_app  # noqa: E402
 from safe_framework.cli.tools_cmd import tools_app  # noqa: E402
 
 app.add_typer(tools_app, name="tools")
+app.add_typer(ai_app, name="ai")
 app.add_typer(findings_app, name="findings")
 app.add_typer(scans_app, name="scans")
 app.add_typer(standards_app, name="standards")

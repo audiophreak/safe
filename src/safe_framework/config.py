@@ -128,6 +128,9 @@ class ProviderBilling(_Strict):
     limit_enforcement: LimitEnforcement = "none"
     authorized_by: str | None = None
     authorized_at: str | None = None
+    # M4: SAFE may *initiate* inference with this provider only when the owner records this
+    # authorization (even for subscription billing, which may draw usage credits).
+    inference_authorized: bool = False
 
     @model_validator(mode="after")
     def _paid_needs_limit(self) -> ProviderBilling:
@@ -136,16 +139,96 @@ class ProviderBilling(_Strict):
                 raise ValueError("paid usage authorization requires spend_limit_usd")
             if not self.authorized_by or not self.authorized_at:
                 raise ValueError("paid usage authorization requires authorized_by and authorized_at")
+        if self.inference_authorized and (not self.authorized_by or not self.authorized_at):
+            raise ValueError("inference authorization requires authorized_by and authorized_at")
         return self
 
 
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+AIRole = Literal["standard_review", "deep_review", "complex_reasoning", "challenge"]
+AIProviderId = Literal["fake", "manual", "claude_code", "anthropic_api"]
+MODEL_ID_PATTERN = r"^[a-z0-9][a-z0-9._-]{1,63}$"
+
+
+class ModelRoute(_Strict):
+    """Provider, model and reasoning effort for one AI role (D3: preferences, not fixed dependencies)."""
+
+    provider: AIProviderId
+    model: str = Field(pattern=MODEL_ID_PATTERN)
+    effort: Effort
+
+
+#: Owner preferences (D3). Real inference stays disabled: the claude_code and anthropic_api
+#: providers are not enabled by default and need recorded authorization; the manual provider only
+#: exports material the owner carries to Claude Code themselves.
+DEFAULT_ROUTES: dict[AIRole, ModelRoute] = {
+    "standard_review": ModelRoute(provider="manual", model="claude-opus-5-5", effort="high"),
+    "deep_review": ModelRoute(provider="manual", model="claude-fable-5-2", effort="high"),
+    "complex_reasoning": ModelRoute(provider="manual", model="claude-fable-5-2", effort="xhigh"),
+    "challenge": ModelRoute(provider="manual", model="claude-opus-5-5", effort="high"),
+}
+
+
+class AIBudget(_Strict):
+    """SAFE-side limits. Every USD figure is checked against SAFE's *estimate*; none of them is a
+    provider-enforced cap (BILL-08)."""
+
+    # Additional metered spending the owner authorizes for SAFE-initiated inference (D3 default 0).
+    metered_authorization_usd: Decimal = Field(default=Decimal("0"), ge=0)
+    per_assessment_usd: Decimal = Field(default=Decimal("0"), ge=0)
+    monthly_usd: Decimal = Field(default=Decimal("0"), ge=0)
+    max_requests_per_session: int = Field(default=60, ge=1, le=10_000)
+    max_input_tokens_per_request: int = Field(default=120_000, ge=1_000, le=1_000_000)
+    max_output_tokens_per_request: int = Field(default=16_000, ge=256, le=128_000)
+    max_retries: int = Field(default=2, ge=0, le=3)
+    request_timeout_seconds: float = Field(default=600.0, ge=1, le=7200)
+    authorized_by: str | None = None
+    authorized_at: str | None = None
+
+    @model_validator(mode="after")
+    def _authorization_recorded(self) -> AIBudget:
+        if self.metered_authorization_usd > 0 and (not self.authorized_by or not self.authorized_at):
+            raise ValueError("a metered spending authorization above 0 requires authorized_by and authorized_at")
+        return self
+
+
+class ContextLimits(_Strict):
+    max_chunk_tokens: int = Field(default=12_000, ge=500, le=200_000)
+    max_file_bytes: int = Field(default=512 * 1024, ge=1024, le=16 * MiB)
+    max_total_bytes: int = Field(default=8 * MiB, ge=64 * 1024, le=256 * MiB)
+    max_findings_per_challenge: int = Field(default=10, ge=1, le=100)
+
+
+class ClaudeCodeProviderConfig(_Strict):
+    """Optional unmodified local Claude Code adapter (user's own login; SAFE never touches credentials)."""
+
+    executable: str | None = None  # absolute path to the official `claude` binary; never discovered implicitly
+
+
+class AnthropicApiProviderConfig(_Strict):
+    """Optional user-configured API provider. Only the *name* of the environment variable is stored."""
+
+    api_key_env: str = Field(default="ANTHROPIC_API_KEY", pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+
+
 class AIConfig(_Strict):
-    # Providers SAFE may use. M1 ships only the deterministic offline fake provider.
-    enabled_providers: tuple[str, ...] = ("fake",)
+    # Providers SAFE may use. Default: the deterministic offline fake provider and the manual
+    # user-operated workflow; neither lets SAFE initiate inference.
+    enabled_providers: tuple[str, ...] = ("fake", "manual")
     # These two are invariants, not options; the schema refuses any other value.
     allow_model_substitution: Literal[False] = False
     allow_paid_fallback: Literal[False] = False
     billing: dict[str, ProviderBilling] = Field(default_factory=dict)
+    routes: dict[AIRole, ModelRoute] = Field(default_factory=lambda: dict(DEFAULT_ROUTES))
+    budget: AIBudget = Field(default_factory=AIBudget)
+    context: ContextLimits = Field(default_factory=ContextLimits)
+    claude_code: ClaudeCodeProviderConfig = Field(default_factory=ClaudeCodeProviderConfig)
+    anthropic_api: AnthropicApiProviderConfig = Field(default_factory=AnthropicApiProviderConfig)
+
+    @field_validator("routes")
+    @classmethod
+    def _all_roles(cls, v: dict[AIRole, ModelRoute]) -> dict[AIRole, ModelRoute]:
+        return {**DEFAULT_ROUTES, **v}
 
 
 class TargetsConfig(_Strict):
@@ -223,7 +306,7 @@ concurrency:
   max_concurrent_assessments: 2
   max_deep_assessments: 1
 ai:
-  enabled_providers: [fake]    # M1: deterministic offline provider only; no billable calls
+  enabled_providers: [fake, manual]   # offline fake + owner-operated manual workflow; SAFE initiates no inference
 """
 
 

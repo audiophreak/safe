@@ -11,6 +11,14 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from safe_framework.ai.disclosure import TargetAIPolicy
+from safe_framework.ai.schemas import (
+    ArchitectureResponse,
+    ChallengeResponse,
+    ManualResult,
+    ReviewResponse,
+    ThreatModelResponse,
+)
 from safe_framework.schemas import EXPORTED_MODELS
 from safe_framework.standards.models import CatalogDescriptor, NormalizedCatalog, Provenance, RequirementResult
 
@@ -21,6 +29,12 @@ ALL_MODELS: dict[str, type[BaseModel]] = {
     "normalized-catalog": NormalizedCatalog,
     "catalog-provenance": Provenance,
     "requirement-result": RequirementResult,
+    "ai-architecture-response": ArchitectureResponse,
+    "ai-threat-model-response": ThreatModelResponse,
+    "ai-review-response": ReviewResponse,
+    "ai-challenge-response": ChallengeResponse,
+    "ai-manual-result": ManualResult,
+    "ai-target-policy": TargetAIPolicy,
 }
 
 

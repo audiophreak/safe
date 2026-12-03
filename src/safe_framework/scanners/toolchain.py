@@ -139,10 +139,12 @@ def _check_url(url: str, hosts: tuple[str, ...]) -> None:
         raise AuthorizationDenied(f"download host {p.hostname!r} is not on the SAFE tool allowlist")
 
 
-def download(url: str, dest: Path, *, hosts: tuple[str, ...], max_bytes: int) -> Download:
+def download(
+    url: str, dest: Path, *, hosts: tuple[str, ...], max_bytes: int, transport: httpx.BaseTransport | None = None
+) -> Download:
     """Stream ``url`` to ``dest`` (new private file), following re-checked redirects."""
     current = url
-    with httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False) as http:
+    with httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False, transport=transport) as http:
         for _ in range(MAX_REDIRECTS + 1):
             _check_url(current, hosts)
             with http.stream("GET", current, headers={"User-Agent": USER_AGENT}) as resp:
@@ -374,7 +376,11 @@ def install_tool(layout: Layout, spec: ToolSpec, manifest: ToolManifest) -> dict
 def install_data(layout: Layout, spec: DataSpec, manifest: ToolManifest) -> dict[str, Any]:
     root = tools_dir(layout)
     ensure_private_dir(root)
-    version = spec.version if spec.kind != "osv-db" else time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    version = (
+        spec.version
+        if spec.kind != "osv-db"
+        else time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{secrets.token_hex(3)}"
+    )
     final = install_dir(root, spec.id, version)
     if final.exists():
         return {"data": spec.id, "version": version, "status": "already_installed"}

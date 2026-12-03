@@ -45,6 +45,8 @@ EVENT_TYPES = frozenset(
         "cleanup",
         "supervision",
         "service",
+        "ai",
+        "security",
     }
 )
 MAX_PAYLOAD_BYTES = 16 * 1024

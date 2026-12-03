@@ -20,7 +20,7 @@ def test_defaults_are_conservative() -> None:
     assert cfg.concurrency.max_concurrent_assessments == 2
     assert cfg.storage.assessment_quota_bytes == 10 * 1024**3
     assert cfg.storage.preflight_free_multiplier == 2.0
-    assert cfg.ai.enabled_providers == ("fake",)
+    assert cfg.ai.enabled_providers == ("fake", "manual")
     assert cfg.ai.allow_model_substitution is False
     assert cfg.ai.allow_paid_fallback is False
 

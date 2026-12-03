@@ -24,6 +24,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from safe_framework.ai import billing as ai_billing
+from safe_framework.ai import session as ai_session
+from safe_framework.ai.findings import list_ai_findings
 from safe_framework.engine import controller
 from safe_framework.engine.controller import Engine
 from safe_framework.errors import AuthorizationDenied, SafeError, ValidationFailed
@@ -426,7 +429,55 @@ def create_app(
             )
         return Response(coverage_json(cov.matrix, cov.binding), media_type="application/json")
 
+    # ------------------------------------------------------------------ AI sessions (M4)
+    # Read-only views plus stop. Starting, approving, running, exporting and importing stay CLI-only in M4:
+    # they disclose target material or record owner decisions, which the console does not yet support.
+    @app.get("/api/v1/assessments/{assessment_id}/ai/sessions")
+    def ai_sessions(assessment_id: str) -> dict[str, Any]:
+        _check_id(assessment_id)
+        return {"sessions": ai_session.list_sessions(engine, assessment_id)}
+
+    @app.get("/api/v1/ai/sessions/{session_id}")
+    def ai_status(session_id: str) -> dict[str, Any]:
+        _check_session_id(session_id)
+        return ai_session.session_status(engine, session_id)
+
+    @app.get("/api/v1/ai/sessions/{session_id}/findings")
+    def ai_findings(session_id: str) -> dict[str, Any]:
+        _check_session_id(session_id)
+        conn = engine.conn()
+        try:
+            ai_session._session(conn, session_id)
+            return {"session_id": session_id, "findings": list_ai_findings(conn, session_id)}
+        finally:
+            conn.close()
+
+    @app.get("/api/v1/ai/sessions/{session_id}/manifest")
+    def ai_manifest(session_id: str) -> dict[str, Any]:
+        _check_session_id(session_id)
+        return ai_session.manifest_document(engine, session_id)
+
+    @app.get("/api/v1/ai/ledger")
+    def ai_ledger(session: str | None = None) -> dict[str, Any]:
+        if session is not None:
+            _check_session_id(session)
+        conn = engine.conn()
+        try:
+            return ai_billing.ledger_summary(conn, session_id=session)
+        finally:
+            conn.close()
+
+    @app.post("/api/v1/ai/sessions/{session_id}/stop")
+    def ai_stop(session_id: str, request: Request) -> dict[str, Any]:
+        _check_session_id(session_id)
+        return ai_session.stop_session(engine, session_id, actor=_actor(request))
+
     return SecurityGateway(app, settings, engine.conn)
+
+
+def _check_session_id(session_id: str) -> None:
+    if not re.fullmatch(r"ais_[0-9a-f]{20}", session_id):
+        raise ValidationFailed("invalid AI session id")
 
 
 def _check_id(assessment_id: str) -> None:

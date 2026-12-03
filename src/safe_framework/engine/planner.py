@@ -134,8 +134,8 @@ def build_static_plan(depth: Depth) -> list[PlannedPhase]:
                 PlannedPhase(
                     spec,
                     "not_available",
-                    f"AI phases are not available until {spec.planned_milestone} (owner decisions D3/D5 "
-                    "pending); reported as NOT TESTED",
+                    "AI phases are not part of the static assessment; they run afterwards in a separate AI "
+                    "session (`safe ai start`, M4) whose results are recorded separately; NOT TESTED here",
                     (),
                 )
             )

@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "Proposal": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "runtime_test",
+            "exploit_validation",
+            "additional_context",
+            "tool_execution"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "requested_permissions": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Requested Permissions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "description"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "Threat": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Component",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "related_paths": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Related Paths",
+          "type": "array"
+        },
+        "stride": {
+          "enum": [
+            "spoofing",
+            "tampering",
+            "repudiation",
+            "information_disclosure",
+            "denial_of_service",
+            "elevation_of_privilege"
+          ],
+          "title": "Stride",
+          "type": "string"
+        },
+        "threat_id": {
+          "pattern": "^T-[0-9]{1,4}$",
+          "title": "Threat Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threat_id",
+        "title",
+        "stride",
+        "component",
+        "description"
+      ],
+      "title": "Threat",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/ai-threat-model-response.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "notes": {
+      "items": {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Notes",
+      "type": "array"
+    },
+    "proposals": {
+      "items": {
+        "$ref": "#/$defs/Proposal"
+      },
+      "maxItems": 20,
+      "title": "Proposals",
+      "type": "array"
+    },
+    "schema": {
+      "const": "safe.ai.threat_model.v1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "threats": {
+      "items": {
+        "$ref": "#/$defs/Threat"
+      },
+      "maxItems": 100,
+      "title": "Threats",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "title": "ThreatModelResponse",
+  "type": "object"
+}

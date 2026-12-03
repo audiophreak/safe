@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "ManualResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effort"
+        },
+        "model": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+          "title": "Model",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^air_[0-9a-f]{20}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "response": {
+          "additionalProperties": true,
+          "title": "Response",
+          "type": "object"
+        }
+      },
+      "required": [
+        "request_id",
+        "model",
+        "response"
+      ],
+      "title": "ManualResponse",
+      "type": "object"
+    },
+    "OperatorDecl": {
+      "additionalProperties": false,
+      "properties": {
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "tool": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Tool",
+          "type": "string"
+        },
+        "tool_version": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Tool Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "tool_version"
+      ],
+      "title": "OperatorDecl",
+      "type": "object"
+    }
+  },
+  "$id": "https://schemas.safe-assessment-framework.invalid/v1/ai-manual-result.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bundle_nonce": {
+      "pattern": "^[0-9a-f]{32}$",
+      "title": "Bundle Nonce",
+      "type": "string"
+    },
+    "format": {
+      "const": "safe.ai.manual-result.v1",
+      "title": "Format",
+      "type": "string"
+    },
+    "operator": {
+      "$ref": "#/$defs/OperatorDecl"
+    },
+    "responses": {
+      "items": {
+        "$ref": "#/$defs/ManualResponse"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Responses",
+      "type": "array"
+    },
+    "session_id": {
+      "pattern": "^ais_[0-9a-f]{20}$",
+      "title": "Session Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "session_id",
+    "bundle_nonce",
+    "operator",
+    "responses"
+  ],
+  "title": "ManualResult",
+  "type": "object"
+}
