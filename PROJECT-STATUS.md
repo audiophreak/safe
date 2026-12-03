@@ -148,6 +148,9 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | Measured runtime requirements | Per replica: provision 2.0–2.4 s, teardown 1.6 s, ~10 MiB real memory (limits 256 MiB), ~35 KB extra image layers per service, 3 containers / 2 networks |
 | 2026-12-02 | First consolidated M5 validation | Stopped at the format gate (a test added after formatting); fixed |
 | 2026-12-02 | Second consolidated M5 validation | ruff/format/`mypy --strict` clean (107 files); schemas drift-free; **666 passed, 0 failed, 0 skipped**; coverage 85.6 % (87.1 % excluding the sandboxed-subprocess module); wheel complete (134 files). **Disclosure check FAILED**: a new risk-register row named a private operational project. Name removed; full-history disclosure PASS. The script stopped there, so self-test and leftover checks are re-run on the committed tree (next row) |
+| 2026-12-02 | **Final consolidated validation on the exact committed tree** (HEAD `aaa2743`, tree `cd32015`, clean; `~/Claude/safe-m5-validate.sh`) | ruff/format/`mypy --strict` clean (107 files); schemas drift-free; Docker 29.10.1 and pinned base image present (no pulls); **666 passed, 0 failed, 0 skipped**; coverage 85.6 % (87.2 % excluding the sandboxed-subprocess module); groups: engine 86.7 %, authorization 89.8 %, storage 90.9 %, scanner 88.1 %, AI 91.1 %; wheel complete (134 files); disclosure `--history` PASS; self-test PASS; honesty checks exit 5; default AI configuration verified; zero SAFE-labelled containers, networks, images and volumes; no leftover processes; **exit 0** |
+| 2026-12-02 | M5 | **At the acceptance gate.** Owner decisions: M5 acceptance; install ZAP/Playwright (sizes in m5-implementation §2); provision an I3 macOS VM; accept the gateway egress residual (R-44); open exceptions AC-M3-11, AC-M4-01, AC-M4-08, D3/D5, AC-M1-10 |
+
 
 ## Verified facts (2026-12-01)
 
