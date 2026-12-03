@@ -135,7 +135,8 @@ def test_foreground_assessment_subprocess(engine: Engine, target: str) -> None:
 )
 def test_self_test_smoke(safe_env: dict[str, Path]) -> None:
     code, data = jrun("self-test")
-    assert code == 0, data
+    # report the failing checks themselves (pytest truncates the whole document on hosted CI)
+    assert code == 0, [c for c in data.get("checks", []) if not c.get("passed")] or data
     assert data["passed"] is True and {c["name"] for c in data["checks"]} >= {
         "lifecycle",
         "idempotent_create",

@@ -545,14 +545,17 @@ def test_manifest_expiry_requires_reauthorization(configure: ConfigWriter, targe
             "scope": "s",
             "authorized_by": "owner",
             "authorized_at": now - timedelta(seconds=5),
-            "valid_until": now + timedelta(seconds=4),
+            # long enough that a slow hosted runner stops the run before expiry (a mid-run expiry correctly
+            # FAILS the assessment, which is a different scenario); expiry is then awaited after the stop
+            "valid_until": now + timedelta(seconds=20),
         }
     )
     row, _ = controller.create_assessment(eng, target, "quick", simulate=True, manifest=m)
     aid = row["id"]
     controller.start_assessment(eng, aid)
-    assert wait_for(lambda: status(eng, aid)["work_units"]["completed"] >= 2, 30)
+    assert wait_for(lambda: status(eng, aid)["work_units"]["completed"] >= 2, 15)
     controller.stop_assessment(eng, aid, grace=2)
+    assert status(eng, aid)["state"] == "STOPPED"  # stopped while the manifest was still valid
     time.sleep(max(0.0, (m.valid_until - datetime.now(UTC)).total_seconds()) + 0.5)
     with pytest.raises(AuthorizationDenied, match="expired"):
         controller.resume_assessment(eng, aid)
