@@ -1420,7 +1420,41 @@ class UnitHost:
     ) -> None:
         table = procinfo.process_table()
         for d in procinfo.descendants(root_pid, table):
-            if d.pid in known or d.zombie:
+            if d.zombie:
+                continue
+            prev = known.get(d.pid)
+            if prev is not None:
+                # A known descendant may leave the worker's process group after it was first seen (setsid after
+                # the scan): record its new group/session so it is still signalled, and warn once. The start
+                # time must match, so a reused PID is never mistaken for the same process.
+                if prev.start_time == d.start_time and d.pgid not in (prev.pgid, worker.pgid):
+                    moved = ProcessIdentity(
+                        pid=d.pid,
+                        pgid=d.pgid,
+                        sid=d.sid,
+                        start_time=d.start_time,
+                        exe=None,
+                        boot_id=worker.boot_id,
+                        uid=d.uid,
+                    )
+                    known[d.pid] = moved
+                    conn = self.runner.db()
+                    with write_tx(conn):
+                        self.runner._record_process(
+                            conn, moved, kind="descendant", worker_id=worker_id, note="escaped worker process group"
+                        )
+                        repo.append_event(
+                            conn,
+                            self.runner.aid,
+                            "supervision",
+                            {
+                                "warning": "descendant left the worker process group",
+                                "pid": d.pid,
+                                "worker_id": worker_id,
+                            },
+                            level="warning",
+                            worker_id=worker_id,
+                        )
                 continue
             ident = ProcessIdentity(
                 pid=d.pid, pgid=d.pgid, sid=d.sid, start_time=d.start_time, exe=None, boot_id=worker.boot_id, uid=d.uid

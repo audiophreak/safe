@@ -97,6 +97,7 @@ FaultKind = Literal[
     "hang",  # stops producing progress (stall) but stays alive
     "ignore_signals",  # ignores SIGINT/SIGTERM: forces SIGKILL escalation
     "escape_descendant",  # spawns a descendant that leaves the worker's process group
+    "escape_descendant_late",  # the descendant leaves the group only after supervision has first seen it
     "crash_runner_before",  # runner SIGKILLs itself before dispatching the unit
     "crash_runner_during",  # runner SIGKILLs itself while the unit's worker is alive
     "crash_runner_after",  # runner SIGKILLs itself after the unit's checkpoint

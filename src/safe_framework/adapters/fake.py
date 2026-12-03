@@ -63,7 +63,16 @@ class SimulatedScannerAdapter(ScannerAdapter):
             "steps": 4,
             "children": ctx.simulation.worker_children,
             "fault": ctx.fault
-            if ctx.fault in {"fail", "transient_fail_once", "timeout", "hang", "ignore_signals", "escape_descendant"}
+            if ctx.fault
+            in {
+                "fail",
+                "transient_fail_once",
+                "timeout",
+                "hang",
+                "ignore_signals",
+                "escape_descendant",
+                "escape_descendant_late",
+            }
             else None,
             "attempt": ctx.attempt,
             "phase": ctx.phase_key,

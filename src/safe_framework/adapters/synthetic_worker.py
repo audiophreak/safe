@@ -29,6 +29,11 @@ _CHILD_SLEEP = (
     "time.sleep(float(sys.argv[2]))\n"
 )
 _ESCAPEE = "import os,sys,time\nos.setsid()\nprint(os.getpid(), flush=True)\ntime.sleep(float(sys.argv[1]))\n"
+# Late escape: stays in the worker's group long enough to be seen by a descendant scan, then calls setsid.
+_LATE_ESCAPEE = (
+    "import os,sys,time\nprint(os.getpid(), flush=True)\ntime.sleep(float(sys.argv[2]))\nos.setsid()\n"
+    "time.sleep(float(sys.argv[1]))\n"
+)
 
 
 def emit(record: dict[str, Any]) -> None:
@@ -63,10 +68,9 @@ def main(argv: list[str]) -> int:
         for _ in range(int(spec.get("children", 0)))
     ]
     escapee: subprocess.Popen[bytes] | None = None
-    if fault == "escape_descendant":
-        escapee = subprocess.Popen(
-            [sys.executable, "-c", _ESCAPEE, "3600"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE
-        )
+    if fault in ("escape_descendant", "escape_descendant_late"):
+        argv = [_ESCAPEE, "3600"] if fault == "escape_descendant" else [_LATE_ESCAPEE, "3600", "3"]
+        escapee = subprocess.Popen([sys.executable, "-c", *argv], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         assert escapee.stdout is not None  # noqa: S101
         escapee.stdout.readline()
         escapee.stdout.close()

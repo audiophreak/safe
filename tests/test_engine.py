@@ -343,10 +343,11 @@ def test_stop_is_idempotent_and_rejected_when_final(engine: Engine, target: str)
         controller.stop_assessment(engine, row["id"])
 
 
-def test_escaped_descendant_is_tracked_and_terminated(configure: ConfigWriter, target: str) -> None:
-    eng = configure(
-        simulation={"work_units_per_phase": 1, "work_unit_seconds": 60, "faults": {"secrets/u01": "escape_descendant"}}
-    )
+@pytest.mark.parametrize("fault", ["escape_descendant", "escape_descendant_late"])
+def test_escaped_descendant_is_tracked_and_terminated(configure: ConfigWriter, target: str, fault: str) -> None:
+    """``escape_descendant_late`` reproduces the hosted-CI race: the descendant is first seen inside the worker's
+    group and only then calls setsid; supervision must still notice, re-record and terminate it."""
+    eng = configure(simulation={"work_units_per_phase": 1, "work_unit_seconds": 60, "faults": {"secrets/u01": fault}})
     aid = start(eng, target)
 
     def escaped_seen() -> bool:

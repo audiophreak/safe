@@ -116,7 +116,12 @@ from the macOS validation:
 - Linux: the self-test refused a private home under `/tmp`;
 - macOS runners: `safe dynamic start` required Docker even for staging targets (a product defect: Docker is
   now optional except for isolated replicas);
-- one timing flake (`test_escaped_descendant_is_tracked_and_terminated`, macOS / Python 3.13 only).
+- second run: the disclosure checker treated the hosted runner account name `runner`, a common word in
+  SAFE's code, as a personal identifier (now excluded as a generic account; regression test);
+- `test_escaped_descendant_is_tracked_and_terminated` failed intermittently on hosted runners. It first
+  looked like a timing flake, but failure diagnostics added in M7 showed a **real supervision defect**: a
+  descendant seen inside the worker's group that later calls `setsid` was never re-checked. The fix re-checks
+  known descendants, and a deterministic regression fault (`escape_descendant_late`) covers it.
 
 All were fixed in M7:
 
