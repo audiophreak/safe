@@ -709,11 +709,13 @@ def console_start(
     url = f"{info['url']}/auth/launch#t={token}"
     result = {"console": f"{info['url']}/", "service_started": started, "initialized": initialized}
     if print_url:
-        out(
-            {**result, "sign_in_url": url, "expires_in_seconds": eng.config.service.launch_token_ttl_seconds},
-            as_json,
-            lambda d: typer.echo(d["sign_in_url"]),
-        )
+        # Explicit request: the token is single use and expires quickly (same as `safe open --print-url`), so it is
+        # printed unredacted in both output modes.
+        ttl = eng.config.service.launch_token_ttl_seconds
+        if as_json:
+            typer.echo(json.dumps({**result, "sign_in_url": url, "expires_in_seconds": ttl}, indent=2, sort_keys=True))
+        else:
+            typer.echo(url)
         return
     opener = "/usr/bin/open" if sys.platform == "darwin" else shutil.which("xdg-open")
     if not opener or not os.path.exists(opener):

@@ -288,3 +288,25 @@ def test_plan_endpoint_shows_the_actual_static_plan(engine: Engine, client: Test
     # depth never expands permission: the same capabilities run at every depth
     assert [c for c in p["capabilities"] if c["runs"]] == [c for c in p2["capabilities"] if c["runs"]]
     assert client.get("/api/v1/plan?target=pl&depth=extreme").status_code == 422
+
+
+def test_safe_console_print_url_issues_a_usable_one_time_link(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`safe console --print-url --json` must emit the usable single-use token (not a redacted one)."""
+    from safe_framework.cli import main as cli_main
+
+    monkeypatch.setattr("safe_framework.service.server.service_running", lambda layout: {"url": "http://127.0.0.1:1"})
+    from typer.testing import CliRunner
+
+    r = CliRunner().invoke(cli_main.app, ["console", "--print-url", "--json"])
+    assert r.exit_code == 0, r.stdout
+    d = json.loads(r.stdout)
+    assert re.fullmatch(r"http://127\.0\.0\.1:1/auth/launch#t=safel_[A-Za-z0-9_-]{20,}", d["sign_in_url"])
+    assert d["service_started"] is False and d["expires_in_seconds"] > 0
+    token = d["sign_in_url"].split("#t=", 1)[1]
+    from safe_framework.service.security import consume_launch_token
+
+    conn = engine.conn()
+    try:
+        assert consume_launch_token(conn, token) is True and consume_launch_token(conn, token) is False
+    finally:
+        conn.close()
