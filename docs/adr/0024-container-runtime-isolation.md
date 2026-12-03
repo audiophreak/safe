@@ -1,6 +1,6 @@
 # ADR-0024: Container runtime isolation (container_i2) for web/API targets; native VM deferred
 
-- **Status:** Accepted for M5
+- **Status:** Accepted for M5; **amended by ADR-0027 (M6)**: the edge bridge and gateway are removed; reachability is relay-only (R-44)
 - **Date:** 2026-12-02
 - **Relates to:** ADR-0017/0018 (targets, policies), ADR-0020 (scanner containment), docs/m5-isolation-architecture.md
 

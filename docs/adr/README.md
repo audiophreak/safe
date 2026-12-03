@@ -27,6 +27,9 @@
 | [ADR-0023](0023-ai-billing-budgets-and-ledger.md) | Pre-request authorization, SAFE-side budgets and a three-amount usage ledger | Accepted for M4 |
 | [ADR-0024](0024-container-runtime-isolation.md) | Container runtime isolation (container_i2) for web/API targets; native VM deferred | Accepted for M5 |
 | [ADR-0025](0025-dynamic-execution-policy-and-approvals.md) | Typed operations, an independent policy engine and bound per-action approvals | Accepted for M5 |
+| [ADR-0026](0026-console-serving-and-csp.md) | SAFE Console served as a static export with per-page script-hash CSP | Accepted for M6 |
+| [ADR-0027](0027-relay-reachability-and-https-test-trust.md) | Relay-only reachability of isolated replicas and explicit per-environment HTTPS trust | Accepted for M6 (amends ADR-0024) |
+| [ADR-0028](0028-runtime-browser-and-zap-adapters.md) | Containerized browser (Playwright over CDP) and OWASP ZAP adapters for isolated replicas | Accepted for M6 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
 

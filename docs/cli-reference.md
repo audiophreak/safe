@@ -113,6 +113,19 @@ non-loopback configuration (exit 2), a second instance for the same state direct
 port already in use (exit 6; the owner of the port is never touched). `--detach` starts it in the
 background and waits for `/api/v1/health`.
 
+### `safe console [--port N] [--print-url]` and `safe console stop [--stop-assessments]` (M6)
+
+One startup command and one shutdown command for the SAFE Console.
+
+`safe console` does the following:
+
+- initializes SAFE if needed;
+- starts the loopback service detached, or reuses a running one;
+- opens a one-time sign-in link in the default browser (`--print-url` prints it instead).
+
+`safe console stop` stops the service. Assessments keep running unless `--stop-assessments` is given.
+See [console-operations.md](console-operations.md).
+
 ### `safe open [--start] [--print-url]`
 Mints a one-time launch token (single use, 120 s) and opens `http://127.0.0.1:<port>/auth/launch#t=…`
 with the system opener. `--print-url` prints the URL instead (the token is in the fragment only).
@@ -238,6 +251,9 @@ destinations). Proposals come from the deterministic synthetic provider. Design:
 |---|---|
 | `safe runtime check [--json]` | Docker engine and pinned image presence (no pulls); native macOS preflight; VM feasibility and blockers; available and unavailable operations |
 | `safe runtime recover` | Tear down environments of ended sessions and SAFE-labelled orphans of this installation |
+| `safe runtime tools status [--json]` | (M6) Browser and ZAP tool images: image id matches the receipt, versions, licences, sizes; Playwright availability |
+| `safe runtime tools install [safe-browser\|safe-zap\|all]` | (M6) Owner-authorized build of the pinned tool images (integrity-verified downloads; the only networked SAFE build) |
+| `safe runtime tools remove TOOL` | (M6) Remove a SAFE tool image (label-verified) and its receipt |
 | `safe dynamic start ASSESSMENT --runtime-spec SPEC.yaml --manifest MANIFEST.yaml [--policy P1…P5]` | Validate the manifest (v2); build the replica offline from the snapshot; verify isolation (static and probe); record the baseline and replica comparison |
 | `safe dynamic run SESSION [--rounds N]` | Adaptive rounds in the foreground. Ctrl-C stops dispatch; terminal states clean the environment up |
 | `safe dynamic status SESSION` / `safe dynamic list [ASSESSMENT]` | Actions with policy decisions, findings with validation state and production applicability, approvals, limitations |

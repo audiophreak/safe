@@ -9,13 +9,14 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M5 — Dynamic assessment engine** |
+| Current milestone | **M6 — SAFE Console** (at the acceptance gate) |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
 | M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
 | M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
 | M4 state | **Conditionally accepted** 2026-12-02; open exceptions: AC-M4-01 (live Claude Code validation), AC-M4-08 (real-model recall), D3/D5 (live inference, billing, integration) |
-| M5 state | Implemented and locally validated on synthetic reference applications; **at the M5 acceptance gate**. Partial: AC-M5-02/06/17/20 (browser/ZAP not installed, no I3 VM, no HTTPS runtime destinations) |
-| Next milestone | M6 (not started; requires owner approval at the M5 gate) |
+| M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6 (browser/ZAP containment, HTTPS identity); AC-M5-06/17 open (no I3 VM; native macOS runtime validation outstanding); R-44 not accepted → mitigated in M6 |
+| M6 state | Implemented and locally validated on synthetic reference applications; **at the M6 acceptance gate**. Partial: AC-M6-01/05/06/08 (gaps listed in acceptance-criteria); AC-M6-07 pending owner visual review |
+| Next milestone | M7 (not started; requires owner approval at the M6 gate) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -34,7 +35,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M3 | Conditionally accepted; AC-M3-11 open for the owner's content review; M4 authorized; M1 hosted-CI/Linux exception preserved; containment safeguards and risk records preserved; Git-history secrets and container/infrastructure coverage retained as explicit requirements | 2026-12-02 |
 | M2 (final) | Accepted; AC-M2-03 closed (independent FIRST reference comparison) | 2026-12-02 |
 | M4 | Conditionally accepted; exceptions AC-M3-11, AC-M4-01, AC-M4-08, D3/D5, AC-M1-10 retained; M5 authorized; AI classification refinement required (done in M5) | 2026-12-02 |
-| M5 | Pending (acceptance gate) | — |
+| M5 | Conditionally accepted; M6 authorized with the web-testing extensions; Playwright, one browser and OWASP ZAP authorized (3 GiB, pinned, integrity-verified, SAFE-managed); R-44 not accepted; exceptions AC-M1-10, AC-M3-11, AC-M4-01, AC-M4-08, D3/D5 and native macOS runtime validation retained; no macOS VM provisioning | 2026-12-02 |
+| M6 | Pending (acceptance gate) | — |
 
 ## Owner decisions
 
@@ -45,6 +47,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | D4 | Scanner installation | **Authorized 2026-12-02:** free, official, version-pinned scanners into a SAFE-managed directory; no sudo, global installs, Homebrew changes, paid services or model inference; 2 GiB budget (used about 0.8 GiB) |
 | D3 | Models and billing | **Decided 2026-12-02 (M4 assignment):**<br>• configurable provider, model and effort per phase;<br>• preferences: Opus 5.5 High standard review; Fable 5.2 High deep review; Fable 5.2 High/Extra High complex reasoning and dynamic work; separately configurable challenge model;<br>• default additional metered authorization **USD 0**, with per-assessment and monthly budgets, request limits, estimates, bounded retries, a ledger and checkpoints;<br>• no live probes, paid inference or account changes during M4;<br>• no silent model or paid fallback (ADR-0023) |
 | D5 | Provider integration | **M4 assignment:**<br>• provider-independent engine: fake, manual, optional unmodified local Claude Code, optional API;<br>• fake and manual operational;<br>• real inference disabled pending authorization;<br>• no approval claim and no credential handling (ADR-0022).<br>**Open at the M4 gate:** whether to enable `claude_code` or `anthropic_api`, and with which authorization |
+| D7 | Runtime web-testing tools | **Authorized 2026-12-02 (M6 assignment):** Playwright, one suitable browser and OWASP ZAP; official, version-pinned, integrity-verified, SAFE-managed or project-local; container execution preferred; combined budget 3 GiB (used ≈ 2.95 GB); no global Docker settings, global packages, `sudo`, paid services or additional browsers; no macOS VM download |
 | D6 | Publication | Open (M9) |
 | — | Production testing scope | Owner requirement 2026-12-01: separately authorized, P1/P2 only in v1; production exploitation and destructive testing disabled (ADR-0018) |
 
@@ -152,6 +155,24 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | M5 | **At the acceptance gate.** Owner decisions: M5 acceptance; install ZAP/Playwright (sizes in m5-implementation §2); provision an I3 macOS VM; accept the gateway egress residual (R-44); open exceptions AC-M3-11, AC-M4-01, AC-M4-08, D3/D5, AC-M1-10 |
 
 
+## M6 progress ledger
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-02 | M5 conditional acceptance and M6 authorization received (END OF ASSIGNMENT confirmed) | Recorded; M7 not authorized |
+| 2026-12-02 | Baseline on the exact committed tree (HEAD `1fa90ef`, tree `b9410b2`, clean) | **666 passed, 0 failed, 0 skipped**; disclosure PASS; self-test PASS; zero SAFE-labelled Docker objects; exit 0 (`m6-pre-baseline.log`) |
+| 2026-12-02 | Storage and Docker capacity verified before installing | Host 242 GiB free; Docker VM disk 118.6 GB free; containerd snapshotter |
+| 2026-12-02 | Installations (authorized) | Playwright 1.65.2 (dev group + extra `browser`); host Chrome-for-Testing headless shell 159.0.8154.6 for console validation (receipt; no publisher checksum exists); `safe-tool/safe-browser` (Alpine chromium-headless-shell 158.0.8127.36-r0) and `safe-tool/safe-zap` (ZAP 2.17.0, publisher SHA-256 verified, OpenJDK 21 JRE); cryptography 50.0.2; 637 console build packages (registry signatures verified, install scripts disabled). Total ≈ 2.95 GB of 3 GiB |
+| 2026-12-02 | R-44 investigation | Disabling masquerade on the edge bridge does not stop IP egress on Docker Desktop: probe connections to a public address and to the LAN gateway succeeded. Gateway and edge network removed; `docker exec` relay designed, prototyped (47 ms per connection, relay egress blocked) and integrated (ADR-0027) |
+| 2026-12-02 | HTTPS replicas | Per-environment disposable CA, SNI, leaf pinning, certificate change stops the action. The first run caught Python's strict X.509 rule (key identifiers added; strict mode kept) |
+| 2026-12-02 | Browser and ZAP adapters | Hardened per-action containers on the internal network, statically verified and egress-checked; CDP over the relay; SAFE-built ZAP plans; active scan denied under P2. Chrome forced HTTPS for the single-label host `app` (HSTS-preloaded TLD): fixture alias renamed, HTTPS upgrade features disabled, limitation recorded |
+| 2026-12-02 | M5 regression on the relay design | 31/31 dynamic tests passed |
+| 2026-12-02 | Console | Next.js static export (11 pages) served by FastAPI with per-page script-hash CSP; console read models and actions; detached dynamic executor; `safe console` / `safe console stop`; `tools/build_console.py` |
+| 2026-12-02 | Defects found by M6 tests | `simulated: true` for static assessments (honesty defect since M1); `SAFE_TOOLS_DIR` not passed to service-spawned runners; WAL side-file race (`connect()` 500 under concurrent polling); production accepted a P3+ *selection*; Next HEAD prefetch requests; null target identity crashed the wizard; the M1 launch page referenced a removed stylesheet. All fixed with regression tests |
+| 2026-12-02 | Disclosure check before commit | **FAIL**: the `/assessments` route directory matched the evidence-directory guard, and gitleaks flagged Next's generated preview keys in the ignored `console/.next` build cache. Route renamed to `/assessment-list` (guard unchanged); the build script now removes its own caches. Re-run PASS |
+| 2026-12-02 | UI evidence | 30 screenshots (desktop, mobile, dark mode, approvals, findings with evidence, dynamic HTTPS session, cleanup) in `~/SecurityAssessments/planning/m6-ui/` |
+| 2026-12-02 | M6 | **At the acceptance gate** (see the consolidated validation row and the final report) |
+
 ## Verified facts (2026-12-01)
 
 - Development host: macOS 27 on Apple silicon; Python 3.14.10; SQLite 3.54.1; uv 0.13.10; git present;
@@ -169,7 +190,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 ## Resumption instructions
 
-1. Read this file, then `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
+1. Read this file, then `docs/m6-implementation.md`, `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
    `docs/milestone-roadmap.md` and `docs/acceptance-criteria.md`.
 2. Do not start a milestone whose gate is not recorded as owner-approved in "Gate approvals".
 3. Validate locally before changing anything: commands in `docs/development.md`.

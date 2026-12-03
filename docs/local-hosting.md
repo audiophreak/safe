@@ -45,6 +45,7 @@ console UI, LaunchAgent and upgrade/uninstall commands remain M6/M9.
 
 | Action | Command | Notes |
 |---|---|---|
+| **Console (one command)** | `safe console` / `safe console stop` | (M6) Initialize if needed, start detached, open a one-time sign-in link; stop. No auto-start at login |
 | Start (foreground) | `safe serve` | Logs to stdout and `logs/service.log` |
 | Start (background) | `safe serve --detach` | Writes `run/service.json` (pid, start time, port) |
 | Open console | `safe open` | Starts the service first if `--start` given |

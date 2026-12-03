@@ -47,41 +47,63 @@ claim. Items marked **[future]** are planned for a later milestone.
    - Provider retention terms apply (Fable 5.2: 30 days, no ZDR).
    - Not implemented in M4: attack-chain analysis, requirement-level (ASVS) verification and
      remediation verification. AI findings are never "verified" and carry no CVSS.
-2b. **Dynamic testing (M5).**
+2b. **Dynamic testing (M5, completed in M6).**
    - Runs only against SAFE-built isolated container replicas (container_i2) of web/API targets,
-     or manifest-named staging destinations.
+     over HTTP or HTTPS (SAFE's per-environment test CA), or against manifest-named staging
+     destinations.
+   - Browser checks (Playwright driving SAFE's containerized Chromium) and OWASP ZAP (baseline and
+     active scan) run **only inside isolated replicas**:
+     - they are refused for production and unavailable for staging, because SAFE cannot contain them
+       there;
+     - ZAP alerts stay *suspected* until SAFE reproduces them;
+     - ZAP does not validate the replica's certificate (contained by the network).
+   - Chrome forces HTTPS for host names under HSTS-preloaded TLDs (for example a single-label `app`
+     or `dev`). Choose another service alias for plain-HTTP replicas.
    - **Not available:**
-     - browser-based checks: Playwright and browsers are not installed, and the owner's personal
-       Chrome is never used;
-     - OWASP ZAP: not installed, and it needs Java or its container image (large download);
      - fuzzing and AI adversarial suites;
-     - HTTPS runtime destinations: no certificate pinning yet;
-     - native macOS runtime testing and native exploit validation: no I3 VM; an image download
-       (~15–18 GiB) and a VM tool need owner authorization.
+     - HTTPS for staging/production destinations without an explicit trust entry: the system trust
+       store is not used;
+     - native macOS runtime testing and native exploit validation: no I3 VM. An image download
+       (~15–18 GiB) and a VM tool need owner authorization (docs/macos-vm-provisioning.md).
    - Proposals come from the deterministic **synthetic** provider. The adaptive workflow is
      demonstrated, not real-model effectiveness.
    - Detection was measured only on SAFE's reference applications: 7/7 planted conditions on the
-     vulnerable fixture, none on the hardened twin.
+     vulnerable fixture and none on the hardened twin, plus the browser canary over HTTP and HTTPS.
 2c. **container_i2 residuals.**
    - The boundary is shared-kernel container isolation inside Docker Desktop's Linux VM, not a VM
      per target.
-   - The SAFE gateway sits on an edge bridge with an outbound route; it runs only SAFE's fixed
-     configuration.
+   - No container has an outbound route; SAFE reaches replicas through a `docker exec` relay (M6;
+     R-44 mitigated). While a session runs, another process of the same macOS user can connect to the
+     relay's loopback port (R-48; same-user malware is outside the defended boundary).
    - Docker is shared with the owner's other projects. SAFE touches only label-verified objects of
-     its own installation.
-   - The pinned base image is used only if already present (`--pull never`).
+     its own installation. Tool images (`safe.tool` label) survive environment cleanup and are
+     removed with `safe runtime tools remove`.
+   - The pinned base image and tool images are used only if already present (`--pull never`).
    - Provider-side and kernel-level escape risks are out of scope.
+2d. **SAFE Console (M6).**
+   - Settings are read-only; configuration changes go through the CLI or `config.yaml`.
+   - The console does not yet provide:
+     - model/reasoning selection (real inference is disabled);
+     - AI session start;
+     - multi-target roles;
+     - per-discipline selection;
+     - P5 rule display;
+     - per-phase retry;
+     - exports;
+     - release gate (M7).
+   - Accessibility follows WCAG 2.2 AA practices (labels, landmarks, focus rings, contrast tokens),
+     but no formal audit was performed.
+   - Owner visual acceptance (AC-M6-07) is pending.
 
 3. **Assessment-level approvals** (`WAITING_FOR_APPROVAL`, `safe approve/reject`) exist in the
    state machine only; no code path requests one. AI sessions (M4) have their own approvals:
    - disclosure-manifest approval;
    - an owner decision after budget, authorization or model-availability stops.
 
-   Exploit-validation approvals are implemented for dynamic sessions in M5; the console UI follows
-   in M6. **[future: M6]**
+   Exploit-validation approvals are implemented for dynamic sessions (M5) and in the console (M6).
 4. **Snapshots** contain committed content only; Git LFS objects are snapshotted as pointer files;
    submodules are recorded but not fetched; symlinks are recorded but not materialized.
-5. **Temporary console page** (`/`) is an M1 monitoring aid, not the SAFE Console. **[future: M6]**
+5. **SAFE Console** replaced the M1 temporary monitoring page in M6 (see 2d for its gaps).
 6. **CPU/memory watchdogs and macOS memory-pressure pausing** are designed (resource-management §2)
    but not implemented; only disk safeguards are. Sleep prevention (RES-02) is not implemented. **[future]**
 7. **JSON Schemas** are generated (M2) for the amendment, manifest and catalog models only; the

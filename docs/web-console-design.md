@@ -1,8 +1,9 @@
 # Web console design
 
 Status: M0 design, amended 2026-12-01 (§9: targets, testing policy, approvals; UI-11…21).
-Foundational screens arrive in M1–M2 (status/monitoring for lifecycle
-validation); M6 is the complete console acceptance milestone.
+**Implemented in M6** (2026-12-02): see [m6-implementation.md](m6-implementation.md), ADR-0026 and
+[console-operations.md](console-operations.md). The requirement statuses and gaps are recorded in
+requirements-traceability (UI-01…UI-21) and known-limitations §2d.
 
 ## 1. Architecture
 

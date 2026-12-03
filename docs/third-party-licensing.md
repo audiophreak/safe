@@ -82,3 +82,15 @@ are loaded only from the imported official files.
 
 Scanners (gitleaks, semgrep, osv-scanner, …) are installed by the owner and invoked as separate
 programs; SAFE does not bundle them. Their licences are reviewed when adapters are added.
+
+## Console and runtime tools (M6)
+
+| Component | Licence | Use |
+|---|---|---|
+| `cryptography` 50.0.2 | Apache-2.0 OR BSD-3-Clause | Runtime dependency (per-environment test PKI) |
+| `playwright` 1.65.2 (+ `greenlet`, `pyee`) | Apache-2.0 / MIT / MIT | Optional extra `browser` and dev group; drives SAFE's containerized Chromium |
+| Next.js 16.4.5, React 19.3.0, Tailwind CSS 4.3.5, radix-ui, lucide-react, class-variance-authority | MIT / MIT / MIT / MIT / ISC / Apache-2.0 | Console build. The compiled export (JavaScript/CSS bundles) ships in the wheel; the bundles carry the libraries' licence comments where the publishers include them |
+| Chromium headless shell (Alpine package, tool image) | BSD-3-Clause and component licences | Built locally from signed APKs; not redistributed by SAFE |
+| OWASP ZAP 2.17.0 (tool image) | Apache-2.0 | Built locally from the official release; not redistributed by SAFE |
+| OpenJDK 21 JRE (tool image) | GPL-2.0 with Classpath Exception | Separate program inside the tool image; not linked with SAFE; not redistributed |
+| Chrome for Testing headless shell (host, console validation only) | BSD-3-Clause and component licences | Development/test only; not shipped |

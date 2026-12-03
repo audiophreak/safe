@@ -55,3 +55,49 @@ evidence, tokens, personal paths or real findings (see `CLAUDE.md`).
 
 Real-scanner tests need `safe tools install --all`; official-artifact tests need the private
 artifact directory. Without them those tests are skipped, and the skip reasons are printed.
+
+## SAFE Console (M6)
+
+The console source is in `console/` (Next.js static export). Node.js 26 and npm are needed only to
+build it; SAFE never runs Node at runtime. `console/.npmrc` disables install scripts, saves exact
+versions and pins the registry snapshot date.
+
+```bash
+cd console && npm ci                       # once (or when package-lock.json changes)
+npm run lint && npm run typecheck && npm test && npm run format:check
+npm audit signatures                       # registry signatures of all 637 packages
+cd .. && python3 tools/build_console.py    # build, verify, install into safe_framework/service/console
+python3 tools/build_console.py --check     # installed export equals a fresh build
+```
+
+Commit the regenerated `src/safe_framework/service/console/` together with the source change. The
+CSP hashes are computed at serve time, so nothing else needs updating.
+
+Test layers:
+
+- `tests/test_m6_console.py`: in-process serving, CSP, authorization and read models;
+- `tests/test_m6_console_e2e.py`: Playwright against a real `safe serve` process and the packaged
+  export. It uses the SAFE-managed host headless shell in
+  `~/Library/Application Support/SAFE/tools/playwright-browsers`, overridable with
+  `SAFE_TEST_PLAYWRIGHT_BROWSERS`. Set `SAFE_M6_UI_EVIDENCE=<dir outside the repo>` to save
+  screenshots;
+- `tests/test_m6_runtime.py`: HTTPS replicas, relay, browser and ZAP adapters. They need Docker, the
+  pinned base image and `safe runtime tools install all`.
+
+Without those prerequisites the tests are **skipped and reported as NOT validated**, never as passed.
+
+## M6 consolidated validation
+
+`bash ~/Claude/safe-m6-validate.sh` records the commit and tree hash. It then runs:
+
+- the Python gates;
+- the frontend gates (lint, typecheck, Vitest, format, registry signatures);
+- a check that the packaged export equals a fresh build;
+- the full test suite, including Docker, browser, ZAP and console E2E;
+- a coverage measurement;
+- the wheel contents check, including the console export;
+- a private-identifier scan of the wheel and packaged assets;
+- the full-history disclosure check;
+- the self-test;
+- the storage budget measurement;
+- a check that no SAFE-labelled Docker objects or SAFE processes are left.

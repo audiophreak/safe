@@ -1,5 +1,9 @@
 # M5 isolation architecture for dynamic testing and exploit validation
 
+> **M6 amendment (2026-12-02).** The gateway and edge bridge described below were **removed** (R-44). Every
+> container now sits only on the internal network and SAFE reaches it through a `docker exec` relay
+> ([ADR-0027](adr/0027-relay-reachability-and-https-test-trust.md), m6-implementation §2).
+
 > **M5 status (2026-12-02).** The I2 boundary for web/API targets is **implemented and verified**
 > as `container_i2` ([ADR-0024](adr/0024-container-runtime-isolation.md)).
 >

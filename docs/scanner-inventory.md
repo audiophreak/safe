@@ -48,3 +48,27 @@ Free space before installation: 267 GiB. The tools directory uses about 800 MiB 
 databases 278 MiB, Semgrep environment 278 MiB, Syft 81 MiB, ShellCheck 59 MiB, OSV-Scanner
 54 MiB, Gitleaks 20 MiB, Bandit 9 MiB, rules and schemas 5 MiB). That is within the 2 GiB budget.
 Fixtures are generated in temporary directories and removed with them.
+
+## Runtime and console tools (M6; owner authorization of 2026-12-02, 3 GiB budget)
+
+Pins live in `src/safe_framework/runtime/tools.py` (tool images), `pyproject.toml`/`uv.lock`
+(Python) and `console/package.json`/`package-lock.json` (console build). `safe runtime tools status`
+shows what is installed and verified.
+
+| Tool | Version | Licence | Source | Integrity | Where it runs |
+|---|---|---|---|---|---|
+| Chromium headless shell (`safe-tool/safe-browser`) | `158.0.8127.36-r0` | BSD-3-Clause (Chromium) and component licences | Alpine v3.24 community repository | APK signatures verified by `apk`; built on the digest-pinned base; image id bound to the receipt | Only inside an isolated replica's internal network, one hardened container per action |
+| OWASP ZAP (`safe-tool/safe-zap`) | 2.17.0 | Apache-2.0 | GitHub release `ZAP_2.17.0_Crossplatform.zip` (286,652,857 bytes) | Publisher SHA-256 `94c8f767…fbff0` checked before unpacking (links skipped, traversal refused) | Same; `-cmd -silent` (no update checks or telemetry); SAFE-built automation plan |
+| OpenJDK JRE (in `safe-zap`) | `openjdk21-jre-headless=21.0.13.1_p2-r0` | GPL-2.0 with Classpath Exception | Alpine v3.24 | APK signatures | Inside `safe-zap` only |
+| Playwright (Python) | 1.65.2 (+ greenlet 3.5.6) | Apache-2.0 | PyPI via `uv.lock` (hashes) | uv lock hashes; extra `browser`, dev group | Host process; drives the containerized Chromium over CDP through the relay |
+| Chrome for Testing headless shell (host) | 159.0.8154.6 (+ FFmpeg) | BSD-3-Clause and component licences | Playwright's CDN (Google's Chrome for Testing build) | No publisher checksum exists: trust on first use; tree hashes in `playwright-browsers/receipt.json` | Host, **only** to validate SAFE's own console on loopback; never used against targets |
+| cryptography | 50.0.2 | Apache-2.0 / BSD | PyPI via `uv.lock` | uv lock hashes | Host; per-environment test PKI |
+| Console build dependencies | 637 npm packages (next 16.4.5, react 19.3.0, tailwindcss 4.3.5, …) | see `console/package-lock.json` | npm registry, snapshot date 2026-11-17 | registry signatures verified (`npm audit signatures`); install scripts disabled | Build time only; Node.js is never needed at runtime |
+
+Rejected options: the official `zaproxy/zap-bare` image (amd64 only) and `zap-stable` (≈ 1.05 GB
+compressed on arm64, which would exceed the budget together with a browser); ZAP 2.17.1 (published
+inside the two-week buffer); the owner's personal browser (never used).
+
+Measured storage (2026-12-02): ≈ 2.95 GB in total, within 3 GiB (3.22 GB). The breakdown is in
+m6-implementation §6. Tool images use Docker's conservative unique size: 1.02 GB for the browser and
+0.88 GB for ZAP, whose unpacked content is ≈ 0.5 GB.
