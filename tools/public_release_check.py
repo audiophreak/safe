@@ -389,27 +389,219 @@ def check_workflows() -> list[Finding]:
     return findings
 
 
-def run_gitleaks(history: bool) -> tuple[str, str]:
-    """Return (status, message); status is "clean", "leaks" or "not-run"."""
+def compiled_string_constants(source: str, name: str) -> list[str]:
+    """Every str/bytes constant of a Python file *as compiled* (after CPython's constant folding).
+
+    ``"gh" + "p_" + "x" * 36`` is folded into one constant in ``__pycache__/*.pyc``; scanning only the source
+    misses it. ``compile`` parses and folds without executing anything.
+    """
+    try:
+        code = compile(source, name, "exec", dont_inherit=True, optimize=0)
+    except (SyntaxError, ValueError):
+        return []
+    out: list[str] = []
+    stack = [code]
+    while stack:
+        co = stack.pop()
+        for c in co.co_consts:
+            if isinstance(c, str):
+                out.append(c)
+            elif isinstance(c, bytes):
+                out.append(c.decode("latin-1"))
+            elif isinstance(c, tuple | frozenset):
+                out.extend(x if isinstance(x, str) else x.decode("latin-1") for x in c if isinstance(x, str | bytes))
+            elif hasattr(c, "co_consts"):
+                stack.append(c)
+    return out
+
+
+def check_compiled_constants(files: list[tuple[str, str]]) -> list[Finding]:
+    """Secret-shaped values that appear only after compilation (e.g. split-literal test fixtures)."""
+    findings: list[Finding] = []
+    for rel, source in files:
+        for const in compiled_string_constants(source, rel):
+            for label, pat in SECRET_PATTERNS:
+                if pat.search(const):
+                    findings.append(Finding(f"{rel}:compiled-constant", f"secret-pattern-in-compiled-constant:{label}"))
+    return findings
+
+
+def publishable_python_sources() -> list[tuple[str, str]]:
+    out = []
+    for rel in tree_files():
+        path = ROOT / rel
+        if rel.endswith(".py") and path.is_file() and not path.is_symlink():
+            out.append((rel, path.read_text(encoding="utf-8", errors="replace")))
+    return out
+
+
+@dataclass
+class Leak:
+    scope: str
+    rule: str
+    file: str
+    line: int
+    fingerprint: str  # SHA-256 prefix of the matched value: correlates findings without revealing them
+    ignored: bool = False
+
+
+def _safe_member_path(name: str) -> str | None:
+    parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts) or name.startswith("/"):
+        return None
+    return "/".join(parts)
+
+
+def _stage_publishable(stage: Path) -> None:
+    """Copy the publishable file set, plus the compiled-constant view of each Python file, into ``stage``."""
+    for rel in tree_files():
+        src = ROOT / rel
+        if src.is_symlink() or not src.is_file():
+            continue
+        dest = stage / "tree" / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+    for rel, source in publishable_python_sources():
+        consts = compiled_string_constants(source, rel)
+        if consts:
+            dest = stage / "compiled-constants" / (rel + ".txt")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text("\n".join(consts), encoding="utf-8", errors="replace")
+
+
+def _stage_artifacts(directory: Path, stage: Path) -> None:
+    import tarfile
+    import zipfile
+
+    for art in sorted(directory.iterdir()):
+        members: list[tuple[str, bytes]] = []
+        if art.suffix in {".whl", ".zip"}:
+            with zipfile.ZipFile(art) as z:
+                members = [(i.filename, z.read(i)) for i in z.infolist() if not i.is_dir()]
+        elif art.name.endswith((".tar.gz", ".tgz")):
+            with tarfile.open(art) as t:
+                for m in t.getmembers():
+                    if m.isfile() and (f := t.extractfile(m)) is not None:
+                        members.append((m.name, f.read()))
+        elif art.is_file():
+            members = [(art.name, art.read_bytes())]
+        for name, data in members:
+            rel = _safe_member_path(name)
+            if rel is None:
+                continue
+            dest = stage / art.name / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+
+
+def _gitleaks(exe: str, mode: str, target: Path, scope: str, report_dir: Path) -> tuple[str, list[Leak], str]:
+    """Run one gitleaks scan; return (status, leaks, message). The raw report stays in a private temp dir."""
+    report = report_dir / f"{scope}.json"
+    cmd = [
+        exe,
+        mode,
+        str(target),
+        "--no-banner",
+        "--exit-code",
+        "1",
+        "--report-format",
+        "json",
+        "--report-path",
+        str(report),
+        "--log-level",
+        "error",
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode not in (0, 1):
+        return "not-run", [], f"gitleaks {scope} failed (exit {res.returncode}): {res.stderr.strip()[:300]}"
+    leaks: list[Leak] = []
+    if res.returncode == 1:
+        import hashlib
+        import json
+
+        try:
+            raw = json.loads(report.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "not-run", [], f"gitleaks {scope}: leaks reported but the report could not be read"
+        for item in raw:
+            secret = str(item.get("Secret") or item.get("Match") or "")
+            leaks.append(
+                Leak(
+                    scope=scope,
+                    rule=str(item.get("RuleID", "?")),
+                    file=str(item.get("File", "?")),
+                    line=int(item.get("StartLine", 0) or 0),
+                    fingerprint=hashlib.sha256(secret.encode()).hexdigest()[:12],
+                )
+            )
+        return "leaks", leaks, f"gitleaks {scope}: leaks found ({len(leaks)})"
+    return "clean", [], f"gitleaks {scope}: no leaks found"
+
+
+def _git_ignored(paths: list[str]) -> set[str]:
+    if not paths or not is_git_repo():
+        return set()
+    res = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--stdin", "-z"],
+        input="\0".join(paths) + "\0",
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=ROOT,
+    )
+    return {p for p in res.stdout.split("\0") if p}
+
+
+def run_gitleaks(history: bool, artifacts: Path | None = None) -> list[tuple[str, list[Leak], str]]:
+    """Run gitleaks over every scope; return [(status, leaks, message)] with status clean/leaks/not-run.
+
+    Scopes: ``tree`` (exactly the publishable file set, plus the compiled-constant view of each Python file),
+    ``workspace`` (the whole working directory including git-ignored files: build output, caches, virtual
+    environments; a leak there is never published but is still reported and fails the check), ``history``
+    (every commit) and ``artifacts`` (the contents of built wheels/sdists).
+    """
+    import tempfile
+
     exe = shutil.which("gitleaks")
     if not exe:
-        return "not-run", "gitleaks not installed"
-    cmds = [[exe, "dir", str(ROOT), "--no-banner", "--redact", "--exit-code", "1"]]
-    if history and is_git_repo():
-        cmds.append([exe, "git", str(ROOT), "--no-banner", "--redact", "--exit-code", "1"])
-    for cmd in cmds:
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if res.returncode == 1:
-            return "leaks", f"gitleaks {cmd[1]}: leaks found\n{res.stdout}{res.stderr}"
-        if res.returncode != 0:
-            return "not-run", f"gitleaks {cmd[1]} failed (exit {res.returncode}): {res.stderr.strip()[:300]}"
-    return "clean", "gitleaks: no leaks found"
+        return [("not-run", [], "gitleaks not installed")]
+    results: list[tuple[str, list[Leak], str]] = []
+    with tempfile.TemporaryDirectory(prefix="safe-disclosure-") as tmp:  # mode 0700
+        tmpdir = Path(tmp)
+        reports = tmpdir / "reports"
+        reports.mkdir()
+        stage = tmpdir / "publishable"
+        stage.mkdir()
+        _stage_publishable(stage)
+        status, leaks, msg = _gitleaks(exe, "dir", stage, "tree", reports)
+        for leak in leaks:
+            leak.file = os.path.relpath(leak.file, stage) if os.path.isabs(leak.file) else leak.file
+        results.append((status, leaks, msg))
+        status, leaks, msg = _gitleaks(exe, "dir", ROOT, "workspace", reports)
+        for leak in leaks:
+            leak.file = os.path.relpath(leak.file, ROOT) if os.path.isabs(leak.file) else leak.file
+        ignored = _git_ignored([leak.file for leak in leaks])
+        for leak in leaks:
+            leak.ignored = leak.file in ignored
+        results.append((status, leaks, msg))
+        if history and is_git_repo():
+            results.append(_gitleaks(exe, "git", ROOT, "history", reports))
+        if artifacts is not None and artifacts.is_dir():
+            astage = tmpdir / "artifacts"
+            astage.mkdir()
+            _stage_artifacts(artifacts, astage)
+            status, leaks, msg = _gitleaks(exe, "dir", astage, "artifacts", reports)
+            for leak in leaks:
+                leak.file = os.path.relpath(leak.file, astage) if os.path.isabs(leak.file) else leak.file
+            results.append((status, leaks, msg))
+    return results
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--history", action="store_true", help="also scan every blob in Git history")
     ap.add_argument("--artifacts", type=Path, help="also scan built release artifacts in this directory")
+    ap.add_argument("--json-report", type=Path, help="write a redacted machine-readable result to this file")
     args = ap.parse_args()
 
     id_pats = identifier_patterns(local_identifiers())
@@ -421,7 +613,7 @@ def main() -> int:
         return 2
     id_pats += deny_pats
     print(f"INFO     {deny_msg}")
-    findings = check_tree(id_pats) + check_workflows()
+    findings = check_tree(id_pats) + check_workflows() + check_compiled_constants(publishable_python_sources())
     incomplete: list[str] = []
     if args.history:
         if is_git_repo():
@@ -431,30 +623,55 @@ def main() -> int:
     if args.artifacts is not None:
         findings += check_artifacts(args.artifacts, id_pats)
 
-    status, msg = run_gitleaks(args.history)
-    ran = status != "not-run"
-    gitleaks_failed = status == "leaks"
-    if not ran:
-        incomplete.append(msg)
+    scans = run_gitleaks(args.history, args.artifacts)
+    leaks = [leak for _, scan_leaks, _ in scans for leak in scan_leaks]
+    for status, _, msg in scans:
+        if status == "not-run":
+            incomplete.append(msg)
 
     for f in findings:
         print(f"FINDING  {f.kind:45} {f.where}")
-    print(("GITLEAKS " if ran else "GAP      ") + msg.splitlines()[0])
+    for status, _, msg in scans:
+        print(("GITLEAKS " if status != "not-run" else "GAP      ") + msg)
+    for leak in leaks:
+        where = "git-ignored, never published" if leak.ignored else "publishable"
+        print(
+            f"LEAK     scope={leak.scope} rule={leak.rule} file={leak.file} line={leak.line} "
+            f"sha256-12={leak.fingerprint} ({where if leak.scope == 'workspace' else leak.scope})"
+        )
     for gap in incomplete:
-        if gap != msg:
+        if not any(gap == msg for _, _, msg in scans):
             print(f"GAP      {gap}")
 
-    if findings or gitleaks_failed:
-        print(f"RESULT   FAIL ({len(findings)} finding(s){', gitleaks leaks' if gitleaks_failed else ''})")
-        return 1
-    if incomplete:
-        print("RESULT   INCOMPLETE (a mandatory check did not run; this is not a pass)")
-        return 2
-    scope = (
-        "tree" + (" + history + commit metadata" if args.history else "") + (" + artifacts" if args.artifacts else "")
-    )
-    print(f"RESULT   PASS ({scope}, workflows, gitleaks)")
-    return 0
+    if findings or leaks:
+        result = f"FAIL ({len(findings)} finding(s), {len(leaks)} gitleaks leak(s))"
+        code = 1
+    elif incomplete:
+        result = "INCOMPLETE (a mandatory check did not run; this is not a pass)"
+        code = 2
+    else:
+        scope = (
+            "tree + compiled constants"
+            + (" + history + commit metadata" if args.history else "")
+            + (" + artifacts" if args.artifacts else "")
+        )
+        result = f"PASS ({scope}, workflows, gitleaks {'/'.join(s[2].split()[1].rstrip(':') for s in scans)})"
+        code = 0
+    print(f"RESULT   {result}")
+    if args.json_report is not None:
+        import json
+
+        doc = {
+            "format": "safe-disclosure-check/1",
+            "result": result.split()[0],
+            "exit_status": code,
+            "findings": [{"kind": f.kind, "where": f.where} for f in findings],
+            "gitleaks": [{"status": st, "message": m} for st, _, m in scans],
+            "leaks": [leak.__dict__ for leak in leaks],
+            "gaps": incomplete,
+        }
+        args.json_report.write_text(json.dumps(doc, indent=1) + "\n")
+    return code
 
 
 if __name__ == "__main__":

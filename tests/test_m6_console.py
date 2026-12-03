@@ -20,6 +20,7 @@ from safe_framework.service.security import CSP, csp_with_hashes, is_console_ass
 from safe_framework.store import repo
 from safe_framework.store.db import write_tx
 from tests.conftest import make_repo
+from tests.synthetic_secrets import assemble
 from tests.test_api import CLI_TOKEN, ORIGIN, launch, make_client, mut
 
 PAGES = [
@@ -203,7 +204,7 @@ def _evidence(engine: Engine, aid: str, content: bytes) -> str:
 def test_evidence_is_assessment_scoped_redacted_and_json(engine: Engine, client: TestClient, tmp_path: Path) -> None:
     a1 = _assessment(engine, tmp_path, "one")
     a2 = _assessment(engine, tmp_path, "two")
-    secret = "ghp_" + "A" * 36
+    secret = assemble("ghp_", "A" * 36)
     e1 = _evidence(engine, a1, json.dumps({"html": HOSTILE, "token": secret}).encode())
     csrf = launch(engine, client)
     assert csrf

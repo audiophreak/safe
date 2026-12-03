@@ -17,6 +17,7 @@ from safe_framework.fsutil import UnsafePath
 from safe_framework.store import repo
 from safe_framework.store.db import connect, write_tx
 from safe_framework.store.migrations import LATEST_VERSION, MIGRATIONS, Migration, current_version, migrate
+from tests.synthetic_secrets import assemble
 
 
 def test_init_creates_private_layout(safe_env: dict[str, Path]) -> None:
@@ -157,7 +158,7 @@ def test_concurrent_writers_get_monotonic_sequence(engine: controller.Engine) ->
 
 def test_event_payloads_are_redacted_and_bounded(engine: controller.Engine) -> None:
     conn = engine.conn()
-    repo.append_event(conn, None, "service", {"token": "safes_" + "z" * 40, "msg": "ghp_" + "a" * 36})
+    repo.append_event(conn, None, "service", {"token": assemble("safes_", "z" * 40), "msg": assemble("ghp_", "a" * 36)})
     repo.append_event(conn, None, "service", {"blob": ["x" * 3000] * 10})
     evs = repo.list_events(conn, None)
     conn.close()

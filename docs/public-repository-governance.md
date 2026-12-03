@@ -43,7 +43,10 @@ with `--history`, every blob in Git history:
    npm, PyPI), high-entropy assignments to secret-like names.
 3. Forbidden files: `.env*` (except `.env.example`), `*.db`, `*.sqlite`, `*.pem`, `*.key`,
    evidence/snapshot directories, `CLAUDE.local.md`, `.claude/settings.local.json`.
-4. Gitleaks run (working tree + history) when installed; absence is reported as a gap, not a pass.
+4. Gitleaks runs over four scopes when installed: the publishable tree plus compiled constants, the whole
+   workspace including git-ignored files, the history and the artifacts (docs/development.md#disclosure-check-scopes).
+   Absence is reported as a gap, not a pass. Since M7 every publishable Python file is also checked for
+   secret-shaped *compiled* constants (docs/disclosure-failure-2026-12-03.md).
 5. Workflow checks (from M1 CI): `permissions` declared, actions pinned to 40-char SHAs, no
    `pull_request_target` checking out PR code, `persist-credentials: false`; zizmor when available.
 6. Release artifacts (M9): same scans on built wheels/archives and the SBOM.

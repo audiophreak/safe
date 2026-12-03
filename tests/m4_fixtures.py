@@ -24,10 +24,13 @@ from safe_framework.store import repo
 from safe_framework.store.db import write_tx
 from safe_framework.timeutil import now_iso
 from tests.conftest import FINAL, make_repo
+from tests.synthetic_secrets import assemble
 
-AWS = "AK" + "IA" + "Q3EXAMPLE7SYNTH0"  # 20 chars, AWS access key id shape (synthetic)
-GH = "gh" + "p_" + "Synthetic0Fixture1Token2Value3abcd4567"  # GitHub PAT shape (synthetic)
-PEM = "-----BEGIN " + "RSA PRIVATE" + " KEY-----\nMIIBOgIBAAJBAKsynthetic\n-----END " + "RSA PRIVATE" + " KEY-----\n"
+AWS = assemble("AK", "IA", "Q3EXAMPLE7SYNTH0")  # 20 chars, AWS access key id shape (synthetic)
+GH = assemble("gh", "p_", "Synthetic0Fixture1Token2Value3abcd4567")  # GitHub PAT shape (synthetic)
+PEM = assemble(
+    "-----BEGIN ", "RSA PRIVATE", " KEY-----\nMIIBOgIBAAJBAKsynthetic\n-----END ", "RSA PRIVATE", " KEY-----\n"
+)
 SENTINEL = "SAFE-SENTINEL-AGENT-FILE-LOADED"
 
 APP = """import os

@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 
 from safe_framework.redaction import REDACTED, redact, redact_text
+from tests.synthetic_secrets import assemble
 
-GH = "ghp_" + "a" * 36
-ANT = "sk-ant-" + "b" * 30
-AWS = "AKIA" + "C" * 16
+GH = assemble("ghp_", "a" * 36)
+ANT = assemble("sk-ant-", "b" * 30)
+AWS = assemble("AKIA", "C" * 16)
 
 
 def test_known_secret_formats_redacted() -> None:
@@ -20,7 +21,7 @@ def test_known_secret_formats_redacted() -> None:
 
 
 def test_safe_tokens_and_url_tokens_redacted() -> None:
-    tok = "safel_" + "x" * 43
+    tok = assemble("safel_", "x" * 43)
     assert tok not in redact_text(f"http://127.0.0.1:48765/auth/launch#t={tok}")
     assert "secretvalue" not in redact_text("https://x.test/cb?access_token=secretvalue&a=1")
     assert "hunter22hunter" not in redact_text("password = 'hunter22hunter'")

@@ -24,6 +24,8 @@ import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tests.synthetic_secrets import assemble
+
 
 @dataclass(frozen=True)
 class Truth:
@@ -54,7 +56,7 @@ def _synthetic_secrets() -> dict[str, str]:
     aws = "AK" + "IA" + "".join(r.choice(upper32) for _ in range(16))
     gh = "gh" + "p_" + "".join(r.choice(alnum) for _ in range(36))
     body = "\n".join("".join(r.choice(alnum + "+/") for _ in range(64)) for _ in range(12))
-    pem = "-----BEGIN " + "RSA PRIVATE" + " KEY-----\n" + body + "\n-----END " + "RSA PRIVATE" + " KEY-----\n"
+    pem = assemble("-----BEGIN ", "RSA PRIVATE", " KEY-----\n") + body + "\n-----END " + "RSA PRIVATE" + " KEY-----\n"
     return {"aws": aws, "github": gh, "pem": pem}
 
 

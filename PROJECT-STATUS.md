@@ -9,14 +9,14 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M6 — SAFE Console** (at the acceptance gate) |
+| Current milestone | **M7 — Reporting and release governance** (in progress) |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
 | M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
 | M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
 | M4 state | **Conditionally accepted** 2026-12-02; open exceptions: AC-M4-01 (live Claude Code validation), AC-M4-08 (real-model recall), D3/D5 (live inference, billing, integration) |
 | M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6 (browser/ZAP containment, HTTPS identity); AC-M5-06/17 open (no I3 VM; native macOS runtime validation outstanding); R-44 not accepted → mitigated in M6 |
-| M6 state | Implemented and locally validated on synthetic reference applications; **at the M6 acceptance gate**. Partial: AC-M6-01/05/06/08 (gaps listed in acceptance-criteria); AC-M6-07 pending owner visual review |
-| Next milestone | M7 (not started; requires owner approval at the M6 gate) |
+| M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (completed in M7). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
+| Next milestone | M8 (not authorized; do not begin) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -36,7 +36,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M2 (final) | Accepted; AC-M2-03 closed (independent FIRST reference comparison) | 2026-12-02 |
 | M4 | Conditionally accepted; exceptions AC-M3-11, AC-M4-01, AC-M4-08, D3/D5, AC-M1-10 retained; M5 authorized; AI classification refinement required (done in M5) | 2026-12-02 |
 | M5 | Conditionally accepted; M6 authorized with the web-testing extensions; Playwright, one browser and OWASP ZAP authorized (3 GiB, pinned, integrity-verified, SAFE-managed); R-44 not accepted; exceptions AC-M1-10, AC-M3-11, AC-M4-01, AC-M4-08, D3/D5 and native macOS runtime validation retained; no macOS VM provisioning | 2026-12-02 |
-| M6 | Pending (acceptance gate) | — |
+| M6 | Conditionally accepted: AC-M6-07 satisfied (current visual design acceptable for v1.0 development; aesthetic refinements deferred until after v1.0); subject to disclosure remediation and the outstanding AC-M6-01/05/06/08 functionality; R-48 not permanently accepted; all earlier exceptions retained; M7 authorized; GitHub publication of `audiophreak/safe` authorized after disclosure remediation and publication validation | 2026-12-03 |
 
 ## Owner decisions
 
@@ -48,7 +48,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | D3 | Models and billing | **Decided 2026-12-02 (M4 assignment):**<br>• configurable provider, model and effort per phase;<br>• preferences: Opus 5.5 High standard review; Fable 5.2 High deep review; Fable 5.2 High/Extra High complex reasoning and dynamic work; separately configurable challenge model;<br>• default additional metered authorization **USD 0**, with per-assessment and monthly budgets, request limits, estimates, bounded retries, a ledger and checkpoints;<br>• no live probes, paid inference or account changes during M4;<br>• no silent model or paid fallback (ADR-0023) |
 | D5 | Provider integration | **M4 assignment:**<br>• provider-independent engine: fake, manual, optional unmodified local Claude Code, optional API;<br>• fake and manual operational;<br>• real inference disabled pending authorization;<br>• no approval claim and no credential handling (ADR-0022).<br>**Open at the M4 gate:** whether to enable `claude_code` or `anthropic_api`, and with which authorization |
 | D7 | Runtime web-testing tools | **Authorized 2026-12-02 (M6 assignment):** Playwright, one suitable browser and OWASP ZAP; official, version-pinned, integrity-verified, SAFE-managed or project-local; container execution preferred; combined budget 3 GiB (used ≈ 2.95 GB); no global Docker settings, global packages, `sudo`, paid services or additional browsers; no macOS VM download |
-| D6 | Publication | Open (M9) |
+| D6 | Publication | **Authorized 2026-12-03 (M7 assignment):** create the public repository `audiophreak/safe` after the disclosure failure is resolved and publication validation passes. Push `main` and its reviewed history and later validated M7 commits. Hosted CI may use the December Actions allocation. No formal v1.0 release |
 | — | Production testing scope | Owner requirement 2026-12-01: separately authorized, P1/P2 only in v1; production exploitation and destructive testing disabled (ADR-0018) |
 
 ## Process deviations
@@ -175,6 +175,15 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-02 | UI evidence | 30 screenshots (desktop, mobile, dark mode, approvals, findings with evidence, dynamic HTTPS session, cleanup) in `~/SecurityAssessments/planning/m6-ui/` |
 | 2026-12-02 | **Final consolidated validation on the exact committed tree** (HEAD `a28f50c`, tree `cfca6c7`, clean; `~/Claude/safe-m6-validate.sh`, log `m6-validation-final.log`) | ruff/format/`mypy --strict` clean (128 files); schemas drift-free; console lint/typecheck/Vitest 8/8/format clean; 637 npm registry signatures verified; packaged export equals a fresh build; browser and ZAP images verified against receipts; Playwright present; **719 passed, 0 failed, 0 skipped** (Docker, real scanners, official artifacts, HTTPS, browser, ZAP and console E2E included); coverage 85 %. Groups: engine 86.6 %, authorization 89.9 %, storage 90.9 %, scanner 88.1 %, AI 91.1 %, runtime/dynamic 86.9 %, console/API 87.7 %. Wheel 217 files incl. the console export (no source maps); artifact and full-history disclosure PASS; self-test PASS; honesty checks exit 5; default AI configuration verified (metered USD 0); `safe console` start/stop verified; zero SAFE-labelled containers, networks, images and volumes (2 `safe.tool` images kept by design); no leftover processes; **exit 0** |
 | 2026-12-02 | M6 | **At the acceptance gate** (see the consolidated validation row and the final report) |
+
+## M7 progress ledger
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-03 | M6 conditional acceptance, M7 and publication authorization received (END OF ASSIGNMENT confirmed) | Recorded; M8 not authorized |
+| 2026-12-03 | Owner-reported M6 validation failure (`gitleaks dir: leaks found`, HEAD `4ba9aad`) reproduced without re-running the suite | Root cause: gitleaks scanned the whole working directory, including git-ignored `tests/__pycache__`. The `.pyc` held a **synthetic** GitHub-token fixture that CPython had constant-folded from split literals. Claude Code's shell sets `PYTHONDONTWRITEBYTECODE=1`, so earlier Claude runs never wrote the file. History clean; no real credential. Analysis: `docs/disclosure-failure-2026-12-03.md` |
+| 2026-12-03 | Disclosure remediation | 21 fixtures now built at run time (`assemble`). New compiled-constant check. Gitleaks runs over tree, workspace, history and artifacts with redacted fingerprints. No exclusions; workspace scope stays blocking. Regression tests added |
+| 2026-12-03 | Script-output standard | `tools/runlog.py` + `tools/runlog.sh`: private full log, redacted upload-safe report and JSON summary under `~/SecurityAssessments/planning/validation-logs/`. Exit status, interruption, redaction and permissions tested (`tests/test_runlog.py`, 11 tests). `~/Claude/safe-m1…m6` scripts retrofitted; `safe-m6-validate.sh` v2 |
 
 ## Verified facts (2026-12-01)
 

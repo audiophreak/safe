@@ -101,3 +101,74 @@ Without those prerequisites the tests are **skipped and reported as NOT validate
 - the self-test;
 - the storage budget measurement;
 - a check that no SAFE-labelled Docker objects or SAFE processes are left.
+
+## Script-output standard
+
+Owner requirement (M7 assignment), mandatory for every script the owner is asked to execute.
+
+**Mechanism.** One implementation, used by every script:
+
+- `tools/runlog.py`: standard library only, tested by `tests/test_runlog.py`;
+- `tools/runlog.sh`: the bash entry point.
+
+```bash
+REPO="${1:-$HOME/Developer/application-security-framework}"
+source "$REPO/tools/runlog.sh"
+safe_runlog safe-m7-validate 1 "$REPO" "$@"   # re-executes this script under tools/runlog.py
+```
+
+**Outputs.** Each run creates `~/SecurityAssessments/planning/validation-logs/<name>-<UTC timestamp>-<random>/`.
+The directory is mode 0700 and every file is 0600.
+
+| File | Content | Share? |
+|---|---|---|
+| `full.log` | Complete interleaved stdout/stderr exactly as shown live, plus private run metadata | Never (private diagnostic log) |
+| `upload-safe-report.txt` | Status, Git binding, steps, machine-readable results, failure diagnostics and the complete redacted output | **Yes: the file to upload for review** |
+| `summary.json` | Redacted structured summary: timing, script name/version, Git binding at start and end, exit status, signals, steps, failing step, `::safe-result::` values | Yes |
+
+`LATEST-<name>.txt` in the logs directory holds the path of the newest report. Scripts may write further
+machine-readable files (JUnit XML, coverage JSON, disclosure JSON) into `$SAFE_RUNLOG_DIR`.
+
+**Guarantees.**
+
+- **Exit status.** The wrapper exits with the script's real exit status, or 128+N if the script died from
+  signal N. An interrupted run that returns 0 still exits non-zero.
+- **Strict mode.** It turns on `set -Eeuo pipefail` and adds an ERR trap that records the failing command,
+  line and status.
+- **Interruption.** SIGINT, SIGTERM and SIGHUP are recorded and the results are written anyway. SIGTERM and
+  SIGHUP are forwarded to the script; a terminal Ctrl-C already reaches it.
+- **Stray background output.** If a background descendant keeps the output pipe open, the wrapper still
+  finishes and records a warning.
+- **Redaction.** Upload-safe outputs replace:
+  - the home directory, the local username and hostname, and the Git name and e-mail;
+  - private denylist terms (`~/SecurityAssessments/planning/disclosure-denylist.txt`);
+  - secret-shaped strings, using the disclosure checker's patterns;
+  - e-mail addresses outside reserved domains;
+  - private, link-local and CGNAT IP addresses, and MAC addresses.
+- **Nothing is uploaded automatically.**
+
+**Script rules.**
+
+- No `| tail` or `| head` on validation steps.
+- Expected non-zero statuses use `cmd || rc=$?`.
+- Mark steps with `== title` lines and results with `::safe-result:: key=value` lines.
+- `unset PYTHONDONTWRITEBYTECODE`, so owner runs and Claude Code runs see the same working directory.
+
+## Disclosure check scopes
+
+`tools/public_release_check.py` runs the checks below. Exit 0 requires every scope to run and pass.
+
+- **SAFE's own scans** (identifiers, denylist terms, secret patterns, forbidden files, workflow rules) on:
+  - the publishable file set: `git ls-files -co --exclude-standard`;
+  - every blob in history and the commit metadata (`--history`);
+  - built artifacts (`--artifacts DIR`).
+- **Compiled constants.** Every publishable Python file is compiled (not executed). Each string constant is
+  checked after CPython's constant folding, which catches split-literal tokens that appear only in `__pycache__`.
+- **Gitleaks**, one scan per scope:
+  - `tree`: the publishable set plus the compiled-constant view;
+  - `workspace`: the whole working directory including git-ignored caches. A leak there is reported as
+    "git-ignored, never published" and still fails the check;
+  - `history`;
+  - `artifacts`: the extracted artifact contents.
+- **Reporting.** Each leak is reported as rule, file, line and a SHA-256 prefix of the matched value. The
+  value itself is never printed. `--json-report FILE` writes the redacted machine-readable result.

@@ -21,11 +21,12 @@ from safe_framework.service.security import (
 )
 from safe_framework.store.db import write_tx
 from tests.conftest import ConfigWriter, make_repo, wait_for
+from tests.synthetic_secrets import assemble
 
 PORT = 48765
 BASE = f"http://127.0.0.1:{PORT}"
 ORIGIN = {"origin": BASE}
-CLI_TOKEN = "safec_" + "t" * 43
+CLI_TOKEN = assemble("safec_", "t" * 43)
 
 
 def make_client(engine: Engine, **over: Any) -> TestClient:
@@ -224,7 +225,7 @@ def test_rate_limit(engine: Engine) -> None:
 
 def test_errors_do_not_echo_input_or_trace(session: tuple[TestClient, str]) -> None:
     c, csrf = session
-    secret = "ghp_" + "s" * 36
+    secret = assemble("ghp_", "s" * 36)
     r = c.post("/api/v1/assessments", json={"target": secret, "simulate": True}, headers=mut(csrf))
     assert r.status_code == 404 and secret not in r.text
     r = c.post("/api/v1/assessments", json={"target": "a", "depth": secret}, headers=mut(csrf))

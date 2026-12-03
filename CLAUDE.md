@@ -81,3 +81,23 @@ until the owner approves the migration in `docs/naming-and-migration.md`.
 - Do not install system packages, edit global Claude configuration, shell configuration or macOS
   security settings.
 - Do not commit, push, tag or publish unless the owner authorized it.
+
+## Script-output standard (owner requirement since M7; applies to every owner-executed script)
+
+- Every validation, diagnostic, installation, deployment, maintenance or troubleshooting script the owner is
+  asked to run must save its results automatically. Use the shared mechanism; never re-implement logging:
+  `source "$REPO/tools/runlog.sh"` then `safe_runlog <name> <version> "$REPO" "$@"` at the top of the script
+  (it re-executes the script under `tools/runlog.py`).
+- Results go to `~/SecurityAssessments/planning/validation-logs/<name>-<UTC>-<id>/` (0700/0600):
+  private `full.log`, redacted `upload-safe-report.txt` (the file the owner uploads for review) and
+  `summary.json`. The wrapper prints these paths prominently at the end.
+- It records start/end/elapsed, script name and version, Git commit/tree/status at start and end, and the
+  real exit status (128+N for signals). Interruptions are recorded. Steps are `== title` lines; machine-readable
+  results are `::safe-result:: key=value` lines.
+- Never mask failures: no `| tail`/`| head` on validation steps, `pipefail` stays on, and expected non-zero
+  statuses use `cmd || rc=$?`. Never upload results automatically; never put secrets, private source excerpts
+  or assessment evidence into upload-safe reports.
+- Owner validation scripts `unset PYTHONDONTWRITEBYTECODE`. Claude Code's shell sets it, the owner's
+  terminal does not, and the difference hid a disclosure failure (docs/disclosure-failure-2026-12-03.md).
+- Synthetic secret-shaped test values are built with `tests.synthetic_secrets.assemble(...)`, never as
+  concatenated literals: CPython constant-folds `"a" + "b"` into the `.pyc`.
