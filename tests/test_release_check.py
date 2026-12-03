@@ -311,3 +311,13 @@ def test_gitleaks_scans_compiled_constants_and_artifacts(prc: ModuleType, synthe
     results = {msg.split()[1].rstrip(":"): (status, leaks) for status, leaks, msg in prc.run_gitleaks(False, arts)}
     assert [lk.file for lk in results["artifacts"][1]] == ["pkg-1.0-py3-none-any.whl/pkg/data.txt"]
     assert not (tmp_path / "escape.txt").exists()
+
+
+def test_generic_ci_account_is_not_a_personal_identifier(prc: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hosted CI regression: the GitHub runner account "runner" is a common word in SAFE's code."""
+    monkeypatch.setattr(prc.getpass, "getuser", lambda: "runner")
+    assert "username" not in prc.local_identifiers()
+    monkeypatch.setattr(prc.getpass, "getuser", lambda: "jdoe42")
+    assert prc.local_identifiers().get("username") == "jdoe42"
+    # a real home path of the generic account is still reported by the path check
+    assert kinds(prc.scan_text("x.md", "see " + "/Users/" + "runnerx/app\n", [])) == {"home-directory-path"}

@@ -355,7 +355,30 @@ def test_escaped_descendant_is_tracked_and_terminated(configure: ConfigWriter, t
             for e in events(eng, aid, "supervision")
         )
 
-    assert wait_for(escaped_seen, 30)
+    if not wait_for(escaped_seen, 30):  # diagnostics for hosted CI, where this intermittently fails
+        from safe_framework.supervision import procinfo
+
+        st = controller.get_status(eng, aid)
+        conn = eng.conn()
+        owned = [
+            dict(r) for r in conn.execute("SELECT pid, kind, note FROM owned_processes WHERE assessment_id=?", (aid,))
+        ]
+        phases = [
+            dict(r) for r in conn.execute("SELECT phase_key, state FROM phase_executions WHERE assessment_id=?", (aid,))
+        ]
+        conn.close()
+        table = procinfo.process_table()
+        raise AssertionError(
+            {
+                "state": st["state"],
+                "phases": phases,
+                "owned": owned,
+                "supervision": [e["payload"] for e in events(eng, aid, "supervision")][-10:],
+                "descendants_of_owned": {
+                    o["pid"]: [(d.pid, d.pgid) for d in procinfo.descendants(int(o["pid"]), table)] for o in owned
+                },
+            }
+        )
     conn = eng.conn()
     esc = conn.execute(
         "SELECT pid FROM owned_processes WHERE assessment_id=? AND kind='descendant' AND note LIKE 'escaped%'", (aid,)

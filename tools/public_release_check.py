@@ -152,7 +152,11 @@ class Finding:
 def local_identifiers() -> dict[str, str]:
     ids: dict[str, str] = {}
     with contextlib.suppress(Exception):
-        ids["username"] = getpass.getuser()
+        user = getpass.getuser()
+        # CI service accounts ("runner") are generic words, not personal identifiers; real home paths are still
+        # caught by the home-directory check.
+        if user.lower() not in GENERIC_HOSTNAMES:
+            ids["username"] = user
     host = socket.gethostname().split(".")[0]
     if host and host.lower() not in GENERIC_HOSTNAMES:
         ids["hostname"] = host

@@ -243,6 +243,10 @@ def test_unified_findings_overview_and_audit_return_hostile_text_as_data(
     assert client.get("/api/v1/audit?assessment=../../x").status_code == 400
 
 
+@pytest.mark.skipif(
+    __import__("safe_framework.scanners.sandbox", fromlist=["x"]).sandbox_available() is not None,
+    reason="static assessments need the macOS scanner sandbox (Linux: NOT validated)",
+)
 def test_static_assessments_are_no_longer_labelled_simulated(engine: Engine, tmp_path: Path) -> None:
     from safe_framework.policy.targets import register_target
 
