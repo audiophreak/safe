@@ -29,6 +29,7 @@ Exit status: 0 = finished and scored; 10 = waiting for the owner's answers; anyt
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -37,6 +38,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
 SESSIONS = [  # (target, depth)
     ("svc-alpha", "standard"),
@@ -109,11 +111,57 @@ def setup(home: Path, provider: str = "manual") -> dict[str, Any]:
     return state
 
 
+MODEL_NAMES = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5"}
+
+README_FIRST = """# Stage A: read this before you answer any request
+
+SAFE runs no model here. You answer each `request-NNN.md` in your own Claude Code session; SAFE then reads
+Claude Code's session records for this directory (model, effort, context and refusal metadata only, never your
+messages or credentials) and imports the answers. You do not copy model names into any file.
+
+## Once, before you start
+
+1. Open a terminal in this directory and start `claude`.
+2. Run `/status` and check that you are signed in with your Claude subscription, not an API key or another
+   provider. (SAFE asks you to confirm this once; it is not inferred.)
+
+## For every request (one at a time)
+
+1. Start a fresh conversation: `/clear` (or quit and start `claude` again here). Every request must be answered
+   without earlier requests in the conversation; otherwise the results are not independent and SAFE records
+   that as a deviation.
+2. Choose the model and effort named at the top of the request file: `/model` and `/effort`.
+   Independent challenge requests ask for a **different model** (Opus 5.5) on purpose.
+3. Send exactly: `Read request-NNN.md and follow its instructions exactly.`
+4. If Claude refuses, or a safety classifier stops the answer, do **not** reword or retry it. Move on to the next
+   request; SAFE records the refusal from the session records.
+
+## When you have answered every listed request
+
+Run `bash ~/Claude/safe-m8-stage-a.sh`. Its report has two separate lines:
+- `Status: PASS` means only that the script itself ran correctly;
+- `Outcome:` says whether the evaluation is `COMPLETE` or still `INCOMPLETE` (and what it is waiting for).
+"""
+
+
 def _request_md(n: int, req: dict[str, Any], target: str, depth: str) -> str:
+    model = str(req["requested_model"])
+    name = MODEL_NAMES.get(model, model)
+    challenge = req["phase"] == "challenge"
     return f"""# SAFE manual request {n:03d}
 
 - Request id: `{req["request_id"]}` · phase: {req["phase"]} · depth: {depth} · target: {target}
-- **Use model `{req["requested_model"]}` at effort `{req["effort"]}`** (check `/model` before you start).
+- **Use model `{model}` ({name}) at effort `{req["effort"]}`.**{
+        " This is an independent challenge: it deliberately uses a different model from the review."
+        if challenge
+        else ""
+    }
+
+## Before you answer (see README-FIRST.md)
+
+1. `/clear` (fresh conversation), then `/model` → {name}, `/effort` → {req["effort"]}.
+2. Send: `Read request-{n:03d}.md and follow its instructions exactly.`
+3. If the answer is refused or stopped by a safety classifier, do not reword or retry; go to the next request.
 
 ## Operator instructions (for Claude Code)
 
@@ -139,10 +187,109 @@ END SCHEMA
 
 
 def _accepted(bundle: dict[str, Any]) -> bool:
-    return bundle.get("imported") == "accepted"
+    return bundle.get("imported") in ("accepted", "partially_accepted")
+
+
+def outcome(word: str, text: str) -> None:
+    print(f"::safe-outcome:: {word} {text}", flush=True)
+
+
+def _operator(work: Path) -> dict[str, Any]:
+    """Load (or create) operator.json v2. A v1 entry is preserved unchanged and replaced by a v2 template."""
+    op_file = work / "operator.json"
+    op: dict[str, Any] = json.loads(op_file.read_text()) if op_file.is_file() else {}
+    if op.get("format") != "safe.m8.stage-a-operator.v2":
+        if op_file.is_file():
+            keep = work / "operator-v1-original.json"
+            if not keep.exists():
+                keep.write_bytes(op_file.read_bytes())
+                keep.chmod(0o600)
+        op = {
+            "format": "safe.m8.stage-a-operator.v2",
+            "claude_code_version": "",
+            "model_selection_confirmed": {},
+            "subscription_login_confirmed_with_status": None,
+            "models_used_fallback": {},
+            "help": "Facts that Claude Code's session records establish (model, effort, context, refusals) are "
+            "filled in automatically in observed-metadata.json. Only add here what the records cannot show; "
+            "see README-FIRST.md.",
+        }
+        op_file.write_text(json.dumps(op, indent=1) + "\n")
+        op_file.chmod(0o600)
+    return op
+
+
+def _check_fixtures(home: Path) -> list[str]:
+    """The materialised targets still match the corpus (nothing edited since setup)."""
+    from tests.ai_eval_corpus import repos
+
+    problems = []
+    for name, files in repos().items():
+        root = home / "targets" / name
+        on_disk = {
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*")
+            if p.is_file() and ".git" not in p.relative_to(root).parts
+        }
+        if on_disk != set(files):
+            problems.append(f"{name}: file set differs from the corpus")
+            continue
+        for rel, text in files.items():
+            if (root / rel).read_text() != text:
+                problems.append(f"{name}/{rel}: content differs from the corpus")
+    return problems
+
+
+def _declare(
+    n: int, exp: dict[str, Any], work: Path, obs: dict[str, Any] | None, op: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str | None, list[str]]:
+    """Build one manual response from recorded facts. Returns (response, waiting_reason, notes)."""
+    notes: list[str] = []
+    resp_file = work / f"response-{n:03d}.json"
+    requested = str(exp["model"])
+    fallback = (op.get("models_used_fallback") or {}).get(requested)
+    if obs is None:
+        if not resp_file.is_file():
+            return None, "not answered yet", notes
+        if not fallback:
+            return (
+                None,
+                (
+                    "no Claude Code session record for this request: answer it in this directory, or enter the model "
+                    f"you used for {requested} under models_used_fallback in operator.json"
+                ),
+                notes,
+            )
+        model, effort, fresh = str(fallback), None, None
+        notes.append(f"{n:03d}: model taken from the owner's operator.json entry (no session record)")
+    else:
+        if len(obs["models"]) != 1:
+            return None, f"session records show models {obs['models'] or 'none'}; cannot declare one model", notes
+        model = obs["models"][0]
+        effort = obs["efforts"][0] if len(obs["efforts"]) == 1 else None
+        if len(obs["efforts"]) > 1:
+            notes.append(f"{n:03d}: mixed efforts {obs['efforts']} in one answer (not declared)")
+        fresh = obs["fresh_context"]
+        if obs["sidechain_models"]:
+            notes.append(f"{n:03d}: subagent models {obs['sidechain_models']} also ran during this answer")
+        if fallback and fallback != model:
+            return None, f"operator.json says {fallback} but the session records show {model}", notes
+    base: dict[str, Any] = {"request_id": exp["request_id"], "model": model, "effort": effort, "fresh_context": fresh}
+    if resp_file.is_file():
+        if obs is not None and obs["response_file_matches_session"] is False:
+            return None, "the response file was changed after Claude Code wrote it; restore the answer", notes
+        try:
+            return {**base, "response": json.loads(resp_file.read_text())}, None, notes
+        except json.JSONDecodeError:
+            return {**base, "response": {"invalid": "response file is not JSON"}}, None, notes
+    if obs is not None and obs["refusal"]:
+        detail = "Claude Code session record: the answer ended with a provider refusal (stop reason refusal)"
+        return {**base, "refusal": {"category": obs["refusal"], "detail": detail}}, None, notes
+    return None, "not answered yet", notes
 
 
 def step(home: Path) -> int:
+    from m8_claude_metadata import observe
     from safe_framework.ai import session as S
     from safe_framework.engine import controller
 
@@ -151,64 +298,101 @@ def step(home: Path) -> int:
     state = json.loads(state_file.read_text())
     work = home / "work"
     work.mkdir(mode=0o700, exist_ok=True)
-    op_file = work / "operator.json"
-    if not op_file.is_file():
-        requested = sorted({str(e["model"]) for e in state["exports"]} | {"claude-fable-5-2", "claude-opus-5-5"})
-        op_file.write_text(
-            json.dumps(
-                {
-                    "claude_code_version": "",
-                    "confirmed_with_status": False,
-                    "models_used": dict.fromkeys(requested, ""),
-                    "note": "For each requested model, enter the model you actually used (shown by /model).",
-                },
-                indent=1,
-            )
-        )
-        op_file.chmod(0o600)
-    op = json.loads(op_file.read_text())
+    readme = work / "README-FIRST.md"
+    if not readme.is_file() or readme.read_text() != README_FIRST:
+        readme.write_text(README_FIRST)
+        readme.chmod(0o600)
+    op = _operator(work)
+
+    print("== Checks: fixtures, Claude Code session records, operator confirmations")
+    fixture_problems = _check_fixtures(home)
+    result("fixture_integrity", "PASS" if not fixture_problems else "FAIL: " + "; ".join(fixture_problems))
+    if fixture_problems:
+        outcome("BLOCKED", "the corpus fixtures were changed after setup; results would not be comparable")
+        return 2
+    observed = observe(work)
+    (work / "observed-metadata.json").write_text(json.dumps(observed, indent=1) + "\n")
+    (work / "observed-metadata.json").chmod(0o600)
+    versions = observed["claude_code_versions"]
+    result("claude_code_versions_recorded", ",".join(versions) or "none")
+    if op.get("claude_code_version") and versions and op["claude_code_version"] not in versions:
+        print(f"note: operator.json names Claude Code {op['claude_code_version']}; the records show {versions}")
+    tool_version = str(op.get("claude_code_version") or (versions[-1] if len(versions) == 1 else "")).strip()
+    sub = op.get("subscription_login_confirmed_with_status")
+    result(
+        "subscription_login",
+        "confirmed by the owner (/status)" if sub is True else "NOT CONFIRMED by the owner (recorded as unconfirmed)",
+    )
+    confirmed = {n for ns in (op.get("model_selection_confirmed") or {}).values() for n in ns}
+
     n_next = 1 + max((int(e["n"]) for e in state["exports"]), default=0)
-    imported = refused = 0
-    # 1. import completed bundles
+    imported = refused_bundles = 0
+    waiting: dict[str, str] = {}
+    reconciliation: list[str] = []
+    print("== Import answered requests")
     for bundle in [b for b in state.get("bundles", []) if not _accepted(b)]:
-        files = [work / f"response-{n:03d}.json" for n in bundle["numbers"]]
-        if not all(f.is_file() for f in files):
-            continue
-        used = op.get("models_used") or {}
-        needed = {next(e for e in state["exports"] if e["n"] == n)["model"] for n in bundle["numbers"]}
-        if (
-            not op.get("claude_code_version")
-            or not op.get("confirmed_with_status")
-            or not all(used.get(m) for m in needed)
-        ):
-            print(
-                "work/operator.json is incomplete: enter claude_code_version, the model you actually used for each "
-                "requested model (models_used), and set confirmed_with_status to true after checking /status"
-            )
-            return WAITING
-        responses = []
-        for n, f in zip(bundle["numbers"], files, strict=True):
+        responses, notes, blocked = [], [], False
+        for n in bundle["numbers"]:
             exp = next(e for e in state["exports"] if e["n"] == n)
-            responses.append(
-                {"request_id": exp["request_id"], "model": used[exp["model"]], "response": json.loads(f.read_text())}
-            )
+            obs = observed["requests"].get(f"{n:03d}")
+            resp, why, nn = _declare(n, exp, work, obs, op)
+            notes += nn
+            if why:
+                waiting[f"request-{n:03d}.md"] = why
+                blocked = True
+                continue
+            assert resp is not None
+            if resp["model"] != exp["model"]:
+                reconciliation.append(f"{n:03d}: requested {exp['model']}, recorded {resp['model']} (will be refused)")
+            if resp.get("effort") and resp["effort"] != exp["effort"]:
+                reconciliation.append(f"{n:03d}: requested effort {exp['effort']}, recorded {resp['effort']}")
+            if resp.get("fresh_context") is False:
+                reconciliation.append(f"{n:03d}: answered in a conversation shared with earlier requests")
+            if "refusal" in resp:
+                reconciliation.append(f"{n:03d}: refused by the model (category {resp['refusal']['category']})")
+            if f"{n:03d}" in confirmed:
+                reconciliation.append(f"{n:03d}: owner confirmed the model selection ({exp['model']})")
+            responses.append(resp)
+        for x in notes:
+            print("note: " + x)
+        if blocked or not tool_version:
+            if not tool_version:
+                waiting["operator.json"] = "claude_code_version is missing and the session records do not show one"
+            continue
         doc = {
             "format": "safe.ai.manual-result.v1",
             "session_id": bundle["session"],
             "bundle_nonce": bundle["nonce"],
-            "operator": {"tool": "Claude Code", "tool_version": str(op["claude_code_version"])[:64]},
-            "responses": responses,
+            "operator": {
+                "tool": "Claude Code",
+                "tool_version": tool_version[:64],
+                "notes": (
+                    "model/effort/context/refusal from Claude Code session records; subscription login "
+                    + ("confirmed by the owner with /status" if sub is True else "NOT confirmed by the owner")
+                )[:1000],
+            },
+            "responses": [{k: v for k, v in r.items() if v is not None} for r in responses],
         }
         try:
             res = S.import_result_bytes(engine, bundle["session"], json.dumps(doc).encode())
             bundle["imported"] = res["result"]
+            bundle["import_counts"] = {k: res[k] for k in ("accepted", "refused", "invalid")}
             imported += 1
+            print(f"imported requests {bundle['numbers']}: {res['result']} {bundle['import_counts']}")
         except Exception as exc:
             bundle["imported"] = f"REFUSED: {type(exc).__name__}: {str(exc)[:300]}"
-            refused += 1
+            refused_bundles += 1
+            print(f"import of requests {bundle['numbers']} refused: {bundle['imported']}")
         state_file.write_text(json.dumps(state, indent=1))
-    # 2. export next ready requests
-    pending = 0
+    state.setdefault("reconciliation", [])
+    for line in reconciliation:
+        if line not in state["reconciliation"]:
+            state["reconciliation"].append(line)
+    state_file.write_text(json.dumps(state, indent=1))
+    for line in reconciliation:
+        print("reconciliation: " + line)
+
+    print("== Export the next requests")
     done = 0
     for s in state["sessions"]:
         st = S.session_status(engine, s["session"])
@@ -216,7 +400,6 @@ def step(home: Path) -> int:
             done += 1
             continue
         if any(b["session"] == s["session"] and not _accepted(b) for b in state.get("bundles", [])):
-            pending += 1
             continue
         try:
             b = S.export_bundle(engine, s["session"])
@@ -227,7 +410,8 @@ def step(home: Path) -> int:
         numbers = []
         for req in doc["requests"]:
             path = work / f"request-{n_next:03d}.md"
-            path.write_text(_request_md(n_next, req, s["target"], s["depth"]))
+            text = _request_md(n_next, req, s["target"], s["depth"])
+            path.write_text(text)
             path.chmod(0o600)
             state["exports"].append(
                 {
@@ -237,48 +421,57 @@ def step(home: Path) -> int:
                     "phase": req["phase"],
                     "model": req["requested_model"],
                     "effort": req["effort"],
+                    "request_sha256": hashlib.sha256(text.encode()).hexdigest(),
                 }
             )
             numbers.append(n_next)
+            waiting[f"request-{n_next:03d}.md"] = (
+                f"new: {MODEL_NAMES.get(req['requested_model'], req['requested_model'])} at {req['effort']}"
+                f" ({req['phase']}, {s['target']}/{s['depth']})"
+            )
             n_next += 1
         state.setdefault("bundles", []).append(
             {"session": s["session"], "nonce": doc["bundle_nonce"], "numbers": numbers}
         )
-        pending += 1
         state_file.write_text(json.dumps(state, indent=1))
-    outstanding = [e["n"] for e in state["exports"] if not (work / f"response-{e['n']:03d}.json").is_file()]
+
     result("imported_now", imported)
-    result("refused_now", refused)
+    result("refused_imports_now", refused_bundles)
     result("sessions_finished", f"{done}/{len(state['sessions'])}")
-    result("requests_awaiting_answers", len(outstanding))
-    if outstanding:
-        print("Answer these request files in your own Claude Code session (one /clear between requests):")
-        print("  " + ", ".join(f"request-{n:03d}.md" for n in outstanding))
-        print(f"Work directory: {work}")
-        return WAITING
-    refused_bundles = [b for b in state.get("bundles", []) if str(b.get("imported", "")).startswith("REFUSED")]
-    if refused_bundles:
-        for b in refused_bundles:
-            print(f"refused bundle {b['numbers']}: {b['imported']}")
-        print("Correct work/operator.json (or the response files) and run again; refused bundles are retried.")
+    result("requests_awaiting_answers", sum(1 for k in waiting if k.startswith("request-")))
+    if waiting:
+        print("== Owner action")
+        print(f"Work directory: {work}  (read README-FIRST.md first)")
+        for k, v in waiting.items():
+            print(f"  {k}: {v}")
+        outcome("INCOMPLETE", f"waiting for the owner: {len(waiting)} item(s) listed under 'Owner action'")
         return WAITING
     if done < len(state["sessions"]):
-        print("not every session has finished and nothing is waiting for export: inspect `safe ai status`")
+        outcome("BLOCKED", "not every session has finished and nothing is waiting for export (see `safe ai status`)")
         return 2
+    print("== Score")
     from tests.ai_eval_score import score
 
     out = home / "results"
     out.mkdir(mode=0o700, exist_ok=True)
     scored = score(engine.layout.state_dir)
+    scored["operator"] = {
+        "claude_code_version": tool_version,
+        "subscription_login_confirmed_with_status": sub is True,
+        "reconciliation": state.get("reconciliation", []),
+        "metadata_source": observed["source"],
+    }
     (out / "stage-a-eval.json").write_text(json.dumps(scored, indent=1, sort_keys=True))
+    (out / "stage-a-eval.json").chmod(0o600)
     for s in scored["summary"]:
         result(
             f"eval[{s['depth']}/{s['split']}/{s['model']}]",
             f"recall {s['recall_combined']['numerator']}/{s['recall_combined']['denominator']}"
             f" (AI only {s['recall_ai_only']['numerator']}), threshold {s['threshold']},"
-            f" meets {s['meets_threshold']}",
+            f" meets {s['meets_threshold']}, refusals {s['refusals']}, deviations {len(s['deviations'])}",
         )
     result("results", out / "stage-a-eval.json")
+    outcome("COMPLETE", "every Stage A session has finished and the results are scored")
     return 0
 
 

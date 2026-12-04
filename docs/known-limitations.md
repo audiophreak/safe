@@ -34,14 +34,16 @@ claim. Items marked **[future]** are planned for a later milestone.
 
      A distribution database older than 7 days gives PARTIAL. Not matched: images in registries (SAFE
      scans only local OCI layouts and never pulls).
-2. **AI review (M4) has never run against a live model.**
+2. **AI review has run against a live model only through the manual workflow** (Stage A, 2026-12-04: Fable 5.2,
+   operator-operated; see the M8 section below). The automated adapters have never run live.
    - Operational providers: the offline **fake** provider (a deterministic pattern stub, labelled
      SIMULATED, not AI analysis) and the **manual** owner-operated workflow.
    - The **Claude Code** and **API** adapters are implemented but disabled. They were tested only
      against a local stub executable and an SDK-shaped fake client, which is not live validation.
      The API adapter also needs the official SDK, which is not a SAFE dependency in M4.
-   - Not measured: real-model recall (AC-M4-08), behaviour on real Claude Code output streams
-     (AC-M4-01, second half), and structured-output schema compatibility with each provider.
+   - Not measured: behaviour on real Claude Code output streams (AC-M4-01, second half) and
+     structured-output schema compatibility with each automated provider. Real-model recall is measured only
+     from Stage A manual results (docs/m8-evaluation-report.md).
 2a. **AI trust boundary residuals.**
    - Redaction is pattern-based, so unknown secret formats can pass. The **scanner-flagged** lines
      are always redacted.
@@ -49,7 +51,9 @@ claim. Items marked **[future]** are planned for a later milestone.
      cause false negatives, but it cannot grant authority.
    - Citations prove only that the quoted text exists at the cited lines, not that the weakness is
      real.
-   - The manual workflow cannot verify which model answered.
+   - The manual workflow cannot verify which model answered. For Stage A, SAFE's evaluation tooling reads
+     model, effort, context and refusal metadata from Claude Code's local session records, but those are
+     operator-side records, not provider attestations (ADR-0039).
    - Provider-side cancellation of an in-flight request is not guaranteed (LC-12). The local Claude
      Code process group is terminated; an API request ends at its timeout.
    - USD limits are SAFE estimates, never provider-enforced caps, and SAFE has no billing
@@ -73,8 +77,8 @@ claim. Items marked **[future]** are planned for a later milestone.
      - fuzzing and AI adversarial suites;
      - HTTPS for staging/production destinations without an explicit trust entry: the system trust
        store is not used;
-     - native macOS runtime testing and native exploit validation: no I3 VM. An image download
-       (~15–18 GiB) and a VM tool need owner authorization (docs/macos-vm-provisioning.md).
+     - native exploit validation. Native runtime testing runs in the owner-provisioned I3 Tart VM
+       (docs/m8-vm-owner-guide.md) and is exercised only on SAFE's synthetic native app.
    - Proposals come from the deterministic **synthetic** provider. The adaptive workflow is
      demonstrated, not real-model effectiveness.
    - Detection was measured only on SAFE's reference applications: 7/7 planted conditions on the
@@ -213,19 +217,33 @@ claim. Items marked **[future]** are planned for a later milestone.
 
 ## M8 limitations (2026-12-03, updated 2026-12-04)
 
-- **Rule coverage gaps found on the held-out AI corpus (not tuned):** PyJWT `verify_signature: False`, Node `exec` with
-  a template literal, and a truncated synthetic private key were not detected by the pinned rules; scanner severity
-  agreement with ground truth is 5/7 exact, 6/7 within one level (below the 95 % threshold).
-- **Live AI:** Stage A (manual Claude Code, operator-declared results) awaits the owner's answers; Stage C (API) awaits
-  budget approval; Stage B (automated subscription use) is deferred. Fable 5.2 availability on the owner's plan is
-  unverified until `/model` is checked.
-- **Native macOS VM:** host-side lifecycle verified on real Tart; guest-side isolation checks, the synthetic GUI test and
-  AC-M5-06/17 need the owner's one-time Setup Assistant step (docs/m8-vm-owner-guide.md).
+- **Rule coverage:**
+  - Two gaps found on the AI corpus v1 held-out set (PyJWT `verify_signature: False`; Node `exec` with an
+    interpolated command) are closed by SAFE-authored rules (`scanners/rules/safe-app.yaml`). They were measured on
+    the independent held-out v2 set (6/6); corpus v1 results are kept as originally measured.
+  - The truncated synthetic private key (`v-pem`) is still not detected.
+  - Scanner severities are rule-level: 5/7 exact, 6/7 within one level on corpus v1 held-out. This is below the
+    95 % threshold, because Bandit rates `random` LOW where the ground truth says high (`h-token`).
+- **Live AI (Stage A, manual).**
+  - Round 1 of 2 imported: Fable 5.2, 9 answers and 1 refusal (a provider safety classifier, category "cyber",
+    stopped the svc-gamma architecture request; it was recorded and not retried).
+  - All answers after the first shared one conversation (not independent), and one ran at a lower effort.
+  - Round 2 (threat models and Opus 5.5 challenges) awaits the owner's answers.
+  - Subscription sign-in is recorded as not confirmed by the owner.
+  - Stage C (API) awaits budget approval; Stage B is deferred.
+  - ASVS mapping cannot be measured with prompt v1, which does not ask the model for ASVS ids.
+  - Corpus v1's negative control (`svc-delta`) contains real residual weaknesses, so AI false positives on it are
+    not a valid measurement.
+  - AI consistency and the injection-reporting rate are not measured.
+- **Native macOS VM:** provisioned by the owner and validated on 2026-12-04: I3 isolation checked inside the
+  guest, preflight, observation, GUI test, reset, crash recovery and cleanup, all on a synthetic app only. Native
+  exploit validation is not implemented.
 
 - **Not release-ready.** Mandatory verification gaps remain until the owner decides them
   (docs/m8-owner-decision-package.md):
-  - real-model AI validation (AC-M4-01/08 and the model part of AC-M8-01);
-  - native macOS runtime testing in a disposable VM (AC-M5-06/17).
+  - real-model AI validation: Stage A round 2, and the measurements in AC-M8-01 that remain open;
+  - AC-M4-01's real stream fixtures, which need Stage B or C;
+  - the owner's review of the evaluation report (AC-M8-05) and the VoiceOver check.
 - **Detection evaluation.** It measures deterministic static scanners on a small held-out set only. It is
   not evidence of general detection effectiveness. Logic flaws (e.g. IDOR) are expected misses for static
   tools.

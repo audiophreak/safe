@@ -86,6 +86,29 @@ def test_failure_status_preserved_with_failing_step_and_diagnostics(tmp_path: Pa
     assert "Failure diagnostics" in report and "boom detail" in report and "Failed step:   b" in report
 
 
+def test_outcome_is_reported_separately_from_script_status(tmp_path: Path) -> None:
+    """A script can run correctly (PASS) while the work it drives is not finished: the report says so."""
+    res, d = run(
+        tmp_path,
+        ["bash", "-c", 'echo "== step"; echo "::safe-outcome:: INCOMPLETE waiting for the owner answers"'],
+    )
+    assert res.returncode == 0
+    s = summary(d)
+    assert s["status"] == "PASS"
+    assert s["outcome"] == {"outcome": "INCOMPLETE", "detail": "waiting for the owner answers"}
+    report = (d / "upload-safe-report.txt").read_text()
+    assert "the script ran correctly; the outcome is INCOMPLETE, not complete" in report
+    assert "Outcome:       INCOMPLETE waiting for the owner answers" in report
+    assert report.rstrip().endswith("outcome INCOMPLETE")
+    assert "OUTCOME: INCOMPLETE" in res.stderr
+    res2, d2 = run(tmp_path / "b", ["bash", "-c", 'echo "::safe-outcome:: COMPLETE all scored"'])
+    s2 = summary(d2)
+    assert s2["outcome"]["outcome"] == "COMPLETE"
+    assert "not complete" not in (d2 / "upload-safe-report.txt").read_text()
+    _, d3 = run(tmp_path / "c", ["bash", "-c", "true"])
+    assert summary(d3)["outcome"] is None
+
+
 def test_shim_strict_mode_records_failing_command_and_does_not_mask_pipelines(tmp_path: Path) -> None:
     script = tmp_path / "s.sh"
     script.write_text(

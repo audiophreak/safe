@@ -93,7 +93,8 @@ until the owner approves the migration in `docs/naming-and-migration.md`.
   `summary.json`. The wrapper prints these paths prominently at the end.
 - It records start/end/elapsed, script name and version, Git commit/tree/status at start and end, and the
   real exit status (128+N for signals). Interruptions are recorded. Steps are `== title` lines; machine-readable
-  results are `::safe-result:: key=value` lines.
+  results are `::safe-result:: key=value` lines; `::safe-outcome:: COMPLETE|INCOMPLETE|BLOCKED text` reports what
+  the run achieved, separately from whether the script ran correctly (never let PASS imply a finished evaluation).
 - Never mask failures: no `| tail`/`| head` on validation steps, `pipefail` stays on, and expected non-zero
   statuses use `cmd || rc=$?`. Never upload results automatically; never put secrets, private source excerpts
   or assessment evidence into upload-safe reports.

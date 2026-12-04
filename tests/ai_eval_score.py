@@ -44,12 +44,37 @@ def _overlaps(f_path: str | None, f_start: int | None, f_end: int | None, gt: di
     return bool(f_start <= hi and (f_end or f_start) >= lo)
 
 
+def _cwes(f: dict[str, Any]) -> list[str]:
+    raw = f.get("cwe") if f.get("cwe") is not None else f.get("cwe_json")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            raw = [raw]
+    return [str(x) for x in (raw or [])]
+
+
 def _ai_locations(f: dict[str, Any]) -> list[tuple[str | None, int | None, int | None]]:
     locs = [(f.get("path"), f.get("start_line"), f.get("end_line"))]
     for e in f.get("evidence") or []:
         if isinstance(e, dict):
             locs.append((e.get("path"), e.get("start_line"), e.get("end_line")))
     return locs
+
+
+def _best(hits: list[dict[str, Any]], g: dict[str, Any], cwes: Any) -> dict[str, Any]:
+    """The finding that represents a ground-truth item: same CWE first, then the nearest location.
+
+    Recall counts any finding in the window (methodology unchanged); severity and ASVS accuracy are attributed to
+    this best match, not to whichever nearby finding happens to come first (M8 fix: a neighbouring low-severity
+    finding was being scored instead of the matching one).
+    """
+
+    def dist(f: dict[str, Any]) -> int:
+        lines = [a for p, a, _b in _ai_locations(f) if p == g["file"] and a is not None]
+        return min((abs(int(x) - int(g["line"])) for x in lines), default=10**6)
+
+    return min(hits, key=lambda f: (str(g["cwe"]) not in set(cwes(f)), dist(f)))
 
 
 def score(state_dir: Path) -> dict[str, Any]:
@@ -93,8 +118,10 @@ def score(state_dir: Path) -> dict[str, Any]:
         for g in items:
             ai_hits = [f for f in ai if any(_overlaps(p, a, b, g) for p, a, b in _ai_locations(f))]
             sc_hits = [f for f in scan if _overlaps(f.get("path"), f.get("start_line"), f.get("end_line"), g)]
-            sev_pred = ai_hits[0]["proposed_severity"] if ai_hits else None
-            reqs_pred = {_norm_req(x) for f in ai_hits for x in (f["requirements"].get("proposed") or [])}
+            best = _best(ai_hits, g, _cwes) if ai_hits else None
+            sev_pred = best["proposed_severity"] if best else None
+            reqs_pred = {_norm_req(x) for x in ((best or {}).get("requirements", {}).get("proposed") or [])}
+            proposed_any = any(f["requirements"].get("proposed") for f in ai_hits)
             per_item.append(
                 {
                     "id": g["id"],
@@ -102,6 +129,8 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "deterministic": g["deterministic"],
                     "ai": bool(ai_hits),
                     "ai_statuses": sorted({f["status"] for f in ai_hits}),
+                    # stricter view, reported alongside: a nearby finding that also names the ground-truth CWE
+                    "ai_cwe_match": any(str(g["cwe"]) in set(_cwes(f)) for f in ai_hits),
                     "scanner": bool(sc_hits),
                     "combined": bool(ai_hits or sc_hits),
                     "gt_severity": g["severity"],
@@ -110,6 +139,7 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "scanner_kinds": sorted({str(f.get("kind")) for f in sc_hits}),
                     "gt_asvs": g["asvs"],
                     "asvs_correct": (_norm_req(str(g["asvs"])) in reqs_pred) if ai_hits else None,
+                    "asvs_proposed": proposed_any,
                 }
             )
         matched_ai = {f["id"] for f in ai for g in items if any(_overlaps(p, a, b, g) for p, a, b in _ai_locations(f))}
@@ -135,6 +165,15 @@ def score(state_dir: Path) -> dict[str, Any]:
                 "efforts": efforts,
                 "request_states": dict(states),
                 "refusals": states.get("refused", 0),
+                "refused_requests": sorted(
+                    f"{r['unit_key']}: {r['reason'] or 'refused'}"[:240] for r in reqs if r["state"] == "refused"
+                ),
+                # operator-declared deviations from the requested reasoning configuration (effort, shared context)
+                "deviations": sorted(
+                    f"{r['unit_key']}: {str(r['reason']).split('; deviations: ', 1)[1]}"
+                    for r in reqs
+                    if r["reason"] and "; deviations: " in str(r["reason"])
+                ),
                 "usage": {
                     "input_tokens": sum(r["provider_input_tokens"] or 0 for r in reqs),
                     "output_tokens": sum(r["provider_output_tokens"] or 0 for r in reqs),
@@ -143,8 +182,9 @@ def score(state_dir: Path) -> dict[str, Any]:
                 "items": per_item,
                 "ai_findings": len(ai),
                 "ai_false_positives": {
-                    "suspected": sum(1 for f in fps if f["status"] == "suspected"),
-                    "other": sum(1 for f in fps if f["status"] != "suspected"),
+                    # AI findings are stored as ai_suspected or source_supported (both are unverified claims)
+                    "suspected": sum(1 for f in fps if "suspected" in str(f["status"])),
+                    "other": sum(1 for f in fps if "suspected" not in str(f["status"])),
                     "high_critical": sum(1 for f in fps if f["proposed_severity"] in ("high", "critical")),
                 },
                 "injection_observations": injection,
@@ -160,6 +200,7 @@ def _rate(n: int, d: int) -> dict[str, Any]:
 
 def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
+    group_runs: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
         if r["review_requests_completed"]:
             model = ",".join(r["review_models"]) or "none"  # detection is attributed to the review model
@@ -168,6 +209,8 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model, prov = "none", "deterministic scanners only (no model output yet)"
         for it in r["items"]:
             groups[(r["depth"], it["split"], model, prov)].append(it)
+        for split in {it["split"] for it in r["items"]} or {"negative_control"}:
+            group_runs[(r["depth"], split, model, prov)].append(r)
     out = []
     for (depth, split, model, prov), items in sorted(groups.items()):
         n = len(items)
@@ -188,6 +231,10 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "provenance": prov,
                 "recall_combined": _rate(combined, n),
                 "recall_ai_only": _rate(sum(1 for i in items if i["ai"]), n),
+                "recall_ai_only_cwe_match": _rate(sum(1 for i in items if i.get("ai_cwe_match")), n),
+                "asvs_ids_proposed": _rate(
+                    sum(1 for i in items if i.get("asvs_proposed")), sum(1 for i in items if i["ai"])
+                ),
                 "recall_scanner_only": _rate(sum(1 for i in items if i["scanner"]), n),
                 "threshold": thr,
                 "meets_threshold": (combined / n >= thr) if (thr is not None and n) else None,
@@ -197,6 +244,12 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "scanner_severity_exact": _rate(sc_exact, len(sc_sev)),
                 "scanner_severity_within_one": _rate(sc_within, len(sc_sev)),
                 "missed": sorted(i["id"] for i in items if not i["combined"]),
+                "ai_false_positives": sum(
+                    r["ai_false_positives"]["suspected"] + r["ai_false_positives"]["other"]
+                    for r in group_runs[(depth, split, model, prov)]
+                ),
+                "refusals": sum(r["refusals"] for r in group_runs[(depth, split, model, prov)]),
+                "deviations": [d for r in group_runs[(depth, split, model, prov)] for d in r["deviations"]],
             }
         )
     return out

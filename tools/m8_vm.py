@@ -89,10 +89,31 @@ def status() -> dict[str, Any]:
     return st
 
 
+#: provisioning sources kept in the repository; copied into the read-only provisioning folder before each run
+PROVISION_SOURCES = ("install-in-guest.sh", "com.safe.tart-guest-agent.plist")
+
+
+def sync_provision_sources() -> list[str]:
+    """Copy the repository's guest install script and launch agent into the provisioning folder if they differ."""
+    changed = []
+    PROVISION.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name in PROVISION_SOURCES:
+        src = ROOT / "tools" / "vm-provision" / name
+        dst = PROVISION / name
+        if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+            tmp = dst.with_name(dst.name + ".tmp")
+            tmp.write_bytes(src.read_bytes())
+            tmp.chmod(0o755 if name.endswith(".sh") else 0o644)
+            os.replace(tmp, dst)
+            changed.append(name)
+    return changed
+
+
 def provision() -> dict[str, Any]:
     cfg = config()
     if not docker_idle():
         raise SystemExit("SAFE Docker environments are running; stop them before provisioning the VM")
+    sync_provision_sources()
     argv = [
         str(TART),
         "run",

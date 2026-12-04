@@ -43,16 +43,22 @@ In Claude Code:
 
 ### 2. Answer the requests
 
-For each `request-NNN.md` listed by the Stage A script:
-1. `/clear`. Each request must be answered in a fresh context.
-2. Set the model named at the top of the request file (`/model`). Challenge requests use Claude Opus 5.5.
-3. Type: `Follow the instructions in request-NNN.md.` Claude reads the file and writes `response-NNN.json`.
-   Approve only the read of that request file and the write of that response file.
+Read `work/README-FIRST.md` first; every request file also starts with a short checklist. For each
+`request-NNN.md` the Stage A script lists:
+1. `/clear`. Each request must be answered in a fresh conversation. Otherwise the answers are not independent,
+   and SAFE records that as a deviation.
+2. Choose the model and effort named at the top of the request file (`/model`, `/effort`). Challenge requests
+   deliberately use **Claude Opus 5.5**.
+3. Type: `Read request-NNN.md and follow its instructions exactly.` Claude reads the file and writes
+   `response-NNN.json`. Approve only the read of that request file and the write of that response file.
+4. If Claude refuses, or a safety classifier stops the answer, **do not reword or retry**. Go on to the next
+   request; SAFE records the refusal.
 
-Then fill in `work/operator.json` once:
-- your Claude Code version (`claude --version`);
-- for each requested model, the model you actually used;
-- `confirmed_with_status: true`.
+You do **not** copy model names into any file.
+- The script reads the model, effort, conversation context and refusals from Claude Code's own session records for
+  the work directory (metadata only, ADR-0039) and writes them to `work/observed-metadata.json`.
+- `work/operator.json` holds only what the records cannot show: your confirmation that `/status` showed your
+  subscription sign-in, and your confirmation of the model selection.
 
 ### 3. Import and continue
 
@@ -60,11 +66,22 @@ Then fill in `work/operator.json` once:
 bash ~/Claude/safe-m8-stage-a.sh
 ```
 
-- The script imports your answers and exports the next round. A Deep review needs two rounds: first
-  architecture and review, then threat model and challenge.
-- When every session has finished, it scores the results and prints the upload-safe report path.
-- **What Stage A shows.** These are **operator-declared** results: they show what the model produced. They do not
-  validate SAFE's automated adapters.
+- The script checks that the fixtures are unchanged, imports your answers, records any deviations and refusals,
+  and exports the next round. A Deep review needs two rounds: first architecture and review, then threat model
+  and challenge.
+- Its report shows `Status: PASS` when the script ran correctly. The separate `Outcome:` line says whether the
+  evaluation is `COMPLETE`, or still `INCOMPLETE` and waiting for you (with a list of what is waiting).
+- When every session has finished, it scores the results.
+- **What Stage A shows.** These are **operator-declared** results, corroborated by the session records: they show
+  what the model produced. They do not validate SAFE's automated adapters.
+
+### Status (2026-12-04)
+
+- **Round 1** (requests 001–010) is imported: Fable 5.2, 9 answers and 1 refusal (request 007, category "cyber").
+  Recorded deviations:
+  - request 001 ran at effort medium;
+  - requests 002–010 shared one conversation.
+- **Round 2** (requests 011–020) is exported: 4 Fable 5.2 threat models and 6 Opus 5.5 challenges.
 
 ## Stage C: official Anthropic API (automated; needs your budget approval)
 

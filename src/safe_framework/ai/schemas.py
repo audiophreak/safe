@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from safe_framework.config import MODEL_ID_PATTERN
 from safe_framework.errors import ValidationFailed
@@ -160,11 +160,33 @@ class OperatorDecl(_Strict):
     notes: Annotated[str, StringConstraints(max_length=1000)] | None = None
 
 
+class ManualRefusal(_Strict):
+    """The model refused (for example a provider safety classifier stopped the answer). Recorded, never retried."""
+
+    category: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,31}$")]
+    detail: Annotated[str, StringConstraints(max_length=300)] | None = None
+
+
 class ManualResponse(_Strict):
+    """One answer of the manual workflow: either a ``response`` or a ``refusal``.
+
+    ``effort`` and ``fresh_context`` are the operator's declaration of how the answer was produced. A model that
+    differs from the requested one is refused (no silent substitution); a different effort or a conversation shared
+    with earlier requests is accepted but recorded as a deviation, so it is never silent either.
+    """
+
     request_id: Annotated[str, StringConstraints(pattern=r"^air_[0-9a-f]{20}$")]
     model: Annotated[str, StringConstraints(pattern=MODEL_ID_PATTERN)]
     effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
-    response: dict[str, Any]
+    fresh_context: bool | None = None
+    response: dict[str, Any] | None = None
+    refusal: ManualRefusal | None = None
+
+    @model_validator(mode="after")
+    def _one_outcome(self) -> ManualResponse:
+        if (self.response is None) == (self.refusal is None):
+            raise ValueError("give exactly one of response or refusal")
+        return self
 
 
 class ManualResult(_Strict):

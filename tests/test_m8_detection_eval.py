@@ -172,7 +172,7 @@ def _summary(results: list[dict[str, Any]]) -> dict[str, Any]:
         ],
         "hardened_note": "suspected = suspected_vulnerability findings (threshold ≤ 3); scanner observations and low source-confirmed hygiene checks are reported separately; dependency advisories are time-dependent facts of the offline database snapshot",
         "not_measured": [
-            "real-model recall (AC-M4-08, Deep held-out ≥ 75 %): real inference not authorized",
+            "real-model recall: measured separately on the AI evaluation corpus (Stage A/C), not by this static run",
             "runtime validation effectiveness on held-out replicas",
         ],
         "statement": "Known-fixture detection is not evidence of general vulnerability-detection effectiveness.",

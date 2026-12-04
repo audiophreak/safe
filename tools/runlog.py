@@ -27,7 +27,10 @@ Protocol lines the command may print (all optional):
 * ``== <title>`` starts a step (the last step started is reported as the failing step on failure);
 * ``::safe-result:: <key>=<value>`` records a machine-readable result in ``summary.json``;
 * ``::safe-fail:: <text>`` records failure diagnostics (the bash shim's ERR trap prints the failing
-  command, line and status).
+  command, line and status);
+* ``::safe-outcome:: <WORD> <text>`` records what the run achieved, separately from whether the script itself
+  ran correctly. ``Script status: PASS`` means only that the script completed without error; the outcome says,
+  for example, ``INCOMPLETE waiting for the owner's answers`` or ``COMPLETE``. The last outcome line wins.
 
 Standard library only; run with ``python3 -I``. The command is executed as an argument list (no shell).
 """
@@ -56,6 +59,7 @@ DEFAULT_LOGS_DIR = Path.home() / "SecurityAssessments" / "planning" / "validatio
 STEP = re.compile(r"^== (.+?)\s*$")
 RESULT = re.compile(r"^::safe-result::\s*([A-Za-z0-9_.:-]+)=(.*)$")
 FAIL = re.compile(r"^::safe-fail::\s*(.*)$")
+OUTCOME = re.compile(r"^::safe-outcome::\s*([A-Z][A-Z_-]{1,31})\b\s*(.*)$")
 # Upload-safe reports keep at most this much redacted output; beyond it the head and tail are kept.
 MAX_REPORT_LINES = 20000
 FAILURE_CONTEXT_LINES = 120
@@ -196,6 +200,7 @@ class Run:
         self.steps: list[dict[str, Any]] = []
         self.results: dict[str, str] = {}
         self.fail_lines: list[str] = []
+        self.outcome: dict[str, str] | None = None
         self.signals: list[str] = []
         self.proc: subprocess.Popen[bytes] | None = None
         self.warnings: list[str] = []
@@ -235,6 +240,8 @@ class Run:
                 self.results[m.group(1)] = m.group(2).strip()
             elif m := FAIL.match(line):
                 self.fail_lines.append(m.group(1))
+            elif m := OUTCOME.match(line):
+                self.outcome = {"outcome": m.group(1), "detail": m.group(2).strip()}
 
     # -- signals --------------------------------------------------------------------------------------------
     def _on_signal(self, signum: int, _frame: Any) -> None:
@@ -319,6 +326,8 @@ class Run:
             "failed_step": next((s["title"] for s in reversed(self.steps) if s["status"] != "completed"), None),
             "failure_diagnostics": [redact(x) for x in self.fail_lines],
             "results": {k: redact(v) for k, v in self.results.items()},
+            # What the run achieved (e.g. INCOMPLETE vs COMPLETE), separate from the script's own status.
+            "outcome": None if self.outcome is None else {**self.outcome, "detail": redact(self.outcome["detail"])},
             "warnings": self.warnings,
             "files": {
                 "upload_safe_report": "upload-safe-report.txt",
@@ -357,7 +366,9 @@ class Run:
         git = meta["git"] or {}
         out.append(f"SAFE script results (upload-safe, redacted) — {meta['script']} v{meta['script_version']}")
         out.append("=" * 100)
-        out.append(f"Status:        {meta['status']} (exit status {meta['exit_status']})")
+        out.append(f"Status:        {meta['status']} (exit status {meta['exit_status']}){_status_note(meta)}")
+        if meta.get("outcome"):
+            out.append(f"Outcome:       {meta['outcome']['outcome']} {meta['outcome']['detail']}".rstrip())
         out.append(
             f"Started (UTC): {meta['started_utc']}   Ended: {meta['ended_utc']}   Elapsed: {meta['elapsed_seconds']} s"
         )
@@ -404,7 +415,10 @@ class Run:
         else:
             out.extend(redact(x) for x in lines)
         out.append("-" * 100)
-        out.append(f"END OF REPORT — status {meta['status']}, exit status {meta['exit_status']}")
+        out.append(
+            f"END OF REPORT — status {meta['status']}, exit status {meta['exit_status']}"
+            + (f", outcome {meta['outcome']['outcome']}" if meta.get("outcome") else "")
+        )
         return "\n".join(out) + "\n"
 
     def _print_footer(self, meta: dict[str, Any]) -> None:
@@ -414,7 +428,13 @@ class Run:
             "",
             bar,
             f"RESULT: {meta['status']} (exit status {meta['exit_status']}, {meta['elapsed_seconds']} s)"
+            + _status_note(meta)
             + (f" — failed step: {meta['failed_step']}" if meta["failed_step"] else ""),
+            *(
+                [f"OUTCOME: {meta['outcome']['outcome']} {meta['outcome']['detail']}".rstrip()]
+                if meta.get("outcome")
+                else []
+            ),
             f"RESULTS SAVED IN:            {self.run_dir}",
             f"UPLOAD THIS FILE TO CHATGPT: {report}",
             f"Structured summary (JSON):   {self.run_dir / 'summary.json'}",
@@ -425,6 +445,14 @@ class Run:
             sys.stdout.flush()
             sys.stderr.write("\n".join(msg) + "\n")
             sys.stderr.flush()
+
+
+def _status_note(meta: dict[str, Any]) -> str:
+    """A PASS with a non-COMPLETE outcome means the script ran correctly, not that the work is finished."""
+    o = meta.get("outcome")
+    if meta["status"] == "PASS" and o and o["outcome"] != "COMPLETE":
+        return f" — the script ran correctly; the outcome is {o['outcome']}, not complete"
+    return ""
 
 
 def main(argv: list[str] | None = None) -> int:

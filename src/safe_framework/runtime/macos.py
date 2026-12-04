@@ -84,9 +84,15 @@ def native_preflight(facts: NativeFacts) -> dict[str, Any]:
         return {"state": "UNAVAILABLE", "reasons": ["not macOS"]}
     reasons = []
     if facts.accessibility is not True:
-        reasons.append("Accessibility permission not granted (System Settings › Privacy & Security › Accessibility)")
+        reasons.append(
+            "Accessibility permission not granted (System Settings › Privacy & Security › Device Control and Data "
+            "Access; called Accessibility before macOS 27)"
+        )
     if facts.screen_recording is not True:
-        reasons.append("Screen Recording permission not granted (System Settings › Privacy & Security)")
+        reasons.append(
+            "Screen Recording permission not granted (System Settings › Privacy & Security › Screen & System Audio "
+            "Recording)"
+        )
     if facts.session_locked:
         reasons.append("GUI session is locked")
     if facts.on_console is False:

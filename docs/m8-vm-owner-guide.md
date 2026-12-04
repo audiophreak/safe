@@ -1,5 +1,9 @@
 # M8 native macOS VM (I3): owner guide
 
+- **Status, 2026-12-04:** provisioned by the owner and validated. Isolation was verified inside the guest, and the AC-M5-06/17
+  exercise passed (`test_real_vm_exercise`). Nothing needs repeating. Run `provision` again only to rebuild the
+  golden image.
+
 ## What is already done (verified 2026-12-04)
 
 | Step | Evidence |
@@ -38,8 +42,14 @@
    - turns off sleep, screen lock, automatic updates and Spotlight indexing;
    - asks for the guest password once more to enable automatic login.
 4. **Permissions (optional).** Only if you want SAFE's GUI test to run: in the guest, open System Settings ›
-   Privacy & Security, and add `/usr/local/bin/tart-guest-agent` under **Accessibility** and **Screen
-   Recording**. Use "+", then Command-Shift-G to type the path.
+   Privacy & Security, and add `/usr/local/bin/tart-guest-agent` to two lists (use "+", then Command-Shift-G to
+   type the path):
+   - **Device Control and Data Access.** This is macOS 27's name for the permission earlier releases called
+     "Accessibility" (the same privacy service, `kTCCServiceAccessibility`). SAFE's preflight still reports it as
+     "Accessibility".
+   - **Screen & System Audio Recording** (earlier releases: "Screen Recording").
+
+   These names were checked against macOS 27.2.1's own System Settings strings on 2026-12-04.
 
    Without this step, SAFE reports `WAITING` with the missing permissions (AC-M5-06). It never prompts and never
    edits privacy settings itself.

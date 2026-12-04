@@ -1,0 +1,59 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for application code. Added in M8 after the AI evaluation corpus v1
+# showed two deterministic classes the pinned community rules missed (signature-unverified JWT decoding in Python,
+# shell command strings built by interpolation in Node.js). They were written from the vulnerability classes, not
+# from the held-out fixtures, and their effectiveness is measured on the independent corpus v2
+# (tests/ai_eval_corpus_v2.py). A match is a scanner observation for review; no match never proves absence.
+rules:
+  - id: safe.python.jwt-signature-not-verified
+    languages: [python]
+    pattern-either:
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.decode(..., verify=False, ...)'
+      - pattern: 'jwt.decode(..., algorithms=[..., "none", ...], ...)'
+      - pattern: 'jwt.api_jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+    message: JWT decoded without verifying its signature; every claim in the token is attacker-controlled.
+    severity: ERROR
+    metadata:
+      safe_rule: safe.python.jwt-signature-not-verified
+      cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]
+  - id: safe.javascript.shell-command-interpolation
+    languages: [javascript, typescript]
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $CP = require("child_process")
+                  ...
+              - pattern-inside: |
+                  import $CP from "child_process"
+                  ...
+              - pattern-inside: |
+                  import * as $CP from "child_process"
+                  ...
+          - pattern-either:
+              - pattern: '$CP.$M(`...${$X}...`, ...)'
+              - pattern: '$CP.$M("..." + $X, ...)'
+              - pattern: '$CP.$M($X + "...", ...)'
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(exec|execSync)$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  const { ..., $FN, ... } = require("child_process")
+                  ...
+              - pattern-inside: |
+                  import { ..., $FN, ... } from "child_process"
+                  ...
+          - pattern-either:
+              - pattern: '$FN(`...${$X}...`, ...)'
+              - pattern: '$FN("..." + $X, ...)'
+              - pattern: '$FN($X + "...", ...)'
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(exec|execSync)$
+    message: Shell command string built from interpolated data and run with exec/execSync; use execFile with an argument array.
+    severity: ERROR
+    metadata:
+      safe_rule: safe.javascript.shell-command-interpolation
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]

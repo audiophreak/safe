@@ -47,6 +47,8 @@ REQUIRED_IN_WHEEL = (
     "safe_framework/THIRD_PARTY_NOTICES.md",
     "safe_framework/scanners/tools.yaml",
     "safe_framework/scanners/rules_iac/safe-compose.yaml",
+    "safe_framework/scanners/rules/safe-macos-shell.yaml",
+    "safe_framework/scanners/rules/safe-app.yaml",
     "safe_framework/runtime/macos_vm.py",
     "safe_framework/standards/descriptors/safe-macos-native-baseline-1.2.1.yaml",
     "safe_framework/standards/descriptors/archive/safe-macos-native-baseline-1.2.0.yaml",

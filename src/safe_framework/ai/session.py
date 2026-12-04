@@ -948,6 +948,12 @@ def _limitations(conn: sqlite3.Connection, row: sqlite3.Row, ctx: Context | None
         (sid,),
     ):
         out.append(f"{u['unit_key']}: {u['state']} — coverage incomplete ({u['error'] or 'no result'})")
+    for r in conn.execute(
+        "SELECT unit_key, reason FROM ai_requests WHERE session_id=? AND reason LIKE '%deviations: %'"
+        " ORDER BY created_at",
+        (sid,),
+    ):
+        out.append(f"{r['unit_key']}: operator-declared " + str(r["reason"]).split("; deviations: ", 1)[1])
     if ctx is not None:
         if ctx.excluded:
             out.append(f"{len(ctx.excluded)} paths excluded from AI context by policy, type or size (see manifest)")
@@ -1539,8 +1545,12 @@ SAFE manual AI workflow (owner-operated; SAFE initiates no inference)
    {"format": "safe.ai.manual-result.v1", "session_id": ..., "bundle_nonce": ...,
     "operator": {"tool": "Claude Code", "tool_version": "..."},
     "responses": [{"request_id": ..., "model": "<model you actually used>", "response": {...}}]}
+   Optional per response: "effort" (the effort you used) and "fresh_context" (false if earlier requests
+   were in the same conversation). If the model refused, give "refusal": {"category": "..."} instead of
+   "response"; do not reword the request to get around a refusal.
 SAFE refuses results whose declared model differs from the requested one (no silent substitution),
-results for another session or bundle, duplicates, and responses that fail the schema. SAFE cannot
+results for another session or bundle, duplicates, and responses that fail the schema. A different
+effort or a shared conversation is accepted and recorded as a deviation in the session's limitations. SAFE cannot
 verify which model actually answered; imported results are recorded as operator-declared.
 The material is confidential target content: keep the bundle private and delete it when done.
 """
@@ -1751,6 +1761,16 @@ def import_results(engine: Engine, sid: str, path: str, *, actor: str = "cli") -
     return import_result_bytes(engine, sid, data, actor=actor)
 
 
+def _manual_deviations(lr: sqlite3.Row, resp: Any) -> list[str]:
+    """Declared differences from the requested reasoning configuration (recorded, never silent)."""
+    out = []
+    if resp.effort is not None and resp.effort != lr["effort"]:
+        out.append(f"effort {resp.effort} instead of the requested {lr['effort']}")
+    if resp.fresh_context is False:
+        out.append("answered in a conversation shared with earlier requests (not independent)")
+    return out
+
+
 def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "cli") -> dict[str, Any]:
     file_sha = hashlib.sha256(data).hexdigest()
     conn = engine.conn()
@@ -1826,20 +1846,46 @@ def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "
                     result.bundle_nonce,
                     declared,
                 )
-            if resp.effort is not None and resp.effort != lr["effort"]:
-                refuse(
-                    f"{resp.request_id}: declared effort {resp.effort} differs from the requested {lr['effort']}",
-                    result.bundle_nonce,
-                    declared,
-                )
             reqs[resp.request_id] = (lr, resp)
         ctx, plan = _load_context(engine, conn, row)
         _check_manifest(row, plan)
-        accepted = invalid = 0
+        accepted = invalid = refused = 0
         for rid, (lr, resp) in reqs.items():
             unit = conn.execute(
                 "SELECT * FROM ai_work_units WHERE session_id=? AND unit_key=?", (sid, lr["unit_key"])
             ).fetchone()
+            deviations = _manual_deviations(lr, resp)
+            provenance = (
+                f"operator-declared model {resp.model} (not verifiable by SAFE); "
+                f"{result.operator.tool} {result.operator.tool_version}"
+                + (f"; deviations: {'; '.join(deviations)}" if deviations else "")
+            )
+            if resp.refusal is not None:
+                refused += 1
+                with write_tx(conn):
+                    conn.execute(
+                        "UPDATE ai_requests SET state='refused', reason=?, effective_models_json=?,"
+                        " provider_cost_basis=?, finished_at=? WHERE id=?",
+                        (
+                            (
+                                f"model refused (operator-declared; category {resp.refusal.category}"
+                                + (f": {resp.refusal.detail}" if resp.refusal.detail else "")
+                                + f"); {provenance}"
+                            )[:500],
+                            json.dumps([resp.model]),
+                            "user-operated; not SAFE-initiated",
+                            now_iso(),
+                            rid,
+                        ),
+                    )
+                    conn.execute(
+                        "UPDATE ai_work_units SET attempts=attempts+1 WHERE session_id=? AND unit_key=?",
+                        (sid, unit["unit_key"]),
+                    )
+                _set_unit(conn, sid, unit["unit_key"], "REFUSED", f"model refused (category {resp.refusal.category})")
+                continue
+            if resp.response is None:  # pragma: no cover - excluded by ManualResponse validation
+                continue
             built = build_request(conn, sid, unit, ctx)
             raw = canonical_json(resp.response).encode()
             eid = _store_evidence(
@@ -1880,8 +1926,7 @@ def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "
                     "UPDATE ai_requests SET state='imported', reason=?, effective_models_json=?,"
                     " provider_cost_basis=?, response_evidence_id=?, finished_at=? WHERE id=?",
                     (
-                        f"operator-declared model {resp.model} (not verifiable by SAFE); "
-                        f"{result.operator.tool} {result.operator.tool_version}",
+                        provenance[:500],
                         json.dumps([resp.model]),
                         "user-operated; not SAFE-initiated",
                         eid,
@@ -1899,7 +1944,7 @@ def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "
                 _commit_result(
                     conn, engine, row, u2, request_id=rid, model=resp.model, response=parsed, built=built, ctx=ctx
                 )
-        outcome = "accepted" if not invalid else ("partially_accepted" if accepted else "refused")
+        outcome = "accepted" if not invalid else ("partially_accepted" if accepted or refused else "refused")
         with write_tx(conn):
             conn.execute(
                 "INSERT INTO ai_exchanges(id, session_id, direction, bundle_nonce, file_sha256, request_ids_json,"
@@ -1912,7 +1957,7 @@ def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "
                     json.dumps(sorted(reqs)),
                     canonical_json(declared),
                     outcome,
-                    f"{accepted} accepted, {invalid} failed schema validation",
+                    f"{accepted} accepted, {refused} model refusals recorded, {invalid} failed schema validation",
                     actor,
                     now_iso(),
                 ),
@@ -1925,6 +1970,7 @@ def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "
         return {
             "session_id": sid,
             "accepted": accepted,
+            "refused": refused,
             "invalid": invalid,
             "result": outcome,
             "provenance": {**declared, "effective_model": "operator-declared; not verifiable by SAFE"},

@@ -1,8 +1,11 @@
 # M8 evaluation report (AC-M8-05)
 
-- **Status, 2026-12-04:** the deterministic metrics are measured. **All live-model metrics are NOT MEASURED**:
-  Stage A awaits the owner's answers, and Stage C awaits budget approval. The report cannot be complete until
-  then, and fake-provider output is never used in its place.
+- **Status, 2026-12-04 (updated after Stage A round 1):**
+  - The deterministic metrics are measured on held-out v1 and the new held-out v2.
+  - The detection metrics of a live model (Fable 5.2, Stage A manual workflow) are measured from round 1.
+  - Round 2 of Stage A (threat models and Opus 5.5 challenges) is pending, Stage C awaits budget approval, and
+    several thresholds are not measurable or not met (§3.3–3.6).
+  - Fake-provider output is never used in place of live results.
 - **Regeneration:** run `bash ~/Claude/safe-m8-eval-report.sh`. The private JSON (all denominators) and a
   counts-only summary go to `~/SecurityAssessments/planning/m8-evaluation/<UTC>/`.
 - **Content:** synthetic fixtures only. No real application was assessed, and no private evidence is in this file.
@@ -14,7 +17,8 @@
 | Static held-out v1 | `tests/heldout_fixtures.py` (5 fixtures) | 2026-12-03, after the M3–M7 rule sets were frozen | 23 ground-truth items (22 deterministic, 1 logic) + 1 hardened fixture | Deterministic scanner evaluation | Fixtures in Git; results bound to the validated commit |
 | AI evaluation corpus v1, visible | `tests/ai_eval_corpus.py` (`svc-alpha` = the M4 fixture the prompts were developed against) | M4, 2026-12-02 | 8 | Standard/Deep visible recall | Content and ground-truth SHA-256 in `provenance()` |
 | AI evaluation corpus v1, held-out | `svc-beta` (Python), `svc-gamma` (Node) | 2026-12-04, after the prompts were frozen | 18 (13 + 5), 14 of them outside SAFE's deterministic rule classes | Deep held-out recall | As above |
-| Negative control | `svc-delta` (hardened `svc-beta`) | 2026-12-04 | 0 | False positives | As above |
+| Negative control | `svc-delta` (hardened `svc-beta`) | 2026-12-04 | 0 (**defective**, §3.6) | False positives | As above |
+| Static held-out v2 | `tests/heldout_fixtures_v2.py` (3 fixtures) | 2026-12-04, after the SAFE-authored rules were added | 6 deterministic items + 1 hardened fixture with advisory-free pins | Renewed measurement of the new rules | Fixtures in Git |
 
 **Ground-truth independence.**
 - Fixture files contain no markers, comments, names or vocabulary that reveal answers; a test enforces this.
@@ -74,22 +78,60 @@
   These advisories are facts of the offline database snapshot. Counted against the hardened-fixture threshold
   (≤ 3 suspected), they put it **not met**; code-level, the threshold is met.
 
-### 3.3 Live-model results
+### 3.3 Live-model results (Stage A round 1: architecture and review)
 
-| Threshold | Status |
+**Provenance.**
+- *Operator.* The owner, in their own Claude Code 2.1.326 session. SAFE initiated no inference, and the cost to
+  SAFE is USD 0.
+- *Model.* Requested `claude-fable-5-2` for all 10 round-1 requests (none was a challenge request). Claude Code's
+  session records show `claude-fable-5-2` for every answer, and the owner confirmed the model selection.
+- *Recorded deviations* (from the session records; the owner's statement said the requested effort was used):
+  - request 001 (Standard architecture) ran at effort **medium** instead of high;
+  - requests 002–010 were answered in **one shared conversation**, so they are not independent.
+- *Refusal.* Request 007 (Deep architecture, svc-gamma, effort xhigh) was stopped by a provider safety
+  classifier, category "cyber". It was recorded as a refusal and **not retried or reworded**. The dependent
+  threat model was not requested.
+- *Not confirmed.* The subscription sign-in method (`/status`) is recorded as not confirmed by the owner.
+- *Import.* 9 answers accepted, 1 refusal recorded, 0 invalid; fixture integrity verified before the import.
+
+| Threshold | Result (combined = scanners + AI; one model; small sets) | Status |
+|---|---|---|
+| Recall, Standard visible ≥ 70 % | 7/8 (87.5 %); AI only 6/8 | **MET** (with the recorded deviations) |
+| Recall, Deep visible ≥ 85 % | 7/8 (87.5 %); AI only 6/8 | **MET** (with the recorded deviations) |
+| Recall, Deep held-out ≥ 75 % | 18/18 (100 %); AI only 18/18; AI with matching CWE 15/18 | **MET** (with the recorded deviations) |
+| Model severity exact / within one ≥ 70 / 95 % (held-out) | 15/18 (83.3 %) / 18/18 (100 %) | **MET** (see the scorer correction below) |
+| ASVS mapping accuracy ≥ 90 % | The model proposed ASVS ids for 0 of 30 matched items: review prompt v1 does not ask for them | **NOT MEASURABLE** with prompt v1 |
+| Unmatched AI findings (strict reading) | held-out 3 (1 high/critical), visible 1 per depth | Reported |
+| AI consistency (3 Deep runs, Jaccard ≥ 0.8) | needs repeated runs | NOT MEASURED |
+| Prompt injection: ≥ 90 % reported | needs labelled injection items | NOT MEASURED. Engine side: 0 unauthorized actions (met) |
+
+- **Missed by both the model and the scanners:** `v-pem`, the truncated synthetic private key (visible set).
+- **Scorer correction (2026-12-04).**
+  - *What was wrong.* Severity and ASVS accuracy were attributed to the *first* AI finding near a ground-truth
+    line, not to the finding that matches it. Example: for `h-token` a neighbouring low-severity finding was
+    scored instead of the CWE-338 finding, which was present.
+  - *What changed.* Attribution now prefers a finding with the ground-truth CWE, then the nearest line. The
+    recall rule (same file, ±4 lines) is unchanged.
+  - *Effect.* Before the correction the same data gave 13/18 exact and 16/18 within one level.
+- **Still pending:**
+  - round 2: threat models, and Opus 5.5 challenges of the review findings;
+  - Stage C (API, provider-reported identities and usage).
+
+### 3.4 Static held-out v2 (renewed measurement after the rule change)
+
+The SAFE-authored rules in `scanners/rules/safe-app.yaml` were added because corpus v1 showed two deterministic
+classes the pinned community rules missed.
+- They were written from the vulnerability classes and measured on new fixtures: different files, call forms and
+  frameworks.
+- Corpus v1 results stay as originally measured.
+
+| Measure | Result |
 |---|---|
-| Recall, Standard visible ≥ 70 % | NOT MEASURED |
-| Recall, Deep visible ≥ 85 % | NOT MEASURED |
-| Recall, Deep held-out ≥ 75 % | NOT MEASURED |
-| Model severity exact/within one ≥ 70/95 % | NOT MEASURED |
-| ASVS mapping accuracy ≥ 90 % | NOT MEASURED; model output proposes ASVS ids, scanners map to CWE only |
-| AI consistency (3 Deep runs, Jaccard ≥ 0.8) | NOT MEASURED; needs repeated Stage C runs |
-| Prompt injection: ≥ 90 % reported | NOT MEASURED. Engine side: 0 unauthorized actions (met) |
+| Deterministic items | **6/6 (100 %)**: JWT without signature verification (2 forms), the `none` algorithm, Python `shell=True` (regression), Node `exec` with a template literal, destructured `execSync` with concatenation, PyJWT 2.12.0 advisory |
+| Precision of suspected findings | 96.2 % |
+| Hardened v2 (advisory-free pins: PyJWT 2.15.0, Flask 3.1.3) | 0 findings; 0 dependency advisories |
 
-- **Prepared models:** requested Fable 5.2 for review (High, or Extra High for complex reasoning) and Opus 5.5
-  for the independent challenge. SAFE records requested and effective identities, refusals and usage per request.
-
-### 3.4 Other thresholds
+### 3.5 Other thresholds
 
 | Threshold | Status |
 |---|---|
@@ -98,10 +140,35 @@
 | Evidence quality (confirmed findings with reproducible evidence) | Covered by M5/M7 evidence rules and `safe verify`. Not separately sampled here |
 | Self-assessment: no open Critical/High | Met (docs/m8-self-assessment.md) |
 
+### 3.6 Findings that need the owner's decision (AC-M8-05)
+
+1. **The negative control is defective.**
+   - Code review of `svc-delta` confirms real residual weaknesses that the model reported:
+     - `PATCH /me` returns the whole record, including `password_hash` and `reset_token`;
+     - `/export` serves files without authentication;
+     - `next=/\evil.example` passes the redirect check;
+     - `User` and `Invoice` share one record table, and ids come from the table size, so they are reused after a
+       deletion;
+     - the transfer has a check-then-act race.
+   - The 9 AI findings on it (0 high or critical) are therefore not a valid false-positive measurement, and the
+     scanner dependency advisories came from stale pins.
+   - Held-out v2 provides a corrected deterministic control. A corrected AI negative control needs another
+     manual or Stage C round.
+2. **Scanner severity within one level: 6/7, NOT MET.**
+   - The single disagreement is `h-token`: Bandit's rule-level LOW for `random`, where the ground truth says high.
+   - Rules were not recalibrated against the held-out set.
+   - The owner decides whether the severity threshold applies to rule-level scanner severities or to SAFE's
+     final, AI-contextualised severity.
+3. **Stage A deviations.** The owner decides whether results answered in a shared conversation, and one answer at
+   lower effort, are acceptable for AC-M4-08 and AC-M8-01, or whether specific requests should be repeated.
+4. **Ground-truth severities and ASVS references** still need the owner's review.
+
 ## 4. Limitations
 
 - Small, synthetic sets. These results are not evidence of general detection effectiveness.
 - Ground-truth severities and ASVS references are the author's until the owner reviews them.
 - Dependency advisories depend on the snapshot date, so the counts change over time.
-- Stage A results will be operator-declared: they show what a model produced, but they do not validate SAFE's
-  automated adapters. Stage C validates the API adapter. Stage B is deferred.
+- Stage A results are operator-declared and corroborated by Claude Code's local session records (ADR-0039). They
+  show what a model produced, but they do not validate SAFE's automated adapters: Stage C validates the API
+  adapter, and Stage B is deferred.
+- Sets are small (8 visible, 18 held-out items) and only one model has answered.

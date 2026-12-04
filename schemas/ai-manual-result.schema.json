@@ -1,7 +1,37 @@
 {
   "$defs": {
+    "ManualRefusal": {
+      "additionalProperties": false,
+      "description": "The model refused (for example a provider safety classifier stopped the answer). Recorded, never retried.",
+      "properties": {
+        "category": {
+          "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+          "title": "Category",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "category"
+      ],
+      "title": "ManualRefusal",
+      "type": "object"
+    },
     "ManualResponse": {
       "additionalProperties": false,
+      "description": "One answer of the manual workflow: either a ``response`` or a ``refusal``.\n\n``effort`` and ``fresh_context`` are the operator's declaration of how the answer was produced. A model that\ndiffers from the requested one is refused (no silent substitution); a different effort or a conversation shared\nwith earlier requests is accepted but recorded as a deviation, so it is never silent either.",
       "properties": {
         "effort": {
           "anyOf": [
@@ -22,10 +52,33 @@
           "default": null,
           "title": "Effort"
         },
+        "fresh_context": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fresh Context"
+        },
         "model": {
           "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
           "title": "Model",
           "type": "string"
+        },
+        "refusal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManualRefusal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "request_id": {
           "pattern": "^air_[0-9a-f]{20}$",
@@ -33,15 +86,22 @@
           "type": "string"
         },
         "response": {
-          "additionalProperties": true,
-          "title": "Response",
-          "type": "object"
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Response"
         }
       },
       "required": [
         "request_id",
-        "model",
-        "response"
+        "model"
       ],
       "title": "ManualResponse",
       "type": "object"

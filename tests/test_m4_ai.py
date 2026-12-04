@@ -1361,6 +1361,50 @@ def test_manual_import_refusals(engine: Engine, aid: str, tmp_path: Path) -> Non
     assert [e["result"] for e in ex].count("refused") == 5
 
 
+def test_manual_refusal_and_declared_deviations_are_recorded(engine: Engine, aid: str) -> None:
+    """M8 Stage A: a model refusal is recorded (never retried or reworded) and a declared effort or shared
+    conversation is accepted but recorded as a deviation; a different model is still refused."""
+    st = S.start_session(engine, aid, provider="manual")
+    sid = S.approve_session(engine, st["session_id"], st["manifest_sha256"])["session_id"]
+    b = S.export_bundle(engine, sid)
+    doc = manual_result(b)
+    arch = next(r for r in doc["responses"] if "architecture" in json.dumps(r["response"]))
+    review = next(r for r in doc["responses"] if r is not arch)
+    neither = json.loads(json.dumps(doc))
+    neither["responses"][0].pop("response")
+    with pytest.raises(AuthorizationDenied, match="not a valid"):
+        S.import_result_bytes(engine, sid, json.dumps(neither).encode())
+    arch_refused = {k: v for k, v in arch.items() if k != "response"}
+    arch_refused["refusal"] = {"category": "cyber", "detail": "stopped by a provider safety classifier"}
+    review_dev = {**review, "effort": "medium", "fresh_context": False}
+    res = S.import_result_bytes(engine, sid, json.dumps({**doc, "responses": [arch_refused, review_dev]}).encode())
+    assert res["result"] == "accepted" and res["accepted"] == 1 and res["refused"] == 1
+    reqs = {
+        r["phase"]: r
+        for r in rows(
+            engine,
+            "SELECT u.phase, r.state, r.reason FROM ai_requests r JOIN ai_work_units u"
+            " ON u.session_id=r.session_id AND u.unit_key=r.unit_key WHERE r.session_id=?",
+            sid,
+        )
+    }
+    assert reqs["architecture"]["state"] == "refused" and "category cyber" in reqs["architecture"]["reason"]
+    assert reqs["ai_review"]["state"] == "imported"
+    assert "effort medium instead of the requested" in reqs["ai_review"]["reason"]
+    assert "not independent" in reqs["ai_review"]["reason"]
+    units = {u["unit_key"]: u["state"] for u in S.session_status(engine, sid)["work_units"]}
+    assert "REFUSED" in units.values()
+    # the threat model depends on the refused architecture unit; the session settles with limitations
+    for _ in range(4):
+        if S.session_status(engine, sid)["state"] == "COMPLETED_WITH_LIMITATIONS":
+            break
+        S.import_result_bytes(engine, sid, json.dumps(manual_result(S.export_bundle(engine, sid))).encode())
+    final = S.session_status(engine, sid)
+    assert final["state"] == "COMPLETED_WITH_LIMITATIONS"
+    lims = " | ".join(final["limitations"])
+    assert "REFUSED" in lims and "operator-declared effort medium instead of the requested" in lims
+
+
 # ------------------------------------------------------------------------------- CLI and API
 
 

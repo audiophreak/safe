@@ -835,8 +835,10 @@ class SemgrepAdapter(ScannerAdapterM3):
 def _safe_rule_ids() -> list[str]:
     import yaml
 
-    text = (safe_rules_dir() / "safe-macos-shell.yaml").read_text(encoding="utf-8")
-    return [str(r["id"]) for r in yaml.safe_load(text)["rules"]]
+    ids: list[str] = []
+    for f in sorted(safe_rules_dir().glob("*.yaml")):
+        ids += [str(r["id"]) for r in yaml.safe_load(f.read_text(encoding="utf-8"))["rules"]]
+    return ids
 
 
 # ------------------------------------------------------------------------------------ bandit

@@ -223,8 +223,20 @@ def test_real_vm_exercise() -> None:  # pragma: no cover - runs only on a provis
     from tools.m8_vm import exercise
 
     report = exercise()
-    assert report["isolation"]["verified"] is True, report
-    assert report["cleanup"]["verified_absent"] is True
+    assert report["isolation"]["verified"] is True and report["isolation"]["isolation"] == "I3", report
+    assert all(report["isolation"]["checks"].values()), report["isolation"]
+    # AC-M5-06: the preflight decision is made from facts measured inside the guest, never assumed
+    assert report["preflight"]["state"] in ("READY", "WAITING"), report["preflight"]
+    if report["preflight"]["state"] == "WAITING":
+        assert report["preflight"]["reasons"], report["preflight"]
+    else:
+        assert report["gui_test"]["state"] == "EXECUTED" and report["gui_test"]["pressed"] is True
+    assert report["observation"]["app_running"] is True and report["observation"]["finding_cwe_306"] is True
+    assert report["reset"]["previous_changes_absent"] is True
+    assert report["crash_recovery"]["recovered"] is True
+    assert report["resource_limits"]["guest_reports"]["cpu"] == str(report["resource_limits"]["configured"]["cpu"])
+    assert any(a.startswith("--net-fd=") for a in report["run_argv"]) and "--no-clipboard" in report["run_argv"]
+    assert report["cleanup"]["verified_absent"] is True and report["cleanup"]["remaining_clones"] == []
 
 
 def test_feasibility_requires_a_verified_golden_image(tmp_path: Path) -> None:

@@ -152,6 +152,10 @@ machine-readable files (JUnit XML, coverage JSON, disclosure JSON) into `$SAFE_R
 - No `| tail` or `| head` on validation steps.
 - Expected non-zero statuses use `cmd || rc=$?`.
 - Mark steps with `== title` lines and results with `::safe-result:: key=value` lines.
+- When a script drives work that can be unfinished while the script itself succeeds (for example an evaluation
+  waiting for the owner), print `::safe-outcome:: COMPLETE|INCOMPLETE|BLOCKED text`. The report then shows the
+  script status and the outcome separately, and a `PASS` with an outcome other than `COMPLETE` is labelled
+  "the script ran correctly; the outcome is … , not complete".
 - `unset PYTHONDONTWRITEBYTECODE`, so owner runs and Claude Code runs see the same working directory.
 
 ## Disclosure check scopes

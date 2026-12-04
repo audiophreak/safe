@@ -40,5 +40,6 @@
 | [ADR-0036](0036-detection-evaluation-and-fail-closed-containment.md) | Held-out detection evaluation and verified (fail-closed) scanner containment | Accepted for M8 |
 | [ADR-0037](0037-disposable-macos-vm-with-tart.md) | Disposable native macOS VM (I3) with Tart and a null network | Accepted for M8 |
 | [ADR-0038](0038-fable-routing-and-api-credentials.md) | Fable 5.2 routing, versioned model identities and API credentials via Keychain | Accepted for M8 |
+| [ADR-0039](0039-stage-a-provenance-from-session-metadata.md) | Stage A provenance from Claude Code session metadata; refusals and deviations recorded | Accepted for M8 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
