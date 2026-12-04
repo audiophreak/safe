@@ -66,3 +66,24 @@ def test_final_severity_prefers_stronger_evidence_then_deterministic_at_equal_ev
 def test_refuted_findings_are_never_attributed() -> None:
     rejected = ai("a1", 10, ["CWE-338"], "high", status="challenge_rejected")
     assert one_to_one([G1], [rejected], final=True) == {}
+
+
+def test_consistency_needs_three_identical_runs_and_uses_item_jaccard() -> None:
+    from tests.ai_eval_score import consistency
+
+    def run(items: list[str]) -> dict[str, object]:
+        return {
+            "target": "svc-beta",
+            "depth": "deep",
+            "provider": "anthropic_api",
+            "review_models": ["m"],
+            "review_requests_completed": 1,
+            "ai_items_found": items,
+            "ai_supported_keys": [],
+        }
+
+    two = consistency([run(["a", "b"]), run(["a", "b"])])
+    assert two[0]["jaccard_items_mean"] == 1.0 and two[0]["meets_threshold"] is False  # needs 3 runs
+    three = consistency([run(["a", "b"]), run(["a", "b"]), run(["a", "c"])])
+    assert three[0]["jaccard_items_mean"] == round((1 + 1 / 3 + 1 / 3) / 3, 3) and three[0]["meets_threshold"] is False
+    assert consistency([run(["a"])]) == []

@@ -231,10 +231,18 @@ claim. Items marked **[future]** are planned for a later milestone.
   - Round 2 (threat models and Opus 5.5 challenges) awaits the owner's answers.
   - Subscription sign-in is recorded as not confirmed by the owner.
   - Stage C (API) awaits budget approval; Stage B is deferred.
-  - ASVS mapping cannot be measured with prompt v1, which does not ask the model for ASVS ids.
+  - Owner decision 2026-12-04: round 1 counts as preliminary evidence only. It is not independently reproducible.
+  - ASVS mapping cannot be measured with prompt v1, which does not ask the model for ASVS ids. Review prompt v2 does
+    ask, and is the default for new sessions; there are no v2 measurements yet.
   - Corpus v1's negative control (`svc-delta`) contains real residual weaknesses, so AI false positives on it are
-    not a valid measurement.
-  - AI consistency and the injection-reporting rate are not measured.
+    not a valid measurement. Negative control v2 (`svc-epsilon`) passes the deterministic scanners; its AI run is
+    pending.
+  - AI consistency and the injection-reporting rate are not measured. The metrics and the labelled set (`svc-zeta`)
+    are ready for Stage C.
+  - SAFE has no product-level merged severity. The evaluation's "final evidence-supported severity" is derived from
+    SAFE's evidence classes (ADR-0040), and the report still lists scanner and AI findings separately.
+  - Confirmed-finding precision under the strict reading is 0/2. Both are correct low-severity shell strict-mode
+    control checks, but not ground-truth vulnerabilities; owner decision open.
 - **Native macOS VM:** provisioned by the owner and validated on 2026-12-04: I3 isolation checked inside the
   guest, preflight, observation, GUI test, reset, crash recovery and cleanup, all on a synthetic app only. Native
   exploit validation is not implemented.

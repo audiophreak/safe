@@ -330,13 +330,13 @@ def provenance() -> dict[str, object]:
     }
 
 
-def materialize(root: Path) -> dict[str, Path]:
-    """Write the control as a one-commit Git repository (synthetic author), like corpus v1."""
+def materialize(root: Path, repos: dict[str, dict[str, str]] | None = None) -> dict[str, Path]:
+    """Write each repository (default: this control) as a one-commit Git repository (synthetic author)."""
     import subprocess
 
     out = {}
     ident = ["-c", "user.name=SAFE corpus", "-c", "user.email=corpus@example.invalid"]
-    for name, files in NEGATIVE_CONTROL_V2.items():
+    for name, files in (repos or NEGATIVE_CONTROL_V2).items():
         path = root / name
         path.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(path)], check=True, capture_output=True)

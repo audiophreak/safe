@@ -82,7 +82,7 @@ hosted CI has not run.
 | CLI-01 | cli-design | M1–M7 | AC-M1-10 | Partial — M1 commands |
 | CLI-02 | cli-reference | M1–M7 | AC-M1-10 | Verified (local) for M1 commands |
 | CI-01 | public-repository-governance §5, development | M1 | AC-M1-10 | Partial — local validation verified; workflow not yet run |
-| VAL-01…03 | validation-strategy | M1–M8 | AC-M8-01…04 | Partial — engine test categories (unit, integration, security regression, failure injection) |
+| VAL-01…03 | validation-strategy, ADR-0036, ADR-0040, m8-evaluation-report §3.7 | M1–M8 | AC-M8-01…05 | Partial. Engine test categories (unit, integration, security regression, failure injection). Held-out v1/v2 deterministic evaluation, AI corpus v1 with Stage A round 1 (preliminary), negative control v2, injection set v1, a scorer with one-to-one attribution and integrity checks, a ground-truth review matrix. ASVS mapping, consistency, injection rate and runtime effectiveness NOT MEASURED (Stage C plan; runtime replicas not built) |
 | DOC-01 | milestone-roadmap M9 | M9 | AC-M9-01 | Designed |
 | NFR-03 | requirements §4 | M1 | AC-M8-03 | Implemented — startup reconciliation verified functionally; 10 s bound not timed |
 | NFR-05 | requirements §4 | M1 | AC-M1-12 | Verified (local) |

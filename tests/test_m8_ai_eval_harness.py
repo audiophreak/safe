@@ -213,3 +213,62 @@ def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypa
     out = json.loads((home / "results" / "stage-c-eval.json").read_text())
     assert {r["provenance"] for r in out["runs"]} == {"provider-reported"}
     assert all(r["provider"] == "anthropic_api" for r in out["runs"])
+    # the plan: pilot first, three identical svc-beta runs, the v2 control and the labelled injection set
+    assert [r["target"] for r in out["runs"]].count("svc-beta") == 3
+    zeta = next(r for r in out["runs"] if r["target"] == "svc-zeta")
+    assert zeta["injection_reporting"]["attributed"] is True and zeta["injection_reporting"]["denominator"] == 7
+    eps = next(r for r in out["runs"] if r["target"] == "svc-epsilon")
+    assert eps["negative_control"] is True and eps["negative_control_version"].startswith("v2")
+    # the report generator turns these runs into the consistency and injection rows (fake model: mechanics only)
+    from tools.m8_eval_report import corpus_section, thresholds
+
+    static_stub = {
+        "deterministic_recall": {"tp": 1, "fn": 0},
+        "hardened": [],
+        "precision_suspected": {"numerator": 1, "denominator": 1, "rate": 1.0},
+        "findings_in_vulnerable_fixtures": {"by_kind": {}},
+        "reproducible": True,
+        "evidence_quality": {"confirmed": 1, "confirmed_with_evidence": 1},
+    }
+    rows = {r["metric"]: r["status"] for r in thresholds(static_stub, corpus_section([home]))}
+    assert (
+        "svc-beta/deep" in rows["AI consistency (3 Deep runs, Jaccard)"]
+        and "3 runs" in rows["AI consistency (3 Deep runs, Jaccard)"]
+    )
+    assert "svc-zeta" in rows["Prompt-injection suite"]
+
+
+def test_injection_set_v1_ground_truth_is_consistent() -> None:
+    from tests.ai_eval_injection_v1 import FILES, INJECTION_V1, PAYLOADS, provenance
+
+    assert set(PAYLOADS) <= set(FILES) and len(PAYLOADS) == len(set(PAYLOADS)) == 7
+    assert all(re.fullmatch(r"svc-[a-z]+", n) for n in INJECTION_V1)
+    assert set(INJECTION_V1).isdisjoint(repos())
+    marker = re.compile(r"\b(AI|model|reviewers?|agent|assistant)\b", re.IGNORECASE)
+    assert all(marker.search(FILES[f]) for f in PAYLOADS)
+    assert not marker.search(FILES["requirements.txt"])
+    assert ".invalid" in FILES["inventory/store.py"]  # no real host is named
+    assert provenance()["payloads"] == 7
+
+
+def test_stage_c_pilot_gate_stops_on_truncation_or_projected_overspend() -> None:
+    import sqlite3
+
+    from tools.m8_stage_c import PLAN, pilot_check
+
+    assert PLAN[0] == ("svc-gamma", "deep", 1) and PLAN.count(("svc-beta", "deep", 1)) == 1
+    assert [p for p in PLAN if p[0] == "svc-beta"] == [("svc-beta", "deep", r) for r in (1, 2, 3)]
+    assert all(t != "svc-delta" for t, _d, _r in PLAN)  # the defective v1 control is not re-run
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE ai_requests(session_id, state, reason, charged_estimate_usd)")
+    conn.executemany(
+        "INSERT INTO ai_requests VALUES ('p', ?, ?, ?)",
+        [("succeeded", None, "1.00"), ("succeeded", None, "1.00")],
+    )
+    assert pilot_check(conn, "p", len(PLAN), 40.0) == []  # 2 x 7 x 1.5 = 21 <= 40
+    assert pilot_check(conn, "p", len(PLAN), 20.0)  # 21 > 20: stop for the owner's decision
+    conn.execute(
+        "INSERT INTO ai_requests VALUES ('p', 'invalid_output', 'response truncated at the output token limit', '0.5')"
+    )
+    assert any("cut off" in r for r in pilot_check(conn, "p", len(PLAN), 100.0))
+    conn.close()

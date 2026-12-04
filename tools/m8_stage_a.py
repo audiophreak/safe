@@ -54,8 +54,12 @@ def result(key: str, value: object) -> None:
     print(f"::safe-result:: {key}={value}", flush=True)
 
 
-def setup(home: Path, provider: str = "manual") -> dict[str, Any]:
+def setup(home: Path, provider: str = "manual", plan: list[tuple[str, str, int]] | None = None) -> dict[str, Any]:
+    """Create the home, targets and sessions. ``plan`` lists (target, depth, run); default: Stage A's sessions."""
     from tests.ai_eval_corpus import materialize, provenance
+    from tests.ai_eval_injection_v1 import INJECTION_V1
+    from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2
+    from tests.ai_eval_negative_control_v2 import materialize as materialize_v2
 
     from safe_framework.ai import session as S
     from safe_framework.ai.disclosure import TargetAIPolicy, set_policy
@@ -66,7 +70,12 @@ def setup(home: Path, provider: str = "manual") -> dict[str, Any]:
 
     controller.initialize()
     engine = controller.open_engine()
+    plan = plan or [(t, d, 1) for t, d in SESSIONS]
     paths = materialize(home / "targets")
+    if any(t in NEGATIVE_CONTROL_V2 for t, _d, _r in plan):
+        paths.update(materialize_v2(home / "targets"))
+    if any(t in INJECTION_V1 for t, _d, _r in plan):
+        paths.update(materialize_v2(home / "targets", INJECTION_V1))
     store = CatalogStore(engine.layout.state_dir)
     catalogs: list[CatalogSelection] = []
     art = Path(os.environ.get("SAFE_OFFICIAL_ARTIFACTS", "")).expanduser()
@@ -89,7 +98,7 @@ def setup(home: Path, provider: str = "manual") -> dict[str, Any]:
     finally:
         conn.close()
     sessions = []
-    for target, depth in SESSIONS:
+    for target, depth, run in plan:
         row, _ = controller.create_assessment(
             engine,
             target,
@@ -97,7 +106,7 @@ def setup(home: Path, provider: str = "manual") -> dict[str, Any]:
             simulate=False,
             static=True,
             catalogs=catalogs,
-            idempotency_key=f"m8-live-{provider}-{target}-{depth}",
+            idempotency_key=f"m8-live-{provider}-{target}-{depth}" + (f"-run{run}" if run > 1 else ""),
         )
         controller.start_assessment(engine, row["id"], foreground=True)
         controller.run_foreground(engine, row["id"])
@@ -105,7 +114,9 @@ def setup(home: Path, provider: str = "manual") -> dict[str, Any]:
         S.approve_session(
             engine, st["session_id"], st["manifest_sha256"], actor=f"owner (M8 live evaluation, {provider})"
         )
-        sessions.append({"target": target, "depth": depth, "assessment": str(row["id"]), "session": st["session_id"]})
+        sessions.append(
+            {"target": target, "depth": depth, "run": run, "assessment": str(row["id"]), "session": st["session_id"]}
+        )
         result(f"session {target}/{depth}", st["session_id"])
     state = {"sessions": sessions, "corpus": provenance(), "exports": []}
     return state

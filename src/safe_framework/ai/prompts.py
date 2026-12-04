@@ -70,8 +70,30 @@ class Prompt:
         return hashlib.sha256(self.text.encode()).hexdigest()
 
 
+#: Later versions of a task. v2 of the review (M8, 2026-12-04) asks for OWASP ASVS 5.0.0 requirement ids, which v1
+#: never requested, so ASVS mapping accuracy could not be measured. The addition is generic: it names no
+#: requirement and was not derived from any evaluation answer.
+_TASKS_V2 = {
+    "ai_review": _TASKS["ai_review"]
+    + """For each finding, list in "requirements" the OWASP ASVS 5.0.0 requirement identifiers that the weakness
+violates, in the form V<chapter>.<section>.<requirement>, only when a requirement clearly applies (at most three);
+otherwise leave the list empty. Do not invent identifiers.
+""",
+}
+
+#: Every prompt version ever used (requests record prompt_ref and prompt_sha256). Versions are never edited.
+PROMPT_HISTORY: dict[str, Prompt] = {
+    p.ref: p
+    for p in [
+        *(Prompt(f"safe.{phase}", 1, _COMMON + "\n" + task) for phase, task in _TASKS.items()),
+        *(Prompt(f"safe.{phase}", 2, _COMMON + "\n" + task) for phase, task in _TASKS_V2.items()),
+    ]
+}
+
+#: The current version of each phase's prompt (used for new requests).
 PROMPTS: dict[str, Prompt] = {
-    phase: Prompt(f"safe.{phase}", 1, _COMMON + "\n" + task) for phase, task in _TASKS.items()
+    phase: max((p for p in PROMPT_HISTORY.values() if p.prompt_id == f"safe.{phase}"), key=lambda p: p.version)
+    for phase in _TASKS
 }
 
 

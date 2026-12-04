@@ -82,8 +82,15 @@ bash ~/Claude/safe-m8-stage-a.sh
   - request 001 ran at effort medium;
   - requests 002–010 shared one conversation.
 - **Round 2** (requests 011–020) is exported: 4 Fable 5.2 threat models and 6 Opus 5.5 challenges.
+- **Negative control v2** (`svc-epsilon`, added by owner decision): requests 021 (architecture, Fable 5.2 xhigh)
+  and 022 (review, Fable 5.2 high). One more round (threat model and challenge) follows once both are imported.
+- **Claude Code 2.1.33x** is supported: `@request-NNN.md` attachments and `/clear` sessions are read from the
+  records, and the version is recorded per request.
 
 ## Stage C: official Anthropic API (automated; needs your budget approval)
+
+**Session plan, costs and controls:** docs/m8-stage-c-plan.md. The amounts below are placeholders until you approve
+them (proposal: SAFE ceiling USD 45, Console limit USD 50, 32,000 output tokens per request).
 
 1. **Console.** In the Claude Console, create a dedicated workspace for SAFE. Set its monthly spend limit to the
    approved amount (proposed: USD 25), and create an API key in that workspace.
@@ -105,14 +112,15 @@ bash ~/Claude/safe-m8-stage-a.sh
          billing_kind: api_metered
          inference_authorized: true
          paid_usage_authorized: true
-         spend_limit_usd: "25"
+         spend_limit_usd: "50"
          limit_enforcement: safe_ledger_estimate
          authorized_by: "<your name>"
          authorized_at: "<date>"
      budget:
-       metered_authorization_usd: "20"
-       per_assessment_usd: "20"
-       monthly_usd: "20"
+       metered_authorization_usd: "45"
+       per_assessment_usd: "10"
+       monthly_usd: "45"
+       max_output_tokens_per_request: 32000
        authorized_by: "<your name>"
        authorized_at: "<date>"
    ```
@@ -121,8 +129,9 @@ bash ~/Claude/safe-m8-stage-a.sh
    estimates each request, refuses anything over the remaining budget, and records provider-reported usage.
    These results validate the automated adapter.
 
-**Indicative cost:** a few US dollars for the corpus at list prices. The authoritative figure is your Console;
-SAFE's ledger is an estimate.
+**Cost:** the worst case is USD 39.75 at SAFE's catalog list prices (docs/m8-stage-c-plan.md). The pilot gate stops
+the run if the projected cost exceeds your ceiling, or if an answer is cut off at the output limit. Your Console is
+the authoritative figure; SAFE's ledger is an estimate.
 
 **No recurring spending is authorized.** After the run, set `metered_authorization_usd` back to `"0"` and remove
 `anthropic_api` from `enabled_providers`. You may also delete the Keychain item:

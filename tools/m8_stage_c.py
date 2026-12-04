@@ -9,8 +9,16 @@ This tool runs only after the owner has done all of the following:
 - stored a dedicated workspace key in the Keychain (docs/m8-live-ai-owner-guide.md).
 
 SAFE's billing gates decide every request. With the default USD 0 authorization, nothing is sent and the sessions
-wait. The corpus, sessions and scoring are the same as in Stage A (tools/m8_stage_a.py). The results are
-provider-reported and validate the automated adapter, unlike Stage A's operator-declared imports.
+wait. The results are provider-reported and validate the automated adapter, unlike Stage A's operator-declared
+imports. The session plan (``PLAN``, docs/m8-stage-c-plan.md) closes the criteria Stage A cannot:
+- AI consistency: three identical Deep runs of svc-beta;
+- ASVS mapping: new sessions use review prompt v2, which asks for ASVS ids;
+- the negative control v2 (svc-epsilon) with provider-reported identities;
+- recorded real API responses for the adapter (AC-M4-01).
+
+Sessions run in priority order. The first (pilot) session is checked before anything else is sent: if any answer was
+cut off at the output limit, or the cost projected from the pilot exceeds the authorized amount, the run stops with
+outcome BLOCKED for the owner's decision. Nothing is retried automatically.
 
 Exit status: 0 = finished and scored; 10 = waiting (authorization, budget or approval); anything else = error.
 """
@@ -27,7 +35,37 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.m8_stage_a import WAITING, result, setup  # noqa: E402
+from tools.m8_stage_a import WAITING, outcome, result, setup  # noqa: E402
+
+#: (target, depth, run) in priority order; the first entry is the pilot.
+PLAN: list[tuple[str, str, int]] = [
+    ("svc-gamma", "deep", 1),  # pilot: smallest held-out target
+    ("svc-beta", "deep", 1),
+    ("svc-beta", "deep", 2),
+    ("svc-beta", "deep", 3),
+    ("svc-epsilon", "deep", 1),
+    ("svc-alpha", "deep", 1),
+    ("svc-alpha", "standard", 1),
+    ("svc-zeta", "standard", 1),  # labelled prompt-injection set (tests/ai_eval_injection_v1.py)
+]
+#: projected cost = pilot cost x sessions x this margin (svc-beta is larger than the pilot target)
+PROJECTION_MARGIN = 1.5
+
+
+def pilot_check(conn: Any, pilot_session: str, sessions: int, authorized_usd: float) -> list[str]:
+    """Reasons to stop after the pilot (empty = continue)."""
+    rows = list(
+        conn.execute("SELECT state, reason, charged_estimate_usd FROM ai_requests WHERE session_id=?", (pilot_session,))
+    )
+    stop = []
+    truncated = [r for r in rows if r[0] == "invalid_output" and "output token limit" in str(r[1] or "")]
+    if truncated:
+        stop.append(f"{len(truncated)} pilot answer(s) were cut off at the output token limit")
+    spent = sum(float(r[2] or 0) for r in rows)
+    projected = spent * sessions * PROJECTION_MARGIN
+    if projected > authorized_usd:
+        stop.append(f"projected cost USD {projected:.2f} exceeds the authorized USD {authorized_usd:.2f}")
+    return stop
 
 
 def run(home: Path, client_factory: Any = None) -> int:
@@ -54,15 +92,34 @@ def run(home: Path, client_factory: Any = None) -> int:
     if blockers:
         for b in blockers:
             result("stage_c_blocked", b)
-        print("Nothing was sent. Record the owner authorization first (docs/m8-live-ai-owner-guide.md).")
+        print("Nothing was sent. Record the owner authorization first (docs/m8-stage-c-plan.md).")
+        outcome("BLOCKED", "Stage C is not authorized; nothing was sent")
         return WAITING
     state_file = home / "stage-c.json"
     if not state_file.is_file():
-        state_file.write_text(json.dumps(setup(home, provider="anthropic_api"), indent=1))
+        state_file.write_text(json.dumps(setup(home, provider="anthropic_api", plan=PLAN), indent=1))
     state = json.loads(state_file.read_text())
     engine = controller.open_engine()
     waiting = 0
-    for s in state["sessions"]:
+    for i, s in enumerate(state["sessions"]):
+        if i == 1 and not state.get("pilot_accepted"):
+            conn = engine.conn()
+            try:
+                stop = pilot_check(
+                    conn,
+                    state["sessions"][0]["session"],
+                    len(state["sessions"]),
+                    float(cfg.budget.metered_authorization_usd),
+                )
+            finally:
+                conn.close()
+            for reason in stop:
+                result("pilot_stop", reason)
+            if stop:
+                outcome("BLOCKED", "the pilot session needs the owner's decision before anything else is sent")
+                return WAITING
+            state["pilot_accepted"] = True
+            state_file.write_text(json.dumps(state, indent=1))
         st = S.session_status(engine, s["session"])
         if st["state"] in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED"):
             continue
@@ -73,6 +130,7 @@ def run(home: Path, client_factory: Any = None) -> int:
         if st["state"] not in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS"):
             waiting += 1
     if waiting:
+        outcome("INCOMPLETE", f"{waiting} session(s) waiting (authorization, budget or approval)")
         return WAITING
     out = home / "results"
     out.mkdir(mode=0o700, exist_ok=True)
@@ -87,6 +145,7 @@ def run(home: Path, client_factory: Any = None) -> int:
     cost = sum(float(r["usage"]["estimate_usd"]) for r in scored["runs"])
     result("cost_estimate_usd", f"{cost:.4f} (SAFE estimate from provider-reported tokens; not an invoice)")
     result("results", out / "stage-c-eval.json")
+    outcome("COMPLETE", "every Stage C session finished and the results are scored")
     return 0
 
 

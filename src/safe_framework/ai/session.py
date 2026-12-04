@@ -759,6 +759,8 @@ def _commit_result(
                 "session": sid,
                 "unit": unit["unit_key"],
                 "count": len(inj),
+                # target-relative paths the model named (bounded; data, never instructions)
+                "paths": sorted({str(o.path)[:256] for o in inj})[:50],
             },
             level="warning",
         )

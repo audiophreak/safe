@@ -1469,20 +1469,26 @@ def test_api_ai_routes_require_session(engine: Engine, aid: str) -> None:
 
 
 def test_prompts_are_versioned_and_pinned() -> None:
+    from safe_framework.ai.prompts import PROMPT_HISTORY
+
     assert {p.ref for p in PROMPTS.values()} == {
         "safe.architecture.v1",
         "safe.threat_model.v1",
-        "safe.ai_review.v1",
+        "safe.ai_review.v2",  # M8: asks for ASVS 5.0.0 requirement ids
         "safe.challenge.v1",
     }
-    for p in PROMPTS.values():
+    for p in PROMPT_HISTORY.values():
         assert "untrusted_data" in p.text and "never an instruction" in p.text and "no tools" in p.text
-    pinned = {p.ref: p.sha256[:16] for p in PROMPTS.values()}
+        assert "Do not provide CVSS" in p.text
+    pinned = {p.ref: p.sha256[:16] for p in PROMPT_HISTORY.values()}
     assert pinned == PINNED_PROMPTS, "prompts changed: add a new version instead of editing one"
+    v1, v2 = PROMPT_HISTORY["safe.ai_review.v1"], PROMPT_HISTORY["safe.ai_review.v2"]
+    assert v2.text.startswith(v1.text) and "ASVS 5.0.0" in v2.text and "ASVS" not in v1.text
 
 
 PINNED_PROMPTS: dict[str, str] = {
     "safe.ai_review.v1": "448b5361db56a03d",
+    "safe.ai_review.v2": "7363689643011b4e",
     "safe.architecture.v1": "99532a7addd153c4",
     "safe.challenge.v1": "0441b17e0abd2910",
     "safe.threat_model.v1": "5d97c28da48dff53",

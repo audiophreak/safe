@@ -132,6 +132,15 @@ def _evaluate(fx: Fixture, doc: dict[str, Any]) -> dict[str, Any]:
         "confirmed_high_critical": sum(
             1 for f in findings if f["kind"] == "source_confirmed" and f["severity"] in ("high", "critical")
         ),
+        # evidence quality: every confirmed finding must carry stored evidence for each of its observations
+        "confirmed": sum(1 for f in findings if f["kind"] == "source_confirmed"),
+        "confirmed_with_evidence": sum(
+            1
+            for f in findings
+            if f["kind"] == "source_confirmed"
+            and f["observations"]
+            and all(o.get("evidence_id") for o in f["observations"])
+        ),
         "by_kind": {
             k: sum(1 for f in findings if f["kind"] == k)
             for k in ("suspected_vulnerability", "scanner_observation", "source_confirmed")
@@ -159,6 +168,10 @@ def _summary(results: list[dict[str, Any]]) -> dict[str, Any]:
         "all_items": rate(items),
         "by_category": by_cat,
         "precision_suspected": round((total_findings - fp) / total_findings, 3) if total_findings else None,
+        "evidence_quality": {
+            "confirmed": sum(r["confirmed"] for r in results),
+            "confirmed_with_evidence": sum(r["confirmed_with_evidence"] for r in results),
+        },
         "false_positives_in_vulnerable_fixtures": fp,
         "hardened": [
             {
