@@ -76,6 +76,43 @@ def test_observe_establishes_model_effort_context_and_refusal(tmp_path: Path) ->
     assert observe(work, projects)["requests"]["003"]["response_file_matches_session"] is False
 
 
+def test_observe_reads_attachments_and_derived_sessions(tmp_path: Path) -> None:
+    """Claude Code 2.1.33x: /clear writes a session derived from the previous one, and @request-NNN.md arrives as a
+    file attachment (filename only is read). A derived session is fresh only after /clear."""
+    work = tmp_path / "work"
+    work.mkdir()
+    projects = tmp_path / "projects"
+    pdir = project_dir(work, projects)
+    pdir.mkdir(parents=True)
+
+    def attach(ts: str, n: int) -> dict[str, object]:
+        return _rec(
+            work,
+            ts,
+            "attachment",
+            attachment={"type": "file", "filename": str(work / f"request-{n:03d}.md"), "content": SECRET_TEXT},
+        )
+
+    cleared = [
+        {"type": "derived-from", "sessionId": "x", "cwd": str(work), "timestamp": "2026-01-02T00:00:00Z"},
+        _user(work, "2026-01-02T00:00:01Z", "<command-name>/clear</command-name>"),
+        attach("2026-01-02T00:00:02Z", 11),
+        _assistant(work, "2026-01-02T00:00:03Z", "claude-fable-5-2", "high", [("Write", "response-011.json")]),
+    ]
+    resumed = [
+        {"type": "derived-from", "sessionId": "y", "cwd": str(work), "timestamp": "2026-01-03T00:00:00Z"},
+        attach("2026-01-03T00:00:02Z", 12),
+        _assistant(work, "2026-01-03T00:00:03Z", "claude-opus-5-5", "high", [("Write", "response-012.json")]),
+    ]
+    (pdir / "a.jsonl").write_text("\n".join(json.dumps({**r, "version": "2.1.332"}) for r in cleared) + "\n")
+    (pdir / "b.jsonl").write_text("\n".join(json.dumps(r) for r in resumed) + "\n")
+    o = observe(work, projects)
+    r = o["requests"]
+    assert r["011"]["fresh_context"] is True and r["011"]["claude_code_version"] == "2.1.332"
+    assert r["012"]["fresh_context"] is False and r["012"]["models"] == ["claude-opus-5-5"]
+    assert SECRET_TEXT not in json.dumps(o)
+
+
 def test_observe_without_records_is_empty(tmp_path: Path) -> None:
     o = observe(tmp_path, tmp_path / "none")
     assert o["record_directory_present"] is False and o["requests"] == {}

@@ -156,8 +156,8 @@ def add_negative_control_v2(home: Path, state: dict[str, Any], provider: str = "
     from safe_framework.ai import session as S
     from safe_framework.ai.disclosure import TargetAIPolicy, set_policy
     from safe_framework.engine import controller
-    from safe_framework.policy.targets import get_target, register_target
     from safe_framework.errors import NotFound
+    from safe_framework.policy.targets import get_target, register_target
     from safe_framework.standards.store import CatalogSelection, CatalogStore
 
     have = {s["target"] for s in state["sessions"]}
@@ -443,8 +443,14 @@ def step(home: Path) -> int:
             responses.append(resp)
         for x in notes:
             print("note: " + x)
-        if blocked or not tool_version:
-            if not tool_version:
+        recorded = {
+            str(v)
+            for n in bundle["numbers"]
+            if (v := (observed["requests"].get(f"{n:03d}") or {}).get("claude_code_version"))
+        }
+        bundle_version = recorded.pop() if len(recorded) == 1 else tool_version
+        if blocked or not bundle_version:
+            if not bundle_version:
                 waiting["operator.json"] = "claude_code_version is missing and the session records do not show one"
             continue
         doc = {
@@ -453,7 +459,7 @@ def step(home: Path) -> int:
             "bundle_nonce": bundle["nonce"],
             "operator": {
                 "tool": "Claude Code",
-                "tool_version": tool_version[:64],
+                "tool_version": bundle_version[:64],
                 "notes": (
                     "model/effort/context/refusal from Claude Code session records; subscription login "
                     + ("confirmed by the owner with /status" if sub is True else "NOT confirmed by the owner")

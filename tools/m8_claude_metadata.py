@@ -10,6 +10,8 @@ record of every session under ``~/.claude/projects/<escaped working directory>/*
   ``message.stop_details``;
 * for tool calls: the tool name and its ``file_path`` (to see which ``request-NNN.md`` was read and which
   ``response-NNN.json`` was written);
+* for file attachments (``@request-NNN.md``, Claude Code 2.1.33x): the attachment type and ``filename`` only;
+* whether a session file was derived from an earlier one (``derived-from``: a ``/clear`` or a resume);
 * for the owner's slash commands: the command name only (``/clear``, ``/model``, ``/effort``).
 
 It never reads message text, prompts, tool results or file contents from the records, never reads Claude Code
@@ -48,6 +50,7 @@ class Attempt:
     sidechain_models: set[str] = field(default_factory=set)
     refusal: str | None = None
     written_at: str | None = None
+    version: str | None = None
 
 
 def _ts(s: str) -> float:
@@ -63,6 +66,15 @@ def _user_command(rec: dict[str, Any]) -> str | None:
         m = COMMAND.search(content[:400])  # the command tag only; nothing else of the text is used
         return m.group(1) if m else None
     return None
+
+
+def _start(attempts: list[Attempt], seen: set[int], n: int, session: str, ts: str, version: str | None) -> Attempt:
+    """A new answer attempt; fresh when no other request has been in this conversation since the last /clear."""
+    fresh = not (seen - {n}) and n not in seen
+    att = Attempt(n, session, ts, fresh, version=version)
+    attempts.append(att)
+    seen.add(n)
+    return att
 
 
 def observe(work: Path, projects: Path = PROJECTS) -> dict[str, Any]:
@@ -89,11 +101,24 @@ def observe(work: Path, projects: Path = PROJECTS) -> dict[str, Any]:
             continue
         records.sort(key=lambda r: _ts(r["timestamp"]))
         sessions.append(f.stem)
-        seen_since_fresh: set[int] = set()
+        # A new session file starts with an empty conversation, unless it was derived from an earlier session
+        # (resume or fork). Claude Code 2.1.33x also writes a derived file for /clear, and the /clear record that
+        # follows makes it fresh again.
+        derived = any(r.get("type") == "derived-from" for r in records)
+        seen_since_fresh: set[int] = {-1} if derived else set()
         cur: Attempt | None = None
+        version: str | None = None
+
         for rec in records:
             if isinstance(rec.get("version"), str):
                 versions.add(rec["version"][:32])
+                version = rec["version"][:32]
+            if rec.get("type") == "attachment":
+                att = rec.get("attachment") if isinstance(rec.get("attachment"), dict) else {}
+                fn = att.get("filename") if att.get("type") == "file" else None
+                if isinstance(fn, str) and Path(fn).parent == work and (m := req_re.match(Path(fn).name)):
+                    cur = _start(attempts, seen_since_fresh, int(m.group(1)), f.stem, rec["timestamp"], version)
+                continue
             if rec.get("type") == "user":
                 cmd = _user_command(rec)
                 if cmd in FRESH_COMMANDS:
@@ -116,10 +141,8 @@ def observe(work: Path, projects: Path = PROJECTS) -> dict[str, Any]:
                 name = Path(fp).name
                 if c.get("name") == "Read" and (m := req_re.match(name)):
                     n = int(m.group(1))
-                    fresh = not (seen_since_fresh - {n}) and n not in seen_since_fresh
-                    cur = Attempt(n, f.stem, rec["timestamp"], fresh)
-                    attempts.append(cur)
-                    seen_since_fresh.add(n)
+                    if cur is None or cur.n != n or cur.written_at:  # an attached request read again is one attempt
+                        cur = _start(attempts, seen_since_fresh, n, f.stem, rec["timestamp"], version)
                 elif (
                     c.get("name") in ("Write", "Edit")
                     and (m := resp_re.match(name))
@@ -154,6 +177,7 @@ def observe(work: Path, projects: Path = PROJECTS) -> dict[str, Any]:
             "efforts": sorted(final.efforts),
             "sidechain_models": sorted(final.sidechain_models),
             "fresh_context": final.fresh_context,
+            "claude_code_version": final.version,
             "refusal": final.refusal if not final.written_at else None,
             "response_written_at": final.written_at,
             "response_file_matches_session": file_matches,
