@@ -68,12 +68,18 @@ class VMConfig:
         return {**keep, "TART_HOME": str(self.tart_home), "TART_NO_AUTO_PRUNE": "1"}
 
 
+def _own_identity() -> dict[str, Any] | None:
+    ident = identity.capture(os.getpid())
+    return ident.to_row() if ident is not None else None
+
+
 @dataclass
 class RunRecord:
     name: str
     started_at: float
     process: dict[str, Any] | None = None
-    owner_pid: int = field(default_factory=os.getpid)
+    #: identity of the SAFE process that owns the clone (PID + start time; reuse-safe)
+    owner: dict[str, Any] | None = field(default_factory=_own_identity)
 
 
 class Tart:
@@ -295,13 +301,9 @@ def sweep(cfg: VMConfig, tart: Tart | None = None) -> list[dict[str, Any]]:
                 continue
     for name in sorted(n for n in tart.names() if NAME_RE.match(n)):
         rec = recs.get(name, {})
-        owner_alive = False
-        if rec.get("owner_pid") and rec["owner_pid"] != os.getpid():
-            try:
-                os.kill(int(rec["owner_pid"]), 0)
-                owner_alive = True
-            except (ProcessLookupError, PermissionError, ValueError):
-                owner_alive = False
+        owner = identity.from_row(rec["owner"]) if rec.get("owner") else None
+        # the owner counts as alive only if the *same process instance* still runs (start time validated)
+        owner_alive = owner is not None and owner.pid != os.getpid() and identity.process_alive(owner)
         if owner_alive:
             out.append({"name": name, "action": "kept (owner alive)"})
             continue

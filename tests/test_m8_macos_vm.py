@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -171,11 +172,14 @@ def test_crash_recovery_sweep_removes_orphans_after_identity_validation(tmp_path
     run.create()
     run.boot()
     # simulate a crashed SAFE runner: the run record names an owner that no longer exists
-    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    from safe_framework.supervision import identity
+
+    dead = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2)"])
+    dead_ident = identity.capture(dead.pid)
     dead.wait()
     rec_path = cfg.state_dir / "macos-vm" / "runs" / f"{run.name}.json"  # type: ignore[operator]
     rec = json.loads(rec_path.read_text())
-    rec["owner_pid"] = dead.pid
+    rec["owner"] = dead_ident.to_row() if dead_ident else None  # the owner instance is gone
     rec_path.write_text(json.dumps(rec))
     assert run.proc is not None and run.proc.poll() is None
     out = mv.sweep(cfg, mv.Tart(cfg, runner=fake))
@@ -191,13 +195,17 @@ def test_crash_recovery_sweep_removes_orphans_after_identity_validation(tmp_path
 def test_sweep_keeps_clones_of_a_live_owner(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     fake = FakeTart(cfg.tart_home)
+    from safe_framework.supervision import identity
+
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    time.sleep(0.3)
+    other_ident = identity.capture(other.pid)
     try:
         run = mv.VMRun(cfg, mv.Tart(cfg, runner=fake), spawner=_sleeper)
         run.create()
         rec_path = cfg.state_dir / "macos-vm" / "runs" / f"{run.name}.json"  # type: ignore[operator]
         rec = json.loads(rec_path.read_text())
-        rec["owner_pid"] = other.pid
+        rec["owner"] = other_ident.to_row() if other_ident else None
         rec_path.write_text(json.dumps(rec))
         assert mv.sweep(cfg, mv.Tart(cfg, runner=fake)) == [{"name": run.name, "action": "kept (owner alive)"}]
         run.destroy()

@@ -28,6 +28,8 @@ from tests.conftest import BASE_CONFIG, deep_merge, make_repo, write_config
 from tests.m5_fixtures import SyntheticServer
 from tests.test_service import free_port, safe
 
+#: visible page text only: the screen-reader live regions repeat status messages (WCAG 4.1.3)
+NOT_LIVE = ":not([aria-live])"
 pytestmark = pytest.mark.slow
 
 BROWSERS = Path(
@@ -205,7 +207,7 @@ def test_unauthenticated_browser_and_launch_token_replay(svc: dict[str, Any], br
         assert status == 403
         # the one-time launch URL cannot be replayed in another browser
         anon.page.goto(signed.launch_url)
-        anon.page.get_by_text("Sign-in failed").wait_for(timeout=15_000)
+        anon.page.get_by_text("Sign-in failed").and_(anon.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         anon.go("/")
         anon.page.get_by_role("heading", name="Sign-in required").wait_for(timeout=15_000)
         anon.shot("unauthenticated")
@@ -227,11 +229,11 @@ def test_register_target_review_plan_start_monitor_refresh_stop_resume(svc: dict
         t.page.get_by_label("Name").fill("e2e-sim")
         t.page.get_by_role("checkbox", name=re.compile("I own this application")).check()
         t.page.get_by_role("button", name="Register", exact=True).click()
-        t.page.get_by_text("Target registered.").wait_for(timeout=15_000)
+        t.page.get_by_text("Target registered.").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         t.page.get_by_label("Registered target").select_option("e2e-sim")
         t.page.get_by_label("Mode", exact=True).select_option("simulated")
         t.page.get_by_role("heading", name="7 · Actual plan").wait_for()
-        t.page.get_by_text("Target e2e-sim").wait_for(timeout=15_000)
+        t.page.get_by_text("Target e2e-sim").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         start = t.page.get_by_role("button", name="Start assessment")
         assert start.is_disabled()  # the plan must be reviewed first
         t.page.get_by_role("checkbox", name=re.compile("I reviewed this plan")).check()
@@ -239,8 +241,8 @@ def test_register_target_review_plan_start_monitor_refresh_stop_resume(svc: dict
         start.click()
         t.page.wait_for_url(re.compile(r"/assessment\?id=asm_"), timeout=15_000)
         aid = t.page.url.split("id=", 1)[1]
-        t.page.get_by_text("SIMULATED").first.wait_for()
-        t.page.get_by_text("connected").first.wait_for(timeout=20_000)
+        t.page.get_by_text("SIMULATED").and_(t.page.locator(NOT_LIVE)).first.wait_for()
+        t.page.get_by_text("connected").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=20_000)
         t.page.locator("li", has_text="work_unit").first.wait_for(timeout=30_000)
         t.shot("monitor-running")
         # refresh does not interrupt the assessment; durable replay restores the event list
@@ -303,7 +305,9 @@ def test_hostile_content_renders_as_inert_text(svc: dict[str, Any], browser: Any
             t.go(p)
             t.page.wait_for_timeout(1500)
         t.go("/audit")
-        t.page.get_by_text("window.__safe_xss", exact=False).first.wait_for(timeout=15_000)
+        t.page.get_by_text("window.__safe_xss", exact=False).and_(t.page.locator(NOT_LIVE)).first.wait_for(
+            timeout=15_000
+        )
         t.shot("hostile-content-as-text")
         assert t.page.evaluate("typeof window.__safe_xss") == "undefined"
         assert t.dialogs == []
@@ -349,7 +353,7 @@ def test_approvals_p4_typed_confirmation_concurrent_tabs_revoke_report_only(svc:
         b_tab = Tab(browser, svc["url"])
         for tab in (a_tab, b_tab):
             tab.go("/approvals", "Approval queue")
-            tab.page.get_by_text(req4["approval_id"]).wait_for(timeout=15_000)
+            tab.page.get_by_text(req4["approval_id"]).and_(tab.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         a = a_tab.page
         card4 = a.locator("section", has_text=req4["approval_id"])
         card4.get_by_text("P4 owner approval").wait_for()
@@ -362,24 +366,24 @@ def test_approvals_p4_typed_confirmation_concurrent_tabs_revoke_report_only(svc:
         assert approve.is_disabled()
         card4.get_by_label(re.compile("Type the confirmation code")).fill(req4["confirm_with"])
         approve.click()
-        a.get_by_text("Recorded: APPROVED").wait_for(timeout=15_000)
+        a.get_by_text("Recorded: APPROVED").and_(a.locator(NOT_LIVE)).wait_for(timeout=15_000)
         # the second tab still shows the stale pending card: the backend rejects its decision
         b_card = b_tab.page.locator("section", has_text=req4["approval_id"])
         b_card.get_by_role("button", name="Deny").click()
-        b_tab.page.get_by_text(re.compile("only pending requests can be decided|approval is APPROVED")).wait_for(
-            timeout=15_000
-        )
+        b_tab.page.get_by_text(re.compile("only pending requests can be decided|approval is APPROVED")).and_(
+            b_tab.page.locator(NOT_LIVE)
+        ).wait_for(timeout=15_000)
         b_tab.shot("approvals-concurrent-conflict")
         # revoke from tab A
         a.get_by_label("State").select_option("APPROVED")
         card = a.locator("section", has_text=req4["approval_id"])
         card.get_by_role("button", name="Revoke approval").click()
-        a.get_by_text(re.compile("Recorded: REVOKED")).wait_for(timeout=15_000)
+        a.get_by_text(re.compile("Recorded: REVOKED")).and_(a.locator(NOT_LIVE)).wait_for(timeout=15_000)
         # report only on the other request
         a.get_by_label("State").select_option("PENDING")
         cb = a.locator("section", has_text=req_b["approval_id"])
         cb.get_by_role("button", name="Report only").click()
-        a.get_by_text(re.compile("Recorded: DECLINED_REPORT_ONLY")).wait_for(timeout=15_000)
+        a.get_by_text(re.compile("Recorded: DECLINED_REPORT_ONLY")).and_(a.locator(NOT_LIVE)).wait_for(timeout=15_000)
         states = {r["approval_id"]: r["state"] for r in _approvals(svc["engine"])}
         assert states[req4["approval_id"]] == "REVOKED" and states[req_b["approval_id"]] == "DECLINED_REPORT_ONLY"
         decisions = [d for r in _approvals(svc["engine"]) for d in r["decisions"]]
@@ -426,12 +430,14 @@ def test_production_session_shows_restriction_banner_and_refuses_p3(svc: dict[st
         t.page.get_by_label("Authorization manifest v2").fill(m.model_dump_json())
         t.page.get_by_label("Policy", exact=True).select_option("P3")
         t.page.get_by_role("button", name="Provision and verify").click()
-        t.page.get_by_text(re.compile("limited to P1/P2")).wait_for(timeout=30_000)
+        t.page.get_by_text(re.compile("limited to P1/P2")).and_(t.page.locator(NOT_LIVE)).wait_for(timeout=30_000)
         t.page.get_by_label("Policy", exact=True).select_option("P2")
         t.page.get_by_role("button", name="Provision and verify").click()
-        t.page.get_by_text(re.compile(r"Session dyn_[0-9a-f]+: READY")).wait_for(timeout=30_000)
+        t.page.get_by_text(re.compile(r"Session dyn_[0-9a-f]+: READY")).and_(t.page.locator(NOT_LIVE)).wait_for(
+            timeout=30_000
+        )
         t.page.get_by_role("link", name="Open session").click()
-        t.page.get_by_text("PRODUCTION target: only P1/P2").wait_for(timeout=15_000)
+        t.page.get_by_text("PRODUCTION target: only P1/P2").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         t.shot("production-restriction-banner")
         sid = t.page.url.split("id=", 1)[1]
         D.stop_session(eng, sid)
@@ -497,7 +503,7 @@ def test_p5_request_is_labelled_distinctly(svc: dict[str, Any], browser: Any) ->
         card.get_by_text("P5 autonomous-rule action").wait_for(timeout=15_000)
         t.shot("approvals-p5")
         card.get_by_role("button", name="Deny").click()
-        t.page.get_by_text(re.compile("Recorded: DENIED")).wait_for(timeout=15_000)
+        t.page.get_by_text(re.compile("Recorded: DENIED")).and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
     finally:
         if t is not None:
             t.close()
@@ -528,7 +534,7 @@ def test_real_scan_then_isolated_https_runtime_session_through_the_console(svc: 
         t.go("/new", "New assessment")
         t.page.get_by_label("Registered target").select_option("e2e-runtime")
         t.page.get_by_label("Mode", exact=True).select_option("static")
-        t.page.get_by_text("Target e2e-runtime").wait_for(timeout=15_000)
+        t.page.get_by_text("Target e2e-runtime").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         t.page.get_by_role("checkbox", name=re.compile("I reviewed this plan")).check()
         t.page.get_by_role("button", name="Start assessment").click()
         t.page.wait_for_url(re.compile(r"/assessment\?id=asm_"), timeout=15_000)
@@ -550,11 +556,11 @@ def test_real_scan_then_isolated_https_runtime_session_through_the_console(svc: 
                 conn.close()
             assert {"semgrep", "bandit"} <= ran, ran
         t.go(f"/findings?assessment={aid}")
-        t.page.get_by_text(re.compile(r"\d+ of \d+ findings")).wait_for(timeout=15_000)
+        t.page.get_by_text(re.compile(r"\d+ of \d+ findings")).and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         if scanners_ok:
             t.page.locator("td", has_text="static").first.wait_for(timeout=15_000)
             t.page.locator("td button", has_text="evd_").first.click()
-            t.page.get_by_text("SHA-256").first.wait_for(timeout=15_000)
+            t.page.get_by_text("SHA-256").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=15_000)
             t.shot("findings-real-scan-evidence")
         # runtime: paste the owner's runtime specification and manifest (JSON is valid YAML)
         use_tool_images(eng)
@@ -564,12 +570,14 @@ def test_real_scan_then_isolated_https_runtime_session_through_the_console(svc: 
         t.page.get_by_label("Authorization manifest v2").fill(manifest().model_dump_json())
         t.page.get_by_label("Policy", exact=True).select_option("P3")
         t.page.get_by_role("button", name="Provision and verify").click()
-        t.page.get_by_text(re.compile(r"Session dyn_[0-9a-f]+: READY")).wait_for(timeout=120_000)
+        t.page.get_by_text(re.compile(r"Session dyn_[0-9a-f]+: READY")).and_(t.page.locator(NOT_LIVE)).wait_for(
+            timeout=120_000
+        )
         t.shot("dynamic-provisioned")
         t.page.get_by_role("link", name="Open session").click()
         t.page.wait_for_url(re.compile(r"/dynamic\?id=dyn_"))
         sid = t.page.url.split("id=", 1)[1]
-        t.page.get_by_text("verified").first.wait_for(timeout=15_000)
+        t.page.get_by_text("verified").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=15_000)
         t.page.get_by_role("button", name="Run / continue").click()
         end = time.monotonic() + 300
         while time.monotonic() < end and D.status(eng, sid)["state"] not in (
@@ -587,18 +595,18 @@ def test_real_scan_then_isolated_https_runtime_session_through_the_console(svc: 
         assert ops.get("browser.observe") == "SUCCEEDED" and ops.get("browser.dom_xss") == "SUCCEEDED"
         assert any(f["finding_class"] == "reflected_xss" and f["status"] == "runtime_confirmed" for f in ds["findings"])
         t.page.reload()
-        t.page.get_by_text("runtime_confirmed").first.wait_for(timeout=15_000)
+        t.page.get_by_text("runtime_confirmed").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=15_000)
         t.shot("dynamic-session-results")
         if ds["state"] == "WAITING_FOR_APPROVAL":
             t.page.get_by_role("button", name="Finish without pending validations").click()
-            t.page.get_by_text("Request accepted").wait_for(timeout=60_000)
+            t.page.get_by_text("Request accepted").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=60_000)
         env_id = ds["environment"]["id"]
         end = time.monotonic() + 60
         while time.monotonic() < end and D.status(eng, sid)["environment"]["state"] != "cleaned":
             time.sleep(1)
         t.go(f"/targets?env={env_id}", "Targets and isolation")
-        t.page.get_by_text("safe_test_ca").first.wait_for(timeout=15_000)
-        t.page.get_by_text("Relay egress probe").wait_for()
+        t.page.get_by_text("safe_test_ca").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=15_000)
+        t.page.get_by_text("Relay egress probe").and_(t.page.locator(NOT_LIVE)).wait_for()
         t.shot("environment-cleanup-verified")
         conn = eng.conn()
         try:

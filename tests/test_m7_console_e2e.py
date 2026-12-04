@@ -30,6 +30,8 @@ from tests.m7_fixtures import seed
 from tests.test_m6_console_e2e import Tab, _reason, browser, svc  # noqa: F401 - fixtures
 from tests.test_service import free_port, safe
 
+#: visible page text only: the screen-reader live regions repeat status messages (WCAG 4.1.3)
+NOT_LIVE = ":not([aria-live])"
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(_reason is not None, reason=f"{_reason}: console E2E NOT validated")]
 
 
@@ -60,21 +62,27 @@ def test_reports_governance_and_settings(svc: dict[str, Any], browser: Any, tmp_
             assert r.status == 200 and r.headers["content-disposition"].startswith("attachment")
             assert r.headers["content-security-policy"].startswith("sandbox")
         t.page.get_by_role("button", name="Save export with manifest").click()
-        t.page.get_by_text("Export saved in the assessment's private evidence directory").wait_for(timeout=15_000)
+        t.page.get_by_text("Export saved in the assessment's private evidence directory").and_(
+            t.page.locator(NOT_LIVE)
+        ).wait_for(timeout=15_000)
         t.page.get_by_role("button", name="Verify integrity").click()
-        t.page.get_by_text("VERIFIED").first.wait_for(timeout=15_000)
+        t.page.get_by_text("VERIFIED").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=15_000)
         record = t.page.get_by_role("button", name="Record decision")
         assert record.is_disabled()
         t.page.get_by_label(re.compile('Type "RECORD NO-GO"')).fill("RECORD NO-GO")
         record.click()
-        t.page.get_by_text("Decision recorded in the audit chain.").wait_for(timeout=15_000)
+        t.page.get_by_text("Decision recorded in the audit chain.").and_(t.page.locator(NOT_LIVE)).wait_for(
+            timeout=15_000
+        )
         # settings: owner identity and model preferences (provider stays disabled)
         t.go("/settings", "Settings")
         t.page.get_by_label("Owner identity (recorded on risk acceptances)").fill("Release Owner")
         t.page.get_by_label("Provider for deep_review").select_option("claude_code")
         t.page.get_by_label("Effort for deep_review").select_option("xhigh")
         t.page.get_by_role("button", name="Save settings").click()
-        t.page.get_by_text(re.compile("Saved\\. Routes with a disabled provider")).wait_for(timeout=15_000)
+        t.page.get_by_text(re.compile("Saved\\. Routes with a disabled provider")).and_(
+            t.page.locator(NOT_LIVE)
+        ).wait_for(timeout=15_000)
         t.shot("m7-settings-editable")
         cfg = controller.open_engine().config
         assert cfg.governance.owner_identity == "Release Owner" and cfg.ai.routes["deep_review"].effort == "xhigh"
@@ -92,13 +100,13 @@ def test_reports_governance_and_settings(svc: dict[str, Any], browser: Any, tmp_
         assert accept.is_disabled()
         t.page.get_by_label('Type "ACCEPT" to confirm').fill("ACCEPT")
         accept.click()
-        t.page.get_by_text("Risk acceptance recorded.").wait_for(timeout=15_000)
+        t.page.get_by_text("Risk acceptance recorded.").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         t.page.get_by_role("cell", name=re.compile("^active")).first.wait_for(timeout=15_000)
         disp = t.page.get_by_test_id("disposition-form")
         disp.get_by_label("Finding").select_option(s["refs"]["static_scanner"])
         disp.get_by_label("Reason").fill("fixture code that never ships")
         disp.get_by_role("button", name="Record disposition").click()
-        t.page.get_by_text("Disposition recorded.").wait_for(timeout=15_000)
+        t.page.get_by_text("Disposition recorded.").and_(t.page.locator(NOT_LIVE)).wait_for(timeout=15_000)
         t.shot("m7-governance")
         assert t.csp_violations() == [] and t.unexpected_failures() == [], (t.errors, t.failed)
         store = t.page.evaluate("[localStorage.length, sessionStorage.length, document.cookie]")
@@ -203,12 +211,14 @@ def test_scripted_no_progress_stall_indicator(stall_svc: dict[str, Any], browser
     t = Tab(browser, stall_svc["url"])
     try:
         t.go(f"/assessment?id={aid}")
-        t.page.get_by_text("active no recent progress").first.wait_for(timeout=60_000)
+        t.page.get_by_text("active no recent progress").and_(t.page.locator(NOT_LIVE)).first.wait_for(timeout=60_000)
         assert not re.search(r"\d+\s?%", t.page.locator("main").inner_text())  # never a percentage
         t.shot("m7-indicator-no-recent-progress")
         t.page.get_by_role("button", name="Stop", exact=True).click()
         _wait(stall_svc["engine"], aid, {"STOPPED", "COMPLETED_WITH_LIMITATIONS"})
-        t.page.get_by_text(re.compile("^stopped$|stopped; resumable")).first.wait_for(timeout=30_000)
+        t.page.get_by_text(re.compile("^stopped$|stopped; resumable")).and_(t.page.locator(NOT_LIVE)).first.wait_for(
+            timeout=30_000
+        )
         assert t.csp_violations() == [], t.errors
     finally:
         t.close()
@@ -220,7 +230,9 @@ def test_scripted_runner_crash_shows_interrupted_and_resume(crash_svc: dict[str,
     t = Tab(browser, crash_svc["url"])
     try:
         t.go(f"/assessment?id={aid}")
-        t.page.get_by_text("interrupted; resumable from checkpoint").first.wait_for(timeout=30_000)
+        t.page.get_by_text("interrupted; resumable from checkpoint").and_(t.page.locator(NOT_LIVE)).first.wait_for(
+            timeout=30_000
+        )
         t.page.get_by_role("button", name="Resume", exact=True).wait_for(timeout=15_000)
         assert t.page.get_by_role("button", name="Stop", exact=True).count() == 0
         t.shot("m7-indicator-interrupted")
