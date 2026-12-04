@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -159,3 +160,42 @@ def test_console_keyboard_focus_and_reflow(svc: dict[str, Any], browser: Any, tm
             ctx.close()
     out = Path(os.environ.get("SAFE_RUNLOG_DIR") or tmp_path) / "m8-wcag-keyboard.json"
     out.write_text(json.dumps(report, indent=1, sort_keys=True))
+
+
+def test_status_messages_reach_the_persistent_live_regions(svc: dict[str, Any], browser: Any, tmp_path: Path) -> None:
+    """SC 4.1.3: status messages are written into the shell's persistent live regions (announced reliably by
+    screen readers, including VoiceOver), not only inserted with their own role."""
+    from safe_framework.policy.targets import register_target
+    from tests.conftest import make_repo
+
+    engine = svc["engine"]
+    path = make_repo(svc["roots"] / "live-app")
+    conn = engine.conn()
+    try:
+        register_target(conn, engine.layout, str(path), "live-app", attested=True)
+    finally:
+        conn.close()
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    try:
+        r = safe("open", "--print-url", "--json")
+        assert r.returncode == 0, r.stderr
+        page.goto(json.loads(r.stdout)["url"])
+        page.wait_for_url(svc["url"] + "/", timeout=15_000)
+        polite, assertive = page.locator("#safe-live-polite"), page.locator("#safe-live-assertive")
+        assert polite.get_attribute("aria-live") == "polite" and assertive.get_attribute("aria-live") == "assertive"
+        page.goto(svc["url"] + "/new")
+        page.get_by_label("Registered target").select_option("live-app")
+        page.locator("#safe-live-polite", has_text=re.compile(r"^Plan ready for live-app")).wait_for(
+            state="attached", timeout=15_000
+        )
+        page.get_by_role("button", name="Register a target…").click()
+        page.get_by_label("Repository path").fill("/nonexistent/outside-roots")
+        page.get_by_label("Name", exact=True).fill("bad-target")
+        page.get_by_role("checkbox", name="I own this application or am authorized to assess it.").check()
+        page.get_by_role("button", name="Register", exact=True).click()
+        page.locator("#safe-live-assertive", has_text=re.compile(r"\S")).wait_for(state="attached", timeout=15_000)
+        # announced once, through the live regions (Next.js keeps its own route announcer outside <main>)
+        assert page.locator("main [role=status], main [role=alert]").count() == 0
+    finally:
+        ctx.close()

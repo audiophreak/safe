@@ -1,4 +1,4 @@
-"""AC-M3-11 reconciliation (M8): corrected check semantics behind the 1.2.0 SAFE-authored catalogs."""
+"""AC-M3-11 reconciliation (M8): corrected check semantics behind the 1.2.x SAFE-authored catalogs."""
 
 from __future__ import annotations
 
@@ -75,9 +75,9 @@ def _catalog(name: str) -> dict[str, Any]:
     return {c["id"]: c for s in yaml.safe_load((root / name).read_text())["sections"] for c in s["controls"]}
 
 
-def test_review_corrections_are_present_in_1_2_0() -> None:
-    mac = _catalog("safe-macos-native-baseline-1.2.0.yaml")
-    sh = _catalog("safe-shell-launchagent-baseline-1.2.0.yaml")
+def test_review_corrections_are_present_in_current_version() -> None:
+    mac = _catalog("safe-macos-native-baseline-1.2.1.yaml")
+    sh = _catalog("safe-shell-launchagent-baseline-1.2.1.yaml")
     assert (
         mac["SAFE-MAC-SIGN-1"]["check"]["scope"] == "partial"
         and "explicitly trusted" in mac["SAFE-MAC-SIGN-1"]["statement"]
@@ -123,3 +123,26 @@ def test_update_column_names_are_validated() -> None:
     for bad in ("state = 1, x", "a;b", "State", "1x", ""):
         with pytest.raises(ValueError):
             columns([bad])
+
+
+def test_1_2_1_process_identity_clarifications() -> None:
+    """AC-M3-11 final content review (2026-12-04): wording-only corrections. Same controls, levels, verification
+    types and check scopes as 1.2.0 (preserved in the archive)."""
+
+    def shape(cat: dict[str, Any]) -> list[tuple[Any, ...]]:
+        return [
+            (k, c["level"], c["verification"], (c.get("check") or {}).get("id"), (c.get("check") or {}).get("scope"))
+            for k, c in sorted(cat.items())
+        ]
+
+    for name in ("safe-macos-native-baseline", "safe-shell-launchagent-baseline"):
+        assert shape(_catalog(f"{name}-1.2.0.yaml")) == shape(_catalog(f"{name}-1.2.1.yaml")), name
+    mac, sh = _catalog("safe-macos-native-baseline-1.2.1.yaml"), _catalog("safe-shell-launchagent-baseline-1.2.1.yaml")
+    ipc = mac["SAFE-MAC-IPC-1"]["statement"]
+    assert "audit token is an input" in ipc and "does not authenticate the client by itself" in ipc
+    proc4 = mac["SAFE-MAC-PROC-4"]["statement"]
+    assert "not which instance" in proc4 and "never used alone" in proc4 and "re-validated" in proc4
+    proc5 = mac["SAFE-MAC-PROC-5"]["statement"]
+    assert "re-validated immediately before every signal" in proc5 and "reused PID is never signalled" in proc5
+    sh10 = sh["SAFE-SH-10"]["statement"]
+    assert "re-validated immediately before" in sh10 and "may have been reused" in sh10

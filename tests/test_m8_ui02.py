@@ -95,7 +95,7 @@ def test_wizard_architecture_profile_and_baseline_review(svc: dict[str, Any], br
             ).fetchone()
         finally:
             conn.close()
-        assert pins == {"safe-macos-native-baseline": "1.2.0", "safe-shell-launchagent-baseline": "1.2.0"}
+        assert pins == {"safe-macos-native-baseline": "1.2.1", "safe-shell-launchagent-baseline": "1.2.1"}
         assert prof is not None and prof[0] == "macos-native-app"
         assert t.csp_violations() == [] and t.unexpected_failures() == [], (t.errors, t.failed)
     finally:

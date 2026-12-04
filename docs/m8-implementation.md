@@ -68,3 +68,15 @@ SAFE is **not** release-ready for v1.0:
 
 Deterministic static analysis, containerized dynamic testing, governance, reporting and the console are
 validated locally on Apple silicon macOS. Linux is experimental.
+
+## Continuation (2026-12-04): owner decisions
+
+| Area | Change | Evidence |
+|---|---|---|
+| Model selection | Fable 5.2 for Standard/Deep (High; Extra High for complex reasoning); independent Opus 5.5 challenge; versioned identities only | ADR-0038, `tests/test_m8_ai_live_prep.py` |
+| Stage A (manual) | Ground-truth-free corpus, request files, import and scoring loop; operator-declared provenance | `tools/m8_stage_a.py`, `tests/ai_eval_corpus.py`, `tests/ai_eval_score.py`, `tests/test_m8_ai_eval_harness.py`, docs/m8-live-ai-owner-guide.md |
+| Stage C (API) | Official SDK 2.9.0; Keychain credentials; preflight refuses without recorded authorization | `tools/m8_stage_c.py`, ADR-0038 |
+| AC-M3-11 | Catalogs 1.2.1 (process-identity clarifications); closed | docs/ac-m3-11-change-matrix.md |
+| Accessibility | Persistent live regions (4.1.3) | docs/wcag-2.2-audit.md |
+| Native VM | Tart backend, null network, isolation gate, sweep, synthetic native app and probe | ADR-0037, `src/safe_framework/runtime/macos_vm.py`, `tools/m8_vm.py`, `tests/test_m8_macos_vm.py`, docs/m8-vm-owner-guide.md |
+| Evaluation report | Composed from measured inputs only | docs/m8-evaluation-report.md, `tools/m8_eval_report.py` |

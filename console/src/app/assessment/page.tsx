@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, useApi, useEvents, type SafeEvent } from "@/lib/api";
+import { announce } from "@/lib/announce";
 import { cleanText, countedProgress, duration, ageSeconds } from "@/lib/format";
 import {
   Badge,
@@ -106,6 +107,13 @@ function Monitor() {
     setEvents((prev) => (prev.some((x) => x.seq === e.seq) ? prev : [...prev.slice(-299), e]));
   }, []);
   const sse = useEvents(id || undefined, onEvent);
+  // Announce state changes (not the initial load) to screen readers (WCAG 4.1.3).
+  const lastState = useRef<string | null>(null);
+  const state = data?.state ?? null;
+  useEffect(() => {
+    if (state && lastState.current && lastState.current !== state) announce(`Assessment state is now ${state}`);
+    if (state) lastState.current = state;
+  }, [state]);
 
   async function act(path: string, body: unknown) {
     setMsg(null);

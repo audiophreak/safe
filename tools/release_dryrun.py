@@ -47,10 +47,13 @@ REQUIRED_IN_WHEEL = (
     "safe_framework/THIRD_PARTY_NOTICES.md",
     "safe_framework/scanners/tools.yaml",
     "safe_framework/scanners/rules_iac/safe-compose.yaml",
-    "safe_framework/standards/descriptors/safe-macos-native-baseline-1.2.0.yaml",
+    "safe_framework/runtime/macos_vm.py",
+    "safe_framework/standards/descriptors/safe-macos-native-baseline-1.2.1.yaml",
+    "safe_framework/standards/descriptors/archive/safe-macos-native-baseline-1.2.0.yaml",
     "safe_framework/standards/descriptors/archive/safe-macos-native-baseline-1.1.0.yaml",
     "safe_framework/standards/authored/safe-macos-native-baseline-1.1.0.yaml",
     "safe_framework/standards/authored/safe-macos-native-baseline-1.2.0.yaml",
+    "safe_framework/standards/authored/safe-macos-native-baseline-1.2.1.yaml",
 )
 FORBIDDEN_PARTS = ("tests/", ".env", "node_modules/", "__pycache__/", ".pyc", ".DS_Store", "uv.lock")
 FAILURES: list[str] = []

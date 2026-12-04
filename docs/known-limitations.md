@@ -211,7 +211,16 @@ claim. Items marked **[future]** are planned for a later milestone.
   suggestions are never applied automatically. The visual design is owner-accepted for v1.0 development;
   aesthetic refinements are deferred.
 
-## M8 limitations (2026-12-03)
+## M8 limitations (2026-12-03, updated 2026-12-04)
+
+- **Rule coverage gaps found on the held-out AI corpus (not tuned):** PyJWT `verify_signature: False`, Node `exec` with
+  a template literal, and a truncated synthetic private key were not detected by the pinned rules; scanner severity
+  agreement with ground truth is 5/7 exact, 6/7 within one level (below the 95 % threshold).
+- **Live AI:** Stage A (manual Claude Code, operator-declared results) awaits the owner's answers; Stage C (API) awaits
+  budget approval; Stage B (automated subscription use) is deferred. Fable 5.2 availability on the owner's plan is
+  unverified until `/model` is checked.
+- **Native macOS VM:** host-side lifecycle verified on real Tart; guest-side isolation checks, the synthetic GUI test and
+  AC-M5-06/17 need the owner's one-time Setup Assistant step (docs/m8-vm-owner-guide.md).
 
 - **Not release-ready.** Mandatory verification gaps remain until the owner decides them
   (docs/m8-owner-decision-package.md):

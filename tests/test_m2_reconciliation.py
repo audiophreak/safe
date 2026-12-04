@@ -332,7 +332,7 @@ def test_packaged_baselines_import_and_are_labelled(engine: Engine) -> None:
     _import_baselines(engine)
     conn = engine.conn()
     try:
-        mac = CatalogStore(engine.layout.state_dir).load(conn, "safe-macos-native-baseline", "1.2.0")
+        mac = CatalogStore(engine.layout.state_dir).load(conn, "safe-macos-native-baseline", "1.2.1")
     finally:
         conn.close()
     assert mac.authority.value == "safe-authored" and not mac.synthetic
@@ -470,12 +470,12 @@ def test_verify_detects_tampering(engine: Engine) -> None:
     conn = engine.conn()
     try:
         assert store.verify(conn) == []
-        orig = store.root / "safe-macos-native-baseline" / "1.2.0" / "original.yaml"
+        orig = store.root / "safe-macos-native-baseline" / "1.2.1" / "original.yaml"
         orig.write_bytes(orig.read_bytes() + b"# tampered\n")
         problems = store.verify(conn)
     finally:
         conn.close()
-    assert problems == [{"catalog": "safe-macos-native-baseline@1.2.0", "problem": "original artifact hash mismatch"}]
+    assert problems == [{"catalog": "safe-macos-native-baseline@1.2.1", "problem": "original artifact hash mismatch"}]
 
 
 def test_verify_handles_multi_file_bundles(engine: Engine) -> None:
@@ -599,19 +599,24 @@ def test_api_standards_and_coverage_are_read_only_views(engine: Engine, target: 
     assert client.post("/api/v1/standards").status_code in (403, 405)  # no mutation through the API
 
 
-def test_archived_1_1_0_catalogs_remain_reproducible() -> None:
-    """M8 (AC-M3-11 1.2.0): the superseded 1.1.0 catalogs ship unchanged; their bytes still match the hash their
-    archived descriptor pinned, so assessments pinned to 1.1.0 stay re-verifiable."""
+def test_archived_catalogs_remain_reproducible() -> None:
+    """M8 (AC-M3-11): every superseded version (1.1.0, 1.2.0) ships unchanged; its bytes still match the hash its
+    archived descriptor pinned, so assessments pinned to an older version stay re-verifiable."""
     import hashlib
     from importlib import resources
 
     from safe_framework.standards.descriptors import archived_descriptor, load_descriptors
 
-    for cid, count in (("safe-macos-native-baseline", 35), ("safe-shell-launchagent-baseline", 20)):
-        d = archived_descriptor(cid, "1.1.0")
+    for cid, version, count in (
+        ("safe-macos-native-baseline", "1.1.0", 35),
+        ("safe-shell-launchagent-baseline", "1.1.0", 20),
+        ("safe-macos-native-baseline", "1.2.0", 37),
+        ("safe-shell-launchagent-baseline", "1.2.0", 21),
+    ):
+        d = archived_descriptor(cid, version)
         data = (
             resources.files("safe_framework.standards") / "authored" / d.parser_options["package_file"]
         ).read_bytes()
-        assert hashlib.sha256(data).hexdigest() == d.expected_sha256
+        assert hashlib.sha256(data).hexdigest() == d.expected_sha256, (cid, version)
         assert d.expected_item_count == count
-        assert load_descriptors()[cid].version == "1.2.0"  # new assessments get the corrected version
+        assert load_descriptors()[cid].version == "1.2.1"  # new assessments get the current version

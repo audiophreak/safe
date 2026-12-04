@@ -55,10 +55,23 @@
 | 3.3.7 Redundant entry | Pass | The wizard keeps entered values while reviewing the plan |
 | 3.3.8 Accessible authentication | Pass | Sign-in uses a one-time link from `safe open`. No password, puzzle or memory test |
 | 4.1.2 Name, role, value | Pass | Native controls. Status messages use text |
-| 4.1.3 Status messages | **Partial** | Notices are visible text but not `role="status"` live regions, so screen readers are not told of asynchronous updates (plan computed, export saved). Recorded for the next console iteration |
+| 4.1.3 Status messages | Pass (M8 follow-up, 2026-12-04) | Notices were inserted with `role=status`/`alert`, which screen readers (VoiceOver in particular) do not reliably announce, and other asynchronous updates had no live region. The shell now renders two persistent live regions (polite, assertive). Notices, the plan being ready and assessment state changes are announced through them. `test_status_messages_reach_the_persistent_live_regions` verifies this. Corrected detail: the earlier row said notices had no role; they had one, but its insertion was unreliable |
+
+## Practical VoiceOver check (owner, about 10 minutes)
+
+This step is not automated. VoiceOver takes over the Mac and speaks aloud, so it is not toggled unattended.
+1. Run `safe console`. Turn on VoiceOver (Command-F5) and use Safari.
+2. Press Tab once. "Skip to main content" is announced; activating it moves into the page content.
+3. Open the VoiceOver rotor (VO-U). Headings and landmarks (navigation, main) are listed for each page.
+4. On **New assessment**, choose a target. After a moment "Plan ready for …" is announced without moving focus.
+5. Register a target with an invalid path. The error is announced at once.
+6. Open a running simulated assessment. A state change ("Assessment state is now …") is announced.
+7. Each form control is read with its label. Tables are read with their column headers.
+
+Record the result in the ledger.
 
 ## Not tested
 
-- No assistive-technology session (VoiceOver) and no testing by users with disabilities.
+- No assistive-technology session by SAFE itself: the VoiceOver check above is an owner step. No testing by users with disabilities.
 - No Windows high-contrast or forced-colours mode.
 - No 200 % browser zoom other than the 320 px reflow check, which is equivalent to 400 % at 1280 px.

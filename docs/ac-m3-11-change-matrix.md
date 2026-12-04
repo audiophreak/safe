@@ -44,7 +44,27 @@
 | Controls without a check | 13 | 15 |
 | Controls with authoritative documentation references | — | ≥ 25 |
 
-## For final independent acceptance
+## 1.2.1: final content review (2026-12-04)
+
+The independent reviewer accepted the 49-control 1.2.0 catalog in substance and asked for three clarifications.
+Version 1.2.1 makes them. These are wording-only changes: the controls, levels, verification types and check scopes
+are identical to 1.2.0 (`test_1_2_1_process_identity_clarifications`). 1.2.0 is archived and stays reproducible.
+
+| Control | Clarification |
+|---|---|
+| SAFE-MAC-IPC-1 | The audit token is an **input** to trusted identity validation, not authentication by itself. Clients are validated against a specific code-signing requirement (team and signing identifier) evaluated for the connection's own audit token, then each operation is authorized |
+| SAFE-MAC-PROC-4 | A code-signature identity establishes *which program*, not *which instance*. Decisions bind to an instance identity (audit token, or PID plus start time) that is re-validated immediately before the action |
+| SAFE-MAC-PROC-5 | Ownership is recorded at creation as an instance identity and re-validated before every signal, so a reused PID is never signalled |
+| SAFE-SH-10 | Same binding for scripts: re-validate the recorded PID (start time or command) or signal only the process group the script created |
+
+**Check scopes (verified):**
+- IPC-1 and PROC-4 keep `partial`. The Semgrep check finds PID-based client checks only, so it cannot prove a correct code-signing requirement or instance binding.
+- PROC-5 and SH-10 remain without an automated check (manual and static review).
+- SAFE's own engine implements the PROC-4/5 pattern: `supervision.identity`, PID plus start-time validation before every signal.
+
+**Disposition:** AC-M3-11 is closed with 1.2.1. No Apple or OWASP certification is claimed.
+
+## For final independent acceptance (1.2.0, historical)
 
 Confirm:
 - the wording of each changed control;

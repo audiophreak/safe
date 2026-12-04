@@ -89,7 +89,7 @@ def console_packages() -> list[dict[str, str]]:
 
 def python_runtime() -> list[dict[str, str]]:
     res = subprocess.run(
-        ["uv", "export", "--no-dev", "--no-hashes", "--frozen", "--no-emit-project", "--no-header"],
+        ["uv", "export", "--no-dev", "--all-extras", "--no-hashes", "--frozen", "--no-emit-project", "--no-header"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -141,7 +141,9 @@ def render() -> str:
     for p in pkgs:
         lines += [f"#### {p['name']} {p['version']}", "", "```text", p["text"], "```", ""]
     lines += [
-        "## Part 2: Python runtime dependencies (installed separately; not redistributed)",
+        "## Part 2: Python runtime dependencies, including the optional extras `api` and `browser`",
+        "",
+        "Installed separately by the package manager; not redistributed.",
         "",
         "| Package | Version | Licence (from package metadata) |",
         "|---|---|---|",

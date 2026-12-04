@@ -166,8 +166,13 @@ def _providers(engine: Engine) -> list[dict[str, Any]]:
 
 def _native_vm(engine: Engine) -> dict[str, Any]:
     from safe_framework.runtime.macos import vm_feasibility
+    from safe_framework.scanners.toolchain import tools_dir
 
-    vm = vm_feasibility(evidence_dir=str(engine.layout.evidence_dir))
+    vm = vm_feasibility(
+        evidence_dir=str(engine.layout.evidence_dir),
+        vm_root=engine.layout.state_dir / "vm",
+        tools_root=tools_dir(engine.layout),
+    )
     return {"available": False, "detail": vm, "blockers": [str(b) for b in (vm.get("blockers") or [])][:20]}
 
 

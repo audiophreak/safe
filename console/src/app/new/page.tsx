@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, ApiError, useApi } from "@/lib/api";
+import { announce } from "@/lib/announce";
 import { cleanText } from "@/lib/format";
 import { Badge, Button, Card, Empty, Field, Input, Kv, Mono, Notice, Select, Table } from "@/components/ui/core";
 import { PageTitle } from "@/components/common";
@@ -130,7 +131,11 @@ export default function NewAssessment() {
     const qs = new URLSearchParams({ target, depth, policy });
     if (capsParam) qs.set("capabilities", capsParam);
     api<Plan>(`/api/v1/plan?${qs.toString()}`)
-      .then((p) => setPlanState({ key: k, plan: p, err: null }))
+      .then((p) => {
+        setPlanState({ key: k, plan: p, err: null });
+        const runs = p.capabilities.filter((c) => c.runs).length;
+        announce(`Plan ready for ${p.target}: ${runs} of ${p.capabilities.length} disciplines run`);
+      })
       .catch((e: unknown) =>
         setPlanState({
           key: k,

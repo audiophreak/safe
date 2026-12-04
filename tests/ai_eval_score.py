@@ -78,6 +78,7 @@ def score(state_dir: Path) -> dict[str, Any]:
         effective = sorted({m for r in reqs for m in json.loads(r["effective_models_json"] or "[]")})
         efforts = sorted({r["effort"] for r in reqs})
         review = [r for r in reqs if str(r["unit_key"]).startswith("rev-")]
+        review_done = sum(1 for r in review if r["state"] in ("succeeded", "imported"))
         review_models = sorted(
             {m for r in review for m in json.loads(r["effective_models_json"] or "[]")}
             or {r["requested_model"] for r in review}
@@ -105,6 +106,8 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "combined": bool(ai_hits or sc_hits),
                     "gt_severity": g["severity"],
                     "ai_severity": sev_pred,
+                    "scanner_severity": sc_hits[0].get("severity") if sc_hits else None,
+                    "scanner_kinds": sorted({str(f.get("kind")) for f in sc_hits}),
                     "gt_asvs": g["asvs"],
                     "asvs_correct": (_norm_req(str(g["asvs"])) in reqs_pred) if ai_hits else None,
                 }
@@ -127,6 +130,7 @@ def score(state_dir: Path) -> dict[str, Any]:
                 "provenance": "operator-declared (manual import)" if s["provider"] == "manual" else "provider-reported",
                 "requested_models": requested,
                 "review_models": review_models,
+                "review_requests_completed": review_done,
                 "effective_models": effective,
                 "efforts": efforts,
                 "request_states": dict(states),
@@ -157,9 +161,13 @@ def _rate(n: int, d: int) -> dict[str, Any]:
 def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
-        model = ",".join(r["review_models"]) or "none"  # detection is attributed to the review model
+        if r["review_requests_completed"]:
+            model = ",".join(r["review_models"]) or "none"  # detection is attributed to the review model
+            prov = r["provenance"]
+        else:  # no model output yet: never presented as a model result
+            model, prov = "none", "deterministic scanners only (no model output yet)"
         for it in r["items"]:
-            groups[(r["depth"], it["split"], model, r["provenance"])].append(it)
+            groups[(r["depth"], it["split"], model, prov)].append(it)
     out = []
     for (depth, split, model, prov), items in sorted(groups.items()):
         n = len(items)
@@ -167,7 +175,10 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         exact = sum(1 for i in tp_sev if i["ai_severity"] == i["gt_severity"])
         within = sum(1 for i in tp_sev if abs(SEV.index(i["ai_severity"]) - SEV.index(i["gt_severity"])) <= 1)
         asvs = [i for i in items if i["asvs_correct"] is not None]
-        thr = THRESHOLDS.get((depth, split))
+        sc_sev = [i for i in items if i["scanner"] and i["scanner_severity"] in SEV]
+        sc_exact = sum(1 for i in sc_sev if i["scanner_severity"] == i["gt_severity"])
+        sc_within = sum(1 for i in sc_sev if abs(SEV.index(i["scanner_severity"]) - SEV.index(i["gt_severity"])) <= 1)
+        thr = THRESHOLDS.get((depth, split)) if model != "none" else None
         combined = sum(1 for i in items if i["combined"])
         out.append(
             {
@@ -183,6 +194,8 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "severity_exact": _rate(exact, len(tp_sev)),
                 "severity_within_one": _rate(within, len(tp_sev)),
                 "asvs_mapping": _rate(sum(1 for i in asvs if i["asvs_correct"]), len(asvs)),
+                "scanner_severity_exact": _rate(sc_exact, len(sc_sev)),
+                "scanner_severity_within_one": _rate(sc_within, len(sc_sev)),
                 "missed": sorted(i["id"] for i in items if not i["combined"]),
             }
         )

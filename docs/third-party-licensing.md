@@ -105,3 +105,12 @@ programs; SAFE does not bundle them. Their licences are reviewed when adapters a
 | OWASP ZAP 2.17.0 (tool image) | Apache-2.0 | Built locally from the official release; not redistributed by SAFE |
 | OpenJDK 21 JRE (tool image) | GPL-2.0 with Classpath Exception | Separate program inside the tool image; not linked with SAFE; not redistributed |
 | Chrome for Testing headless shell (host, console validation only) | BSD-3-Clause and component licences | Development/test only; not shipped |
+
+## M8 additions (2026-12-04)
+
+| Component | Licence | Use |
+|---|---|---|
+| `anthropic` 2.9.0 (+ `httpx2`, `httpcore2`, `jiter`, `docstring-parser`, `sniffio`, `truststore`) | Apache-2.0 / BSD-3-Clause / MIT | Optional extra `api` (Stage C). Pinned in `uv.lock` with hashes; installing it enables nothing without recorded authorization |
+| Tart 2.42.0 | FSL-1.1-ALv2 (internal use permitted; converts to Apache-2.0 after two years) | Owner-installed into SAFE's tools directory for the disposable macOS VM; invoked locally, never redistributed by SAFE |
+| Tart guest agent 0.15.0 | FSL-1.1-ALv2 | Installed by the owner inside the disposable guest only (RPC mode); never redistributed by SAFE |
+| macOS restore image 27.2.1 (26B131) | Apple macOS software licence (up to two additional virtual instances per Mac for development/testing) | Downloaded from Apple by owner authorization; never redistributed |

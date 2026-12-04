@@ -24,6 +24,7 @@ from safe_framework.runtime.docker import Docker, optional_docker
 from safe_framework.runtime.environment import EnvironmentManager
 from safe_framework.runtime.images import image_status
 from safe_framework.runtime.macos import native_preflight, probe_native, vm_feasibility
+from safe_framework.scanners.toolchain import tools_dir
 from safe_framework.schemas.common import PolicyLevel
 
 runtime_app = typer.Typer(no_args_is_help=True, help="Runtime isolation, tool images and environment cleanup (M5/M6).")
@@ -82,7 +83,11 @@ def runtime_check(as_json: JsonOpt = False) -> None:
     }
     data["native_macos"] = {
         "preflight": native_preflight(probe_native()),
-        "vm": vm_feasibility(evidence_dir=str(eng.layout.evidence_dir)),
+        "vm": vm_feasibility(
+            evidence_dir=str(eng.layout.evidence_dir),
+            vm_root=eng.layout.state_dir / "vm",
+            tools_root=tools_dir(eng.layout),
+        ),
     }
     tool_ok: dict[str, tuple[bool, str]] = {}
     try:

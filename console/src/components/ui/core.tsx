@@ -2,6 +2,7 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type { Tone } from "@/lib/format";
+import { announce } from "@/lib/announce";
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4",
@@ -78,11 +79,15 @@ export function Card({
 }
 
 export function Notice({ tone = "info", children }: { tone?: Tone; children: React.ReactNode }) {
+  // Announced through the shell's persistent live regions (lib/announce); the notice itself stays plain text so a
+  // screen reader does not read it twice.
+  const ref = React.useRef<HTMLDivElement>(null);
+  const text = typeof children === "string" ? children : null;
+  React.useEffect(() => {
+    announce(ref.current?.textContent, tone === "bad" ? "assertive" : "polite");
+  }, [text, tone]);
   return (
-    <div
-      role={tone === "bad" ? "alert" : "status"}
-      className={cn("rounded-lg border px-3 py-2 text-sm", toneClass[tone])}
-    >
+    <div ref={ref} className={cn("rounded-lg border px-3 py-2 text-sm", toneClass[tone])}>
       {children}
     </div>
   );

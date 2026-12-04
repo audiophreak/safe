@@ -94,8 +94,44 @@ def native_preflight(facts: NativeFacts) -> dict[str, Any]:
     return {"state": "WAITING" if reasons else "READY", "reasons": reasons}
 
 
-def vm_feasibility(*, evidence_dir: str, which: Callable[[str], str | None] = shutil.which) -> dict[str, Any]:
-    """Read-only assessment of disposable macOS VM (I3) support on this host."""
+TART_VERSION = "2.42.0"
+
+
+def vm_feasibility(
+    *,
+    evidence_dir: str,
+    which: Callable[[str], str | None] = shutil.which,
+    vm_root: Path | None = None,
+    tools_root: Path | None = None,
+) -> dict[str, Any]:
+    """Read-only assessment of disposable macOS VM (I3) support on this host.
+
+    M8: with SAFE's own Tart installation (``tools_root``) and VM storage (``vm_root``), the VM is available only
+    after the golden image has been provisioned **and** verified isolated (``golden-verified.json``)."""
+    if vm_root is not None and tools_root is not None:
+        tart = tools_root / "tart" / TART_VERSION / "tart.app" / "Contents" / "MacOS" / "tart"
+        marker = vm_root / "state" / "macos-vm" / "golden-verified.json"
+        golden = (vm_root / "tart-home" / "vms" / "safe-golden").is_dir()
+        blockers = [
+            msg
+            for ok, msg in (
+                (tart.is_file(), f"Tart {TART_VERSION} is not installed in SAFE's tools directory"),
+                (golden, "golden macOS image missing"),
+                (marker.is_file(), "golden image not yet provisioned and verified isolated (owner step)"),
+            )
+            if not ok
+        ]
+        if tart.is_file():
+            return {
+                "backend": "tart",
+                "tart": str(tart),
+                "golden_present": golden,
+                "golden_verified": marker.is_file(),
+                "available": not blockers,
+                "blockers": blockers,
+                "isolation": "I3 (disposable clone, null network, no shared devices) when available",
+                "consequence": "native exploit validation still requires I3 and a per-action owner approval",
+            }
     try:
         out = subprocess.run(
             ["/usr/sbin/sysctl", "-n", "kern.hv_support"], capture_output=True, timeout=10, check=False

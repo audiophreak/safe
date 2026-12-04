@@ -26,3 +26,8 @@ current version per catalog.
 
 `test_archived_1_1_0_catalogs_remain_reproducible` proves the old descriptors still verify against their
 files. Assessments created before M8 keep their 1.1.0 coverage. New assessments pin 1.2.0.
+
+## Update 2026-12-04 (1.2.1)
+
+The final content review produced 1.2.1 (process-identity clarifications, wording only). 1.2.0 descriptors moved to
+the archive exactly as 1.1.0 did. `test_archived_catalogs_remain_reproducible` re-verifies 1.1.0 and 1.2.0.

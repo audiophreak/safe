@@ -8535,12 +8535,15 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## Part 2: Python runtime dependencies (installed separately; not redistributed)
+## Part 2: Python runtime dependencies, including the optional extras `api` and `browser`
+
+Installed separately by the package manager; not redistributed.
 
 | Package | Version | Licence (from package metadata) |
 |---|---|---|
 | annotated-doc | 0.0.6 | MIT |
 | annotated-types | 0.8.0 | MIT |
+| anthropic | 2.9.0 | Apache-2.0 |
 | anyio | 4.16.0 | MIT |
 | attrs | 26.1.0 | MIT |
 | certifi | 2026.10.23 | MPL-2.0 |
@@ -8548,16 +8551,23 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | click | 8.5.1 | BSD-3-Clause |
 | colorama | 0.4.6 | not installed on this platform (sys_platform == 'win32') |
 | cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause |
+| docstring-parser | 0.18.0 | MIT |
 | fastapi | 0.163.1 | MIT |
+| greenlet | 3.5.6 | MIT AND PSF-2.0 |
 | h11 | 0.16.0 | MIT |
 | httpcore | 1.0.9 | BSD-3-Clause |
+| httpcore2 | 2.16.2 | BSD-3-Clause |
 | httpx | 0.28.1 | BSD-3-Clause |
+| httpx2 | 2.16.2 | BSD-3-Clause |
+| httpx2-jsfetch | 1.0 | not installed on this platform (sys_platform == 'emscripten') |
 | idna | 3.20 | BSD-3-Clause |
+| jiter | 0.19.0 | MIT |
 | jsonschema | 4.25.1 | MIT |
 | jsonschema-specifications | 2025.9.1 | MIT |
 | markdown-it-py | 4.3.0 | MIT License |
 | mdurl | 0.1.2 | MIT License |
 | opentelemetry-api | 1.45.2 | Apache-2.0 |
+| playwright | 1.65.2 | Apache-2.0 |
 | pycparser | 3.12 | BSD-3-Clause |
 | pydantic | 2.14.3 | MIT |
 | pydantic-core | 2.50.4 | MIT |
@@ -8567,7 +8577,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | rich | 15.0.0 | MIT |
 | rpds-py | 2026.9.1 | MIT |
 | shellingham | 1.5.4 | ISC License |
+| sniffio | 1.3.1 | MIT OR Apache-2.0 |
 | starlette | 1.10.0 | BSD-3-Clause |
+| truststore | 0.10.5 | MIT |
 | typer | 0.29.1 | MIT |
 | typing-extensions | 4.16.0 | PSF-2.0 |
 | typing-inspection | 0.4.5 | MIT |

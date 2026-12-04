@@ -66,6 +66,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const nPending = pending.data?.approvals.length ?? 0;
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
+      <div id="safe-live-polite" aria-live="polite" aria-atomic="true" className="sr-only" />
+      <div id="safe-live-assertive" aria-live="assertive" aria-atomic="true" className="sr-only" />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm"

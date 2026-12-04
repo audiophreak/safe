@@ -1,11 +1,17 @@
 # M8 consolidated owner decision package (AI live validation and macOS VM)
 
+**Decided 2026-12-04 (owner):** Fable 5.2 preferred for Standard and Deep; Stage A authorized; Stage B deferred; Stage C
+prepared with the official SDK (budget USD 20 SAFE ceiling / USD 25 Console limit proposed, **not yet approved**); Tart,
+one version-pinned restore image and one disposable macOS environment authorized (120 GiB budget, ≥ 100 GiB free,
+8 GiB / 4 vCPU guest, one golden image and one clone). Execution status: docs/m8-live-ai-owner-guide.md and
+docs/m8-vm-owner-guide.md.
+
 Two mandatory verification areas cannot be closed without owner decisions:
 - real-model AI validation (AC-M4-01/08, the model part of AC-M8-01);
 - native macOS runtime testing in a disposable VM (AC-M5-06/17).
 
-Until they are decided and carried out, **M8 is not complete** and SAFE is not ready for v1.0. Nothing in
-this package has been started.
+Until they are carried out, **M8 is not complete** and SAFE is not ready for v1.0. The decisions below are
+recorded as taken; what remains is owner execution (Stage A answers, Stage C budget approval, VM Setup Assistant).
 
 ## Decision 1: AI provider path (choose one or more, in order)
 
