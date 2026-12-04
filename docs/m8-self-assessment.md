@@ -87,6 +87,19 @@ SAFE's output is **not** the sole authority. Two independent methods were applie
 - **Result:** no unresolved confirmed High or Critical finding. The rule-id defect is also retested by unit
   and real-scanner tests on every validation.
 
+### Retest on the continuation commit (`6023619`, 2026-12-04)
+
+| Finding counts | Value |
+|---|---|
+| Total findings | 2,473 |
+| Suspected critical / high / medium / low | 1 / 220 / 190 / 2,061 |
+| Local-path rule ids | 0 |
+
+- The 13 additional High findings come from the new VM runtime, tools and tests. All are in the false-positive
+  classes above: argument-list subprocess calls, including `CompletedProcess` objects in test fakes, and
+  deliberate poll or hold sleeps.
+- No unresolved confirmed High or Critical finding.
+
 ## Dependency alerts on the public repository (GitHub Dependabot, 11 open on 2026-12-04)
 
 | Package (scope) | Alerts | Disposition |
