@@ -72,10 +72,20 @@ SAFE's output is **not** the sole authority. Two independent methods were applie
 - one confirmed defect, fixed and retested;
 - one advisory tracked as not applicable.
 
-## Retest
+## Retest (commit `4ab7306`, consolidated M8 validation, 2026-12-04 UTC)
 
-The consolidated M8 validation reruns the self-assessment on the committed M8 tree. Its counts are recorded in
-PROJECT-STATUS. The rule-id defect is retested by unit and real-scanner tests on every validation.
+| | First run | Retest |
+|---|---|---|
+| Findings | 2,188 | 2,343 (the M8 code and tests add scanner observations) |
+| Suspected critical / high / medium / low | 1 / 201 / 169 / 1,816 | 1 / 206 / 171 / 1,964 |
+| Local-path rule ids (report / SARIF / database) | 680 / 375 / 520 | **0 / 0 / 0** |
+| Evidence integrity | verified | verified |
+
+- The 5 additional High findings belong to the false-positive classes above: argument-list subprocess calls,
+  a deliberate poll sleep, and the Python 3.7 compatibility rule.
+- The critical is the same tracked build-time advisory.
+- **Result:** no unresolved confirmed High or Critical finding. The rule-id defect is also retested by unit
+  and real-scanner tests on every validation.
 
 ## Limitations
 
