@@ -15,20 +15,25 @@ claim. Items marked **[future]** are planned for a later milestone.
 1a. **Scanner containment** depends on macOS Seatbelt (`sandbox-exec`, deprecated by Apple).
    Residual limits per ADR-0020: file metadata is readable, memory is uncapped, and a process that
    clears its environment and detaches can escape the sweep. On other platforms scanners stay
-   disabled.
+   disabled. Since M8 an enforcement probe must show the kernel actually denies out-of-profile access
+   before any scanner runs (ADR-0036); alternatives are evaluated in docs/sandbox-alternatives.md.
 1b. **Coverage gaps by design (M3):**
    - No Xcode analyzer (it would build the target).
    - The offline vulnerability database is a dated snapshot.
    - **TOOL-04** (Git-history secret scanning) is implemented in M7 (ADR-0032) for repository targets.
      Artifact and image targets report it NOT TESTED. The view is limited to 256 MiB and 200,000 blobs;
      truncation yields `partial`.
-   - **TOOL-05** stays a requirement, reassessed in M7, that must be met before the first operational
-     image or IaC assessment:
-     - the Syft SBOM is **not** matched to vulnerabilities;
-     - OSV-Scanner does not scan container images;
-     - there are no IaC rules (Terraform, Kubernetes, Dockerfile, compose).
+   - **TOOL-05 (M8, ADR-0033).** Implemented:
+     - OS packages in root filesystems and OCI image layouts (Alpine, Debian, Ubuntu) matched offline;
+     - image runtime-configuration checks;
+     - Dockerfile, Compose, Kubernetes and Terraform rules.
 
-     Planned approach: offline OSV matching of the Syft CycloneDX SBOM (no new tool), then IaC rules.
+     Not covered, and reported UNSUPPORTED (never clean):
+     - RPM-based and unknown distributions;
+     - Windows images and non-OCI archive formats.
+
+     A distribution database older than 7 days gives PARTIAL. Not matched: images in registries (SAFE
+     scans only local OCI layouts and never pulls).
 2. **AI review (M4) has never run against a live model.**
    - Operational providers: the offline **fake** provider (a deterministic pattern stub, labelled
      SIMULATED, not AI analysis) and the **manual** owner-operated workflow.
@@ -96,8 +101,9 @@ claim. Items marked **[future]** are planned for a later milestone.
      - per-phase retry;
      - exports;
      - release gate (M7).
-   - Accessibility follows WCAG 2.2 AA practices (labels, landmarks, focus rings, contrast tokens),
-     but no formal audit was performed.
+   - Accessibility: audited against WCAG 2.2 AA in M8 (docs/wcag-2.2-audit.md): automated axe-core rules
+     on every route in both colour schemes and at 320 px, plus scripted keyboard, focus and reflow checks
+     and a manual review. Not tested with a real screen reader by a disabled user.
    - Owner visual acceptance (AC-M6-07) is pending.
 
 3. **Assessment-level approvals** (`WAITING_FOR_APPROVAL`, `safe approve/reject`) exist in the
@@ -134,8 +140,9 @@ claim. Items marked **[future]** are planned for a later milestone.
     official id. CWE Top 25 is membership only (no ranks). FIRST's reference JavaScript was reviewed,
     not executed; 63 of 64 published example scores match and the 64th is a proven page error.
 10d. **SAFE-authored baselines** (native macOS; shell scripts and launchd jobs) are SAFE's own
-    content, not official standards. They await the owner's content review (AC-M3-11), and no check
-    verifies them until M3 (static/configuration) and M5 (dynamic). **[future]**
+    content, not official standards and not Apple or OWASP certification. Version 1.2.0 implements the
+    independent AC-M3-11 review (docs/ac-m3-11-change-matrix.md); 1.1.0 stays reproducible. Only SIGN-3 and
+    SIGN-4 have `full` checks; most controls need dynamic or manual verification.
 10e. **CWE classifications are validated only on request** (`safe standards cwe`). No findings exist
     before M3, so validation on finding creation is gated by AC-M3-10. **[future: M3]**
 10c. **CWE XML hardening** uses the standard-library parser with DTD/entity declarations refused
@@ -194,11 +201,27 @@ claim. Items marked **[future]** are planned for a later milestone.
 - **Remediation verification** applies to later target versions only. Model-only findings cannot be verified
   by re-running a model; they need deterministic or runtime evidence.
 - **Relay (R-48).** A same-user process with debugging or injection rights over SAFE remains outside the
-  defended boundary. The residual is not accepted; it awaits the owner's decision.
+  defended boundary. M8: conditionally accepted for exactly that case (ADR-0035); every other condition is
+  tested and not accepted.
 - **Linux.** The scanner sandbox (Seatbelt) is macOS-only. Hosted CI on Linux skips every
   sandbox-dependent test (reported as skipped). The self-test refuses a private home under Linux `/tmp`.
   Linux is not a supported platform.
-- **Accessibility.** No formal WCAG audit of the console yet.
-- **Console.** UI-02 (architecture, profile and baseline review in the wizard) is not implemented. The visual
-  design is owner-accepted for v1.0 development; aesthetic refinements are deferred.
+- **Accessibility.** Audited in M8 (see above).
+- **Console.** UI-02 implemented in M8: the architecture preview uses file names only (heuristic) and profile
+  suggestions are never applied automatically. The visual design is owner-accepted for v1.0 development;
+  aesthetic refinements are deferred.
+
+## M8 limitations (2026-12-03)
+
+- **Not release-ready.** Mandatory verification gaps remain until the owner decides them
+  (docs/m8-owner-decision-package.md):
+  - real-model AI validation (AC-M4-01/08 and the model part of AC-M8-01);
+  - native macOS runtime testing in a disposable VM (AC-M5-06/17).
+- **Detection evaluation.** It measures deterministic static scanners on a small held-out set only. It is
+  not evidence of general detection effectiveness. Logic flaws (e.g. IDOR) are expected misses for static
+  tools.
+- **Release dry run.** Provenance is a local, unsigned record, not a signed SLSA attestation. Notarization,
+  signing and publication are M9 work.
+- **Third-party notices** over-include build-only console packages. The exact set of modules in the bundle
+  is not computed.
 

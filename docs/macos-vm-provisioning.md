@@ -2,7 +2,9 @@
 
 **Status: not performed.** The M6 assignment says: "Do not provision or download a macOS VM." Native macOS
 runtime testing and exploit validation stay disabled (AC-M5-06/17), and the console shows them as
-unavailable. This document records what a future, separately authorized milestone would need.
+unavailable. This document records what a future, separately authorized milestone would need. **M8:** the host was
+evaluated read-only (Apple M5 Pro, 24 GiB, ≈ 239 GiB free, virtualization supported, no VM tool installed); the
+decision is in `docs/m8-owner-decision-package.md` (8 GiB guest, ≈ 120 GiB budget, tool choice).
 
 ## Resource requirements (measured or published; verify again before use)
 

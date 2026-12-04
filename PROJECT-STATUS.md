@@ -9,14 +9,15 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **M7 — Reporting and release governance** (at the acceptance gate) |
+| Current milestone | **M8 — Security assurance and release-readiness validation** (at the readiness gate; **not complete**: live AI validation and the macOS VM await owner decisions) |
+| M7 state | **Accepted** 2026-12-03 (M8 assignment) |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
 | M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
 | M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
 | M4 state | **Conditionally accepted** 2026-12-02; open exceptions: AC-M4-01 (live Claude Code validation), AC-M4-08 (real-model recall), D3/D5 (live inference, billing, integration) |
 | M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6 (browser/ZAP containment, HTTPS identity); AC-M5-06/17 open (no I3 VM; native macOS runtime validation outstanding); R-44 not accepted → mitigated in M6 |
 | M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (met in M7, except UI-02 and the WCAG audit). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
-| Next milestone | M8 (not authorized; do not begin) |
+| Next milestone | M9 (not authorized; do not begin; v1.0 not published) |
 | Version | `0.1.0.dev1` (unreleased) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -36,6 +37,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M2 (final) | Accepted; AC-M2-03 closed (independent FIRST reference comparison) | 2026-12-02 |
 | M4 | Conditionally accepted; exceptions AC-M3-11, AC-M4-01, AC-M4-08, D3/D5, AC-M1-10 retained; M5 authorized; AI classification refinement required (done in M5) | 2026-12-02 |
 | M5 | Conditionally accepted; M6 authorized with the web-testing extensions; Playwright, one browser and OWASP ZAP authorized (3 GiB, pinned, integrity-verified, SAFE-managed); R-44 not accepted; exceptions AC-M1-10, AC-M3-11, AC-M4-01, AC-M4-08, D3/D5 and native macOS runtime validation retained; no macOS VM provisioning | 2026-12-02 |
+| M7 | Accepted; M8 authorized (security assurance, release-readiness validation, self-assessment); R-48 conditionally accepted in a narrow scope; 3 GiB budget for container/IaC tools and data; no M9, no v1.0 publication | 2026-12-03 |
 | M6 | Conditionally accepted: AC-M6-07 satisfied (current visual design acceptable for v1.0 development; aesthetic refinements deferred until after v1.0); subject to disclosure remediation and the outstanding AC-M6-01/05/06/08 functionality; R-48 not permanently accepted; all earlier exceptions retained; M7 authorized; GitHub publication of `audiophreak/safe` authorized after disclosure remediation and publication validation | 2026-12-03 |
 
 ## Owner decisions
@@ -46,7 +48,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | D2 | Apache-2.0; third-party licences reviewed separately | Decided 2026-12-01 (ADR-0010, docs/third-party-licensing.md) |
 | D4 | Scanner installation | **Authorized 2026-12-02:** free, official, version-pinned scanners into a SAFE-managed directory; no sudo, global installs, Homebrew changes, paid services or model inference; 2 GiB budget (used about 0.8 GiB) |
 | D3 | Models and billing | **Decided 2026-12-02 (M4 assignment):**<br>• configurable provider, model and effort per phase;<br>• preferences: Opus 5.5 High standard review; Fable 5.2 High deep review; Fable 5.2 High/Extra High complex reasoning and dynamic work; separately configurable challenge model;<br>• default additional metered authorization **USD 0**, with per-assessment and monthly budgets, request limits, estimates, bounded retries, a ledger and checkpoints;<br>• no live probes, paid inference or account changes during M4;<br>• no silent model or paid fallback (ADR-0023) |
-| D5 | Provider integration | **M4 assignment:**<br>• provider-independent engine: fake, manual, optional unmodified local Claude Code, optional API;<br>• fake and manual operational;<br>• real inference disabled pending authorization;<br>• no approval claim and no credential handling (ADR-0022).<br>**Open at the M4 gate:** whether to enable `claude_code` or `anthropic_api`, and with which authorization |
+| D5 | Provider integration | **M4 assignment:**<br>• provider-independent engine: fake, manual, optional unmodified local Claude Code, optional API;<br>• fake and manual operational;<br>• real inference disabled pending authorization;<br>• no approval claim and no credential handling (ADR-0022).<br>**Open at the M8 readiness gate:** documentation reviewed and a bounded plan prepared (docs/m8-ai-provider-review.md); decision package docs/m8-owner-decision-package.md. Live AI disabled, metered USD 0 |
 | D7 | Runtime web-testing tools | **Authorized 2026-12-02 (M6 assignment):** Playwright, one suitable browser and OWASP ZAP; official, version-pinned, integrity-verified, SAFE-managed or project-local; container execution preferred; combined budget 3 GiB (used ≈ 2.95 GB); no global Docker settings, global packages, `sudo`, paid services or additional browsers; no macOS VM download |
 | D8 | Visual design | **Decided 2026-12-03:** AC-M6-07 satisfied; current visual design acceptable for v1.0 development; aesthetic refinements deferred until after v1.0; functional, accessibility, security and usability improvements continue |
 | D6 | Publication | **Authorized 2026-12-03 (M7 assignment):** create the public repository `audiophreak/safe` after the disclosure failure is resolved and publication validation passes. Push `main` and its reviewed history and later validated M7 commits. Hosted CI may use the December Actions allocation. No formal v1.0 release |
@@ -197,6 +199,23 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-03 | M7 | **At the acceptance gate** (final report) |
 | 2026-12-03 | Script-output standard | `tools/runlog.py` + `tools/runlog.sh`: private full log, redacted upload-safe report and JSON summary under `~/SecurityAssessments/planning/validation-logs/`. Exit status, interruption, redaction and permissions tested (`tests/test_runlog.py`, 11 tests). `~/Claude/safe-m1…m6` scripts retrofitted; `safe-m6-validate.sh` v2 |
 
+## M8 progress ledger
+
+| Date | Step | Result |
+|---|---|---|
+| 2026-12-03 | M8 assignment received (first paste truncated; work started only after the complete text with END OF ASSIGNMENT) | M7 accepted; M8 authorized; M9 and v1.0 publication not authorized |
+| 2026-12-03 | Baseline reproduced on `cadd6d9` (tree `80895f3`, clean) | 822 passed, 0 failed, 0 skipped; results `validation-logs/safe-m7-validate-20261203T225226Z-216c45/` |
+| 2026-12-03 | R-48 | Narrow conditional acceptance recorded (`docs/risk-acceptances/R-48.json`, ADR-0035); excluded conditions tested independently (`tests/test_m8_r48.py`); R-44 mitigation retained |
+| 2026-12-03 | AC-M3-11 | Baselines 1.2.0 implement every review change (change matrix); SIGN-1 and NET-1 downgraded to partial; PROC-4, PROC-5 and SH-10 added; SIGN-3 (Mach-O filetype) and LA-2 (`-c` anywhere, `Program`) checks corrected; 1.1.0 archived and reproducible (ADR-0034) |
+| 2026-12-03 | TOOL-05 | `osv-os` (OS packages in root filesystems and OCI layouts, offline distribution databases) and `semgrep-iac` (Dockerfile/Compose/Kubernetes/Terraform; SAFE Compose rules); Grype evaluated and removed (3.5 GiB). Storage 1.9 GB of 3 GiB (ADR-0033). Found and fixed: excluded phases recorded an availability value the database refused (runner crash) |
+| 2026-12-03 | Detection evaluation (held-out set v1) | Deterministic recall 22/22; all items 22/23 (IDOR logic flaw missed, expected); precision 0.859; reproducible; hardened fixture 0 confirmed High/Critical, 2 suspected (real advisories for pinned versions). Real-model metrics not measured |
+| 2026-12-03 | Campaigns | Failure/recovery: 131 scenarios, 0 inconsistent states. Authorization: 8,960 decisions, 0 above the effective ceiling. Gate properties: 2,000 combinations; CONDITIONAL GO never conceals a mandatory verification gap; NO-GO precedence holds |
+| 2026-12-03 | Containment | Enforcement probe: scanners run only if the kernel denies out-of-profile writes, reads and network; a non-enforcing `sandbox-exec` stand-in disables static assessments (fail closed). Alternatives evaluated (docs/sandbox-alternatives.md) |
+| 2026-12-03 | Self-assessment (first run on `cadd6d9`) | Confirmed defect: Semgrep rule ids carried the local tools path (home directory and username) into findings and reports → fixed (`normalize_rule_id`, regression tests). Dynamic SQL column names hardened (`store.db.columns`). Details: docs/m8-self-assessment.md (public summary; findings stay private) |
+| 2026-12-03 | Console | UI-02 implemented (architecture preview from file names, profile and baseline selection pinned at creation). WCAG 2.2 AA audit: 6 defect classes found and fixed; 48/48 page states 0 axe violations; keyboard/focus/reflow checks pass |
+| 2026-12-03 | Release dry run | `tools/release_dryrun.py`: reproducible double build, contents, artifact disclosure, SHA256SUMS, clean install + self-test, secure defaults, upgrade from `bf529ba` with migration backup, rollback (old build refuses the newer database; restoring the backup works), Syft SBOM, local provenance. Third-party notices generated (`THIRD_PARTY_NOTICES.md`). CI job `release-dry-run` publishes nothing |
+| 2026-12-03 | D3/D5 | Provider documentation reviewed (docs/m8-ai-provider-review.md); live-validation plan with caps; consolidated owner decision package (AI + VM). No inference, probe or paid request made |
+
 ## Verified facts (2026-12-01)
 
 - Development host: macOS 27 on Apple silicon; Python 3.14.10; SQLite 3.54.1; uv 0.13.10; git present;
@@ -214,7 +233,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 ## Resumption instructions
 
-1. Read this file, then `docs/m7-implementation.md`, `docs/m6-implementation.md`, `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
+1. Read this file, then `docs/m8-implementation.md`, `docs/m8-owner-decision-package.md`, `docs/m7-implementation.md`, `docs/m6-implementation.md`, `docs/m5-implementation.md`, `docs/m4-implementation.md`, `docs/m3-implementation.md`, `docs/m2-implementation.md`, `docs/known-limitations.md`,
    `docs/milestone-roadmap.md` and `docs/acceptance-criteria.md`.
 2. Do not start a milestone whose gate is not recorded as owner-approved in "Gate approvals".
 3. Validate locally before changing anything: commands in `docs/development.md`.

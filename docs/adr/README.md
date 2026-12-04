@@ -34,5 +34,9 @@
 | [ADR-0030](0030-release-gate-and-risk-acceptance.md) | Deterministic release gate, auditable risk acceptance, owner-only governance | Accepted for M7 |
 | [ADR-0031](0031-relay-local-access-control.md) | Relay local access control (R-48) | Accepted for M7 |
 | [ADR-0032](0032-git-history-secret-scanning.md) | Git-history secret scanning without executing target-controlled content | Accepted for M7 |
+| [ADR-0033](0033-container-and-iac-scanning.md) | Container image, OS package and infrastructure-as-code scanning (TOOL-05) | Accepted for M8 |
+| [ADR-0034](0034-catalog-versioning-and-archive.md) | Versioned SAFE-authored baselines with an archive of historical descriptors | Accepted for M8 |
+| [ADR-0035](0035-r48-conditional-acceptance.md) | Narrow conditional acceptance of residual risk R-48 | Accepted for M8 |
+| [ADR-0036](0036-detection-evaluation-and-fail-closed-containment.md) | Held-out detection evaluation and verified (fail-closed) scanner containment | Accepted for M8 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.

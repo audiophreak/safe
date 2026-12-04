@@ -1,0 +1,64 @@
+# SAFE Console: WCAG 2.2 Level AA audit (M8, UI-10)
+
+- **Date:** 2026-12-03.
+- **Scope:** the real production export served by `safe serve`: all 12 routes, populated with synthetic data.
+- **Not in scope:** visual redesign. The owner accepted the visual design for v1.0 development (D8).
+- **Not a certification:** this is an audit statement, not a conformance claim by a third party.
+
+## Method
+
+1. **Automated** (`tests/test_m8_wcag.py::test_console_wcag22_aa_automated`).
+   - Tool: axe-core 4.14.1, the version pinned in `console/package-lock.json`.
+   - Rule tags: `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`.
+   - Coverage: every route, light and dark colour schemes, viewport widths 1280 and 320 CSS px, giving 48
+     page states.
+   - Results go to `m8-wcag-axe.json` in the validation log directory.
+2. **Scripted manual checks** (`test_console_keyboard_focus_and_reflow`). On every route at 1280 and 320 px:
+   - 2.4.1: the first Tab reaches a working "Skip to main content" link;
+   - 2.1.1, 2.1.2: Tab moves through at least 5 controls without a trap;
+   - 2.4.7: every focused element has a visible focus indicator;
+   - 2.4.11: no focused element is outside the viewport or covered by another element;
+   - 1.4.10: no horizontal page scrolling at 320 px;
+   - 3.1.1: `lang="en"`.
+3. **Manual review** of the source and the rendered pages for criteria that automation cannot decide. Results
+   are below.
+
+## Defects found and fixed (no redesign)
+
+| Finding (axe rule / SC) | Pages | Fix |
+|---|---|---|
+| `color-contrast` (1.4.3): light-mode status badge text (ok, warn, bad, info) and muted text below 4.5:1 on tinted backgrounds | 20 page states | Darkened the light-mode `--ok`, `--warn`, `--destructive`, `--info` and `--muted-foreground` tokens; hues unchanged |
+| `dlitem` (1.3.1): key–value rows rendered `<dt>`/`<dd>` outside a `<dl>` | 28 | `Kv` now renders a `<dl>` |
+| `scrollable-region-focusable` (2.1.1): wide tables at 320 px scroll but could not be reached by keyboard | 6 | Table scroll containers are focusable (`tabIndex=0`) |
+| `target-size` (2.5.8): stacked checkboxes closer than 24 px | 2 | Checkboxes and radios get a 16 px box with 4 px spacing (spacing exception) |
+| 1.4.10 reflow: cards and fieldsets forced the page to 505 px at 320 px | 2 | Cards and grid items may shrink (`min-w-0`); fieldsets no longer use `min-inline-size: min-content` |
+| 2.4.1 bypass blocks: no skip link (landmarks only) | all | "Skip to main content" link; `<main id="main">` |
+
+**After the fixes:** 48/48 page states have 0 axe violations, and every scripted check passes.
+
+## Manual criteria (review result)
+
+| SC | Result | Basis |
+|---|---|---|
+| 1.1.1 Non-text content | Pass | Icons are decorative next to text labels; icon-only buttons have `aria-label` (theme toggle) |
+| 1.3.1 Info and relationships | Pass | Headings per card, labelled form fields (`Field`/`htmlFor`), fieldsets with legends, table headers, landmarks |
+| 1.4.1 Use of colour | Pass | Badges carry text ("runs", "not tested", "NO-GO"), not colour alone |
+| 1.4.4 Resize text / 1.4.12 Text spacing | Pass (reviewed) | Relative units throughout, and no fixed-height text containers except scrollable lists. Not separately automated |
+| 1.4.13 Content on hover | Pass | Only native `title` tooltips; no custom hover content |
+| 2.2.1 Timing adjustable | Pass | No time limits on user input. Launch links are one-time sign-in tokens, not page timeouts |
+| 2.4.2 Page titled / 2.4.6 Headings | Pass | One `h1` per page, card headings `h2` |
+| 2.4.3 Focus order | Pass | DOM order matches visual order (scripted Tab walk) |
+| 2.5.3 Label in name | Pass | Visible labels are the accessible names (E2E tests select by label) |
+| 2.5.7 Dragging movements | N/A | No drag interactions |
+| 3.2.6 Consistent help | Pass | No help mechanism. Navigation is identical on every page |
+| 3.3.1 Error identification / 3.3.3 Suggestion | Pass | Backend errors shown as text notices with code and message |
+| 3.3.7 Redundant entry | Pass | The wizard keeps entered values while reviewing the plan |
+| 3.3.8 Accessible authentication | Pass | Sign-in uses a one-time link from `safe open`. No password, puzzle or memory test |
+| 4.1.2 Name, role, value | Pass | Native controls. Status messages use text |
+| 4.1.3 Status messages | **Partial** | Notices are visible text but not `role="status"` live regions, so screen readers are not told of asynchronous updates (plan computed, export saved). Recorded for the next console iteration |
+
+## Not tested
+
+- No assistive-technology session (VoiceOver) and no testing by users with disabilities.
+- No Windows high-contrast or forced-colours mode.
+- No 200 % browser zoom other than the 320 px reflow check, which is equivalent to 400 % at 1280 px.

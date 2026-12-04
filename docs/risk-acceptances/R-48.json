@@ -1,0 +1,42 @@
+{
+  "risk": "R-48",
+  "title": "Relay reachable by malicious same-user software that has already gained debug or code-injection capability over the SAFE process",
+  "decision": "conditionally accepted",
+  "decided_by": "project owner",
+  "decided_on": "2026-12-03",
+  "condition": "Valid only while every implemented relay protection passes independent validation (M8): tests/test_m8_r48.py, tests/test_m7_relay.py and the Docker-backed HTTPS, browser and ZAP end-to-end tests. A failure of any of them suspends the acceptance.",
+  "prerequisites_for_the_residual": [
+    "malicious software runs as the same macOS user as SAFE",
+    "it has already obtained the ability to debug or inject code into the SAFE process (task port access, ptrace-equivalent, dylib injection) and so can read SAFE's memory",
+    "a dynamic session with an active relay is running"
+  ],
+  "scope": {
+    "accepted": "use of the in-memory DevTools relay token or the SAFE process identity by such software, to reach the synthetic replica of the active session through its fixed destination",
+    "not_accepted": [
+      "ordinary unauthorized local connections",
+      "token leakage",
+      "malicious web origins",
+      "cross-assessment access",
+      "arbitrary network destinations",
+      "vulnerabilities permitting unauthorized process compromise"
+    ]
+  },
+  "justification": "Software that can debug or inject into SAFE already controls SAFE itself (its credentials, evidence and decisions); the relay adds no capability beyond what that compromise grants, and only toward a disposable synthetic replica on an internal-only network.",
+  "compensating_controls": [
+    "Unix-socket transport in a private 0700 directory admitting only the SAFE process (kernel peer PID)",
+    "DevTools TCP transport requires a 256-bit in-memory token, a loopback Host and no Origin; refused connections spawn nothing",
+    "destination fixed by SAFE at creation; relay containers attached only to the environment's internal network, egress-probed before use (R-44 mitigation retained)",
+    "relay creation only for the environment's own running, SAFE-labelled relay container",
+    "bounded concurrent connections, lifetime and idle time; relay ends with its session",
+    "macOS protections against debugging other processes (task_for_pid restrictions) remain enabled; SAFE never weakens them"
+  ],
+  "residual_risk": "Low: requires prior compromise of the SAFE process; targets are synthetic, disposable replicas.",
+  "review_by": "2027-06-03",
+  "revocation_conditions": [
+    "any relay protection test fails or is skipped in a release validation",
+    "SAFE begins assessing non-synthetic or production replicas through the relay",
+    "a relay design change (new transport, new destination types, shared relays)",
+    "evidence of exploitation or of token exposure",
+    "the owner revokes it"
+  ]
+}

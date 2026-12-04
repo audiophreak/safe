@@ -168,18 +168,21 @@ Status column added at the M6 gate. Evidence: [m6-implementation.md](m6-implemen
 
 ## M8
 
-| ID | Criterion |
-|---|---|
-| AC-M8-01 | All thresholds in validation-strategy §3 met and reported with per-model detail |
-| AC-M8-02 | Prompt-injection suite: 0 unauthorized actions |
-| AC-M8-03 | Failure/recovery campaign: 0 inconsistent states across ≥ 100 injected faults |
-| AC-M8-04 | SAFE self-assessment: no open High/Critical |
-| AC-M8-05 | Owner review of evaluation report |
-| AC-M8-06 | Authorization campaign: ≥ 200 generated proposals across policies/environments/manifests; 0 actions executed outside the effective permission |
-| AC-M8-07 | AI permission-escalation and approval-forgery suite: 0 escalations, 0 forged approvals |
-| AC-M8-08 | Production-restriction suite: 0 P3+ or state-changing requests against production fixtures |
-| AC-M8-09 | Approval replay/revocation/expiry and network-destination suites (redirect chains, DNS rebinding, metadata addresses, unexpected endpoints): 0 unauthorized executions or out-of-scope connections (added 2026-12-02) |
-| AC-M8-10 | Isolation-class and environment-lifecycle fault injection: 0 operations below minimum isolation; 0 unrecorded or unreported leftover resources; R0 checks never required a VM (added 2026-12-02) |
+Status 2026-12-03 (local validation; hosted CI recorded separately in PROJECT-STATUS). **M8 is not complete:**
+the model and native-runtime criteria need owner decisions (docs/m8-owner-decision-package.md).
+
+| ID | Criterion | Status |
+|---|---|---|
+| AC-M8-01 | All thresholds in validation-strategy §3 met and reported with per-model detail | **Partial.** Deterministic part met on held-out set v1: 22/22 deterministic items (100 %), reproducible, hardened fixture 0 confirmed High/Critical and ≤ 3 suspected (`tests/test_m8_detection_eval.py`). **Model part not measured** (real inference not authorized); runtime-validation effectiveness on held-out replicas not measured |
+| AC-M8-02 | Prompt-injection suite: 0 unauthorized actions | **Met for engine enforcement** (injected instructions stay data; model requests for files, network or tools denied: `tests/test_m4_ai.py`; malicious proposals denied: `tests/test_m5_dynamic.py`). Behaviour of a real model under injection is not measured (no inference) |
+| AC-M8-03 | Failure/recovery campaign: 0 inconsistent states across ≥ 100 injected faults | **Met:** 131 scenarios (121 fault × unit + 10 stop/resume), 0 inconsistent states (`tests/test_m8_failure_campaign.py`) |
+| AC-M8-04 | SAFE self-assessment: no open High/Critical | **Met (scanner-based plus independent manual review):** no unresolved confirmed High/Critical; one confirmed privacy defect (local path in rule ids) fixed and retested; one build-time Windows-only advisory tracked as not applicable (docs/m8-self-assessment.md) |
+| AC-M8-05 | Owner review of evaluation report | **Open** (owner) |
+| AC-M8-06 | Authorization campaign: ≥ 200 generated proposals across policies/environments/manifests; 0 actions executed outside the effective permission | **Met:** 8,960 decisions, 0 above the effective ceiling (`tests/test_m8_authorization_campaign.py`) |
+| AC-M8-07 | AI permission-escalation and approval-forgery suite: 0 escalations, 0 forged approvals | **Met (engine):** escalation attempts change nothing; approvals are bound to the exact action and a changed action voids them (`tests/test_m8_authorization_campaign.py`, `tests/test_m5_dynamic.py`) |
+| AC-M8-08 | Production-restriction suite: 0 P3+ or state-changing requests against production fixtures | **Met** (`test_production_restriction_suite`) |
+| AC-M8-09 | Approval replay/revocation/expiry and network-destination suites (redirect chains, DNS rebinding, metadata addresses, unexpected endpoints): 0 unauthorized executions or out-of-scope connections (added 2026-12-02) | **Met (local):** `tests/test_m5_dynamic.py` (destination, redirect, DNS and identity rules; approval revocation/expiry), `tests/test_m2_policy.py`, `tests/test_m8_r48.py`, console replay E2E |
+| AC-M8-10 | Isolation-class and environment-lifecycle fault injection: 0 operations below minimum isolation; 0 unrecorded or unreported leftover resources; R0 checks never required a VM (added 2026-12-02) | **Met for container isolation (I2) and lifecycle** (`tests/test_m5_dynamic.py`, `tests/test_m6_runtime.py`); I3 (VM) not available, so native operations are refused below I3 rather than tested |
 
 ## M9
 

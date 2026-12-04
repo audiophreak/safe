@@ -38,6 +38,21 @@ the tools are reported unavailable until reinstalled.
 | SARIF 2.1.0 JSON Schema (errata 01) | 2.1.0-errata01 | OASIS | `docs.oasis-open.org` | none published; SHA-256 recorded |
 | OSV offline databases (PyPI, npm, Go, crates.io) | snapshot `20261202T204853Z` | CC-BY-4.0 (OSV data) | `osv-vulnerabilities.storage.googleapis.com` | MD5 from the storage service's `x-goog-hash` verified; snapshot SHA-256 `63b08214…2765` recorded and bound to each scan's inputs |
 
+| OSV offline databases for distribution packages (Alpine, Debian, Ubuntu) (M8, TOOL-05) | snapshot `20261203T225825Z` | CC-BY-4.0 (OSV data) | `osv-vulnerabilities.storage.googleapis.com` | as above; ≈ 987 MB |
+| Semgrep community IaC rules (`dockerfile/`, `terraform/`, `yaml/docker-compose/`, `yaml/kubernetes/`) (M8) | commit `311ca4e9` (same pinned archive) | Semgrep Rules License v1.0 (local use) | `codeload.github.com` tarball | same SHA-256 as the community rules |
+| SAFE Compose rules (M8) | in this repository | Apache-2.0 | `scanners/rules_iac/safe-compose.yaml` | part of SAFE |
+
+**M8 adapters.**
+- `osv-os`: SAFE's own OS-package parser, then the pinned OSV-Scanner on a CycloneDX SBOM, offline, inside
+  Seatbelt.
+- `semgrep-iac`: the pinned Semgrep with the IaC rule subset.
+
+**Evaluated and not adopted** (ADR-0033):
+- Grype: database ≈ 3.5 GiB, over the budget;
+- Trivy: online database updates by default, and a duplicate matcher.
+
+**Storage after M8:** the tools directory uses ≈ 1.9 GB of the 3 GiB budget.
+
 The OSV snapshot is mutable intelligence, by design. Every scanner run records the snapshot it
 used, so results are reproducible against that snapshot. Re-running `safe tools install osv-db`
 adds a newer snapshot; it never edits an old one.

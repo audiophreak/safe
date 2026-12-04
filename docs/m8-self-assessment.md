@@ -1,0 +1,84 @@
+# M8 SAFE self-assessment (AC-M8-04): method, counts and dispositions
+
+This public summary contains counts and finding classes only. Finding details, evidence and the triage
+record stay in the owner's private assessment directory, `~/SecurityAssessments/planning/m8-self-assessment/`,
+and are never committed.
+
+## Scope
+
+- **Assessed:** SAFE's own repository at a pinned commit (`git_revision`, immutable snapshot), in an isolated
+  SAFE home with synthetic data only.
+- **Not assessed:** no other application.
+
+## Method
+
+SAFE's output is **not** the sole authority. Two independent methods were applied.
+
+1. **SAFE static assessment:** Standard depth, all static disciplines, sandboxed deterministic scanners:
+   - Semgrep, Bandit, ShellCheck, Gitleaks (tree and history);
+   - OSV-Scanner with offline databases, `osv-os`, `semgrep-iac`;
+   - SAFE native checks and Syft.
+
+   Then the report, `safe verify` and the release decision under the default policy.
+2. **Independent review**, not derived from SAFE's output:
+   - **Manual trust-boundary review** of every place where untrusted input crosses into a privileged
+     operation:
+     - target paths and snapshots;
+     - subprocess construction;
+     - SQL construction;
+     - console API inputs;
+     - relay admission;
+     - report rendering;
+     - provider environment.
+   - **Abuse-case tests run against the real engine:**
+     - the M8 failure, authorization and gate-property campaigns;
+     - the R-48 excluded conditions;
+     - the console XSS and CSP suites;
+     - the sandbox enforcement probe.
+   - **Each scanner finding of High or Critical severity** was triaged by reading the code at the reported
+     location.
+
+## First run (commit `cadd6d9`, 2026-12-03)
+
+| | Count |
+|---|---|
+| Findings | 2,188 |
+| Source-confirmed low | 1 |
+| Suspected critical | 1 |
+| Suspected high | 201 |
+| Suspected medium | 169 |
+| Suspected low | 1,816 |
+| Release decision | INSUFFICIENT EVIDENCE (no verified coverage of a policy baseline; expected for a static-only run) |
+| Evidence integrity (`safe verify`) | verified |
+| Scanner outcomes | all succeeded. Semgrep partial (one rule-parse error, reported). `osv-os` UNSUPPORTED (no OS image in the repository, correct) |
+
+## Triage of High and Critical findings
+
+| Class (count) | Disposition | Reason |
+|---|---|---|
+| Rule ids carry the local tools path, including the home directory and username (all Semgrep community findings) | **Confirmed defect: fixed and retested** | Privacy defect in SAFE's normalization: findings, SARIF and reports exposed a local path. `normalize_rule_id` keeps only the rule's own id. Unit test, plus an assertion over real-scanner output (`test_m8_detection_eval`) |
+| Dependency advisory in the console build toolchain (1 critical) | Not applicable to SAFE's product; tracked (R-59) | Windows-only command injection in a build-time package. It is not part of the shipped console export. The fixed version is adopted after the two-week dependency buffer |
+| SQL string construction (25) | False positive; hardened | Column names come from internal constants, and values are bound parameters. Defence in depth: `store.db.columns()` now validates every dynamic column name |
+| Subprocess "command injection" (43) | False positive | Every call uses an argument list, never `shell=True` (project rule, test-enforced) |
+| `time.sleep` left in code (40) | False positive | Deliberate backoff and poll intervals |
+| Route functions "defined but never used" (≈ 30) | False positive | FastAPI registers them via decorators |
+| Python 3.7 compatibility of `importlib.resources` (6) | False positive | SAFE requires Python ≥ 3.13 |
+| XML parsing without `defusedxml` (2) | Accepted design (known limitation 10c) | DTD and entity declarations are refused before parsing; expat does not resolve external entities |
+| Minified console JavaScript (6) | False positive | Patterns inside compiled framework code (template-string and NaN idioms) |
+| `return` inside `__init__`, unclosed file object (4) | False positive | Nested functions inside `__init__`; a long-lived log file closed on exit |
+
+**Result:**
+- no unresolved confirmed Critical or High finding;
+- one confirmed defect, fixed and retested;
+- one advisory tracked as not applicable.
+
+## Retest
+
+The consolidated M8 validation reruns the self-assessment on the committed M8 tree. Its counts are recorded in
+PROJECT-STATUS. The rule-id defect is retested by unit and real-scanner tests on every validation.
+
+## Limitations
+
+- Static analysis and code review only. SAFE's runtime surfaces (console, relay) are covered by the existing
+  E2E and abuse-case suites, not by a dynamic scan of SAFE itself.
+- Real-model review of SAFE was not performed (no authorized inference).
