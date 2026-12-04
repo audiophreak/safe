@@ -144,6 +144,82 @@ Run `bash ~/Claude/safe-m8-stage-a.sh`. Its report has two separate lines:
 """
 
 
+def add_negative_control_v2(home: Path, state: dict[str, Any], provider: str = "manual") -> list[str]:
+    """Add the separately versioned negative control (tests/ai_eval_negative_control_v2.py) to an existing home.
+
+    Idempotent: a target already in the state is skipped. Corpus v1's ``svc-delta`` and its results are untouched.
+    The new session uses the same depth (Deep), routes and catalogs as the v1 control, so the measurements compare.
+    """
+    from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2, materialize
+    from tests.ai_eval_negative_control_v2 import provenance as control_provenance
+
+    from safe_framework.ai import session as S
+    from safe_framework.ai.disclosure import TargetAIPolicy, set_policy
+    from safe_framework.engine import controller
+    from safe_framework.policy.targets import get_target, register_target
+    from safe_framework.errors import NotFound
+    from safe_framework.standards.store import CatalogSelection, CatalogStore
+
+    have = {s["target"] for s in state["sessions"]}
+    todo = [n for n in NEGATIVE_CONTROL_V2 if n not in have]
+    if not todo:
+        return []
+    engine = controller.open_engine()
+    conn = engine.conn()
+    try:
+        imported = {str(c["catalog_id"]) for c in CatalogStore.list(conn)}
+    finally:
+        conn.close()
+    catalogs = [CatalogSelection(c) for c in ("owasp-asvs", "mitre-cwe") if c in imported]
+    root = home / "targets"
+    paths = (
+        {n: p for n, p in materialize(root).items() if n in todo}
+        if not all((root / n).exists() for n in todo)
+        else {n: root / n for n in todo}
+    )
+    added = []
+    for name, path in paths.items():
+        conn = engine.conn()
+        try:
+            try:
+                get_target(conn, name)
+            except NotFound:
+                register_target(conn, engine.layout, str(path), name, attested=True, ai_allowed=True)
+                t = get_target(conn, name)
+                set_policy(
+                    conn, t.id, TargetAIPolicy(mode="public_code"), actor="owner (stage A, synthetic control v2)"
+                )
+        finally:
+            conn.close()
+        row, _ = controller.create_assessment(
+            engine,
+            name,
+            "deep",
+            simulate=False,
+            static=True,
+            catalogs=catalogs,
+            idempotency_key=f"m8-live-{provider}-{name}-deep",
+        )
+        controller.start_assessment(engine, row["id"], foreground=True)
+        controller.run_foreground(engine, row["id"])
+        st = S.start_session(engine, str(row["id"]), provider=provider, depth="deep")
+        S.approve_session(
+            engine, st["session_id"], st["manifest_sha256"], actor=f"owner (M8 live evaluation, {provider})"
+        )
+        state["sessions"].append(
+            {
+                "target": name,
+                "depth": "deep",
+                "assessment": str(row["id"]),
+                "session": st["session_id"],
+                "added": "negative control v2 (owner decision 2026-12-04)",
+            }
+        )
+        added.append(name)
+    state["negative_control_v2"] = control_provenance()
+    return added
+
+
 def _request_md(n: int, req: dict[str, Any], target: str, depth: str) -> str:
     model = str(req["requested_model"])
     name = MODEL_NAMES.get(model, model)
@@ -222,9 +298,12 @@ def _operator(work: Path) -> dict[str, Any]:
 def _check_fixtures(home: Path) -> list[str]:
     """The materialised targets still match the corpus (nothing edited since setup)."""
     from tests.ai_eval_corpus import repos
+    from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2
 
     problems = []
-    for name, files in repos().items():
+    for name, files in {**repos(), **NEGATIVE_CONTROL_V2}.items():
+        if not (home / "targets" / name).exists():
+            continue  # not (yet) part of this home
         root = home / "targets" / name
         on_disk = {
             p.relative_to(root).as_posix()
@@ -310,6 +389,10 @@ def step(home: Path) -> int:
     if fixture_problems:
         outcome("BLOCKED", "the corpus fixtures were changed after setup; results would not be comparable")
         return 2
+    added = add_negative_control_v2(home, state)
+    if added:
+        state_file.write_text(json.dumps(state, indent=1))
+        print(f"added the separately versioned negative control: {', '.join(added)} (Deep, same routes and catalogs)")
     observed = observe(work)
     (work / "observed-metadata.json").write_text(json.dumps(observed, indent=1) + "\n")
     (work / "observed-metadata.json").chmod(0o600)
@@ -336,6 +419,11 @@ def step(home: Path) -> int:
             exp = next(e for e in state["exports"] if e["n"] == n)
             obs = observed["requests"].get(f"{n:03d}")
             resp, why, nn = _declare(n, exp, work, obs, op)
+            if why == "not answered yet":
+                why = (
+                    f"not answered yet: {MODEL_NAMES.get(str(exp['model']), exp['model'])} at {exp['effort']} "
+                    f"({exp['phase']})"
+                )
             notes += nn
             if why:
                 waiting[f"request-{n:03d}.md"] = why

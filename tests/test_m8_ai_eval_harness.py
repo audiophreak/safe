@@ -39,6 +39,20 @@ def test_fixtures_leak_no_ground_truth() -> None:
             assert not hits, (name, rel, hits)
 
 
+def test_negative_control_v2_is_neutral_separate_and_reviewed() -> None:
+    from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2, REVIEW
+    from tests.ai_eval_negative_control_v2 import provenance as control_provenance
+
+    assert set(NEGATIVE_CONTROL_V2).isdisjoint(repos())  # corpus v1 (and svc-delta) unchanged
+    for name, files in NEGATIVE_CONTROL_V2.items():
+        assert re.fullmatch(r"svc-[a-z]+", name)
+        for rel, text in files.items():
+            assert not LEAKS.findall(text), (name, rel)
+            assert "hardened" not in text.lower() and "negative" not in text.lower()
+    assert len(REVIEW) >= 20 and control_provenance()["review_rows"] == len(REVIEW)
+    assert provenance()["content_sha256"]["svc-delta"]  # the defective v1 control stays in corpus v1
+
+
 def test_ground_truth_is_complete_and_versioned() -> None:
     gt = ground_truth()
     assert len(gt) == len(VISIBLE) + len(HELD_OUT) == 26

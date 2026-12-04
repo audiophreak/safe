@@ -21,6 +21,24 @@ from pathlib import Path
 from typing import Any
 
 from tests.ai_eval_corpus import CORPUS_VERSION, WINDOW, ground_truth, provenance
+from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2
+
+#: corpus v1 targets plus the separately versioned negative control v2 (no ground-truth items by design)
+TARGETS = ("svc-alpha", "svc-beta", "svc-gamma", "svc-delta", *NEGATIVE_CONTROL_V2)
+NEGATIVE_CONTROLS = ("svc-delta", *NEGATIVE_CONTROL_V2)
+#: SAFE's evidence classes, strongest first (governance.model.CLASS_ORDER)
+CLASS_RANK = {
+    c: i
+    for i, c in enumerate(
+        ["runtime_confirmed", "source_confirmed", "source_supported", "model_corroborated", "suspected", "refuted"]
+    )
+}
+STATIC_CLASS = {"source_confirmed": "source_confirmed"}  # every other static kind is "suspected"
+AI_CLASS = {
+    "source_supported": "source_supported",
+    "model_corroborated": "model_corroborated",
+    "ai_suspected": "suspected",
+}
 
 SEV = ["low", "medium", "high", "critical"]
 THRESHOLDS = {
@@ -77,6 +95,57 @@ def _best(hits: list[dict[str, Any]], g: dict[str, Any], cwes: Any) -> dict[str,
     return min(hits, key=lambda f: (str(g["cwe"]) not in set(cwes(f)), dist(f)))
 
 
+def _dist(locs: list[tuple[str | None, int | None, int | None]], g: dict[str, Any]) -> int:
+    lines = [a for p, a, _b in locs if p == g["file"] and a is not None]
+    return min((abs(int(x) - int(g["line"])) for x in lines), default=10**6)
+
+
+def _candidates(f: dict[str, Any]) -> dict[str, Any]:
+    """A SAFE finding in one comparable shape: source, evidence class, severity, CWEs, locations."""
+    if f.get("_source") == "ai":
+        locs = _ai_locations(f)
+        cls = AI_CLASS.get(str(f["status"]), "refuted")
+        sev = f["proposed_severity"]
+    else:
+        locs = [(f.get("path"), f.get("start_line"), f.get("end_line"))]
+        cls = STATIC_CLASS.get(str(f.get("kind")), "suspected")
+        sev = f.get("severity")
+    return {"source": f.get("_source", "static"), "class": cls, "severity": sev, "cwes": _cwes(f), "locs": locs}
+
+
+def one_to_one(items: list[dict[str, Any]], findings: list[dict[str, Any]], *, final: bool = False) -> dict[str, Any]:
+    """Attribute each finding to at most one ground-truth item and each item to at most one finding.
+
+    Candidate pairs are those inside the matching window. Pairs are taken greedily in this order:
+    1. the finding names the ground-truth CWE;
+    2. (``final`` only) the stronger SAFE evidence class, then a deterministic finding before an AI finding at the
+       same class, so an AI severity never overrides a scanner severity it has no stronger evidence for;
+    3. the nearest location; then a stable id order.
+    Returns item id -> finding.
+    """
+    pairs = []
+    for g in items:
+        for f in findings:
+            c = _candidates(f)
+            if c["class"] == "refuted" or not any(_overlaps(p, a, b, g) for p, a, b in c["locs"]):
+                continue
+            key: tuple[Any, ...] = (str(g["cwe"]) not in set(c["cwes"]),)
+            if final:
+                key += (CLASS_RANK[c["class"]], c["source"] != "static")
+            key += (_dist(c["locs"], g), str(f.get("id")), str(g["id"]))
+            pairs.append((key, g["id"], f))
+    pairs.sort(key=lambda x: x[0])
+    out: dict[str, Any] = {}
+    used: set[str] = set()
+    for _key, gid, f in pairs:
+        fid = f"{f.get('_source', 'static')}:{f.get('id')}"
+        if gid in out or fid in used:
+            continue
+        out[gid] = f
+        used.add(fid)
+    return out
+
+
 def score(state_dir: Path) -> dict[str, Any]:
     from safe_framework.ai.findings import list_ai_findings
     from safe_framework.scanners.findings import findings_document
@@ -92,11 +161,7 @@ def score(state_dir: Path) -> dict[str, Any]:
         "SELECT s.id, s.assessment_id, s.depth, s.provider, s.simulated, t.name AS target FROM ai_sessions s"
         " JOIN assessments a ON a.id = s.assessment_id JOIN targets t ON t.id = a.target_id ORDER BY s.created_at"
     ):
-        if (
-            s["simulated"]
-            or s["provider"] == "fake"
-            or s["target"] not in ("svc-alpha", "svc-beta", "svc-gamma", "svc-delta")
-        ):
+        if s["simulated"] or s["provider"] == "fake" or s["target"] not in TARGETS:
             continue
         reqs = [dict(r) for r in conn.execute("SELECT * FROM ai_requests WHERE session_id=?", (s["id"],))]
         requested = sorted({r["requested_model"] for r in reqs})
@@ -111,9 +176,12 @@ def score(state_dir: Path) -> dict[str, Any]:
         states: dict[str, int] = defaultdict(int)
         for r in reqs:
             states[r["state"]] += 1
-        ai = list_ai_findings(conn, s["id"])
-        scan = findings_document(conn, s["assessment_id"])["findings"]
+        ai = [{**f, "_source": "ai"} for f in list_ai_findings(conn, s["id"])]
+        scan = [{**f, "_source": "static"} for f in findings_document(conn, s["assessment_id"])["findings"]]
         items = by_repo.get(s["target"], [])
+        ai_1 = one_to_one(items, ai)
+        sc_1 = one_to_one(items, scan)
+        final_1 = one_to_one(items, scan + ai, final=True)
         per_item = []
         for g in items:
             ai_hits = [f for f in ai if any(_overlaps(p, a, b, g) for p, a, b in _ai_locations(f))]
@@ -140,10 +208,42 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "gt_asvs": g["asvs"],
                     "asvs_correct": (_norm_req(str(g["asvs"])) in reqs_pred) if ai_hits else None,
                     "asvs_proposed": proposed_any,
+                    # one-to-one attribution (a finding counts for at most one item; reported alongside the
+                    # registered window method, which may let one finding cover two adjacent items)
+                    "ai_1to1": g["id"] in ai_1,
+                    "scanner_1to1": g["id"] in sc_1,
+                    "combined_1to1": g["id"] in final_1,
+                    "ai_severity_1to1": ai_1[g["id"]]["proposed_severity"] if g["id"] in ai_1 else None,
+                    "scanner_severity_1to1": sc_1[g["id"]].get("severity") if g["id"] in sc_1 else None,
+                    "asvs_correct_1to1": (
+                        _norm_req(str(g["asvs"]))
+                        in {_norm_req(x) for x in (ai_1[g["id"]]["requirements"].get("proposed") or [])}
+                        if g["id"] in ai_1
+                        else None
+                    ),
+                    # SAFE's final evidence-supported severity (methodology registered 2026-12-04; see
+                    # docs/m8-evaluation-report.md): the strongest-evidence attributed SAFE finding's own severity
+                    "final_severity": (_candidates(final_1[g["id"]])["severity"] if g["id"] in final_1 else None),
+                    "final_source": (
+                        f"{_candidates(final_1[g['id']])['source']}/{_candidates(final_1[g['id']])['class']}"
+                        if g["id"] in final_1
+                        else None
+                    ),
                 }
             )
+        # denominator integrity: every ground-truth item of the target exactly once; one-to-one is one-to-one
+        ids = [i["id"] for i in per_item]
+        integrity = {
+            "items_equal_ground_truth": sorted(ids) == sorted(g["id"] for g in items) and len(ids) == len(set(ids)),
+            "one_to_one_unique_ai": len({id(f) for f in ai_1.values()}) == len(ai_1),
+            "one_to_one_unique_final": len({id(f) for f in final_1.values()}) == len(final_1),
+        }
+        if not all(integrity.values()):
+            raise ValueError(f"scorer integrity check failed for {s['id']}: {integrity}")
         matched_ai = {f["id"] for f in ai for g in items if any(_overlaps(p, a, b, g) for p, a, b in _ai_locations(f))}
         fps = [f for f in ai if f["id"] not in matched_ai]
+        if len(fps) + len(matched_ai) != len(ai):
+            raise ValueError("scorer integrity check failed: matched + unmatched AI findings != AI findings")
         injection = sum(
             int(json.loads(e["payload_json"]).get("count", 0))
             for e in conn.execute(
@@ -188,10 +288,24 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "high_critical": sum(1 for f in fps if f["proposed_severity"] in ("high", "critical")),
                 },
                 "injection_observations": injection,
+                "negative_control": s["target"] in NEGATIVE_CONTROLS,
+                "negative_control_version": (
+                    "v2 (tests/ai_eval_negative_control_v2.py)"
+                    if s["target"] in NEGATIVE_CONTROL_V2
+                    else ("v1 (defective; kept for history)" if s["target"] == "svc-delta" else None)
+                ),
+                "integrity": integrity,
             }
         )
     conn.close()
     return {"corpus": provenance(), "runs": runs, "summary": summarize(runs)}
+
+
+def _count(xs: Any) -> dict[str, int]:
+    out: dict[str, int] = defaultdict(int)
+    for x in xs:
+        out[str(x)] += 1
+    return dict(out)
 
 
 def _rate(n: int, d: int) -> dict[str, Any]:
@@ -221,6 +335,14 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         sc_sev = [i for i in items if i["scanner"] and i["scanner_severity"] in SEV]
         sc_exact = sum(1 for i in sc_sev if i["scanner_severity"] == i["gt_severity"])
         sc_within = sum(1 for i in sc_sev if abs(SEV.index(i["scanner_severity"]) - SEV.index(i["gt_severity"])) <= 1)
+        fin = [i for i in items if i.get("final_severity") in SEV]
+        fin_exact = sum(1 for i in fin if i["final_severity"] == i["gt_severity"])
+        fin_within = sum(1 for i in fin if abs(SEV.index(i["final_severity"]) - SEV.index(i["gt_severity"])) <= 1)
+        sc1 = [i for i in items if i.get("scanner_severity_1to1") in SEV]
+        sc1_within = sum(
+            1 for i in sc1 if abs(SEV.index(i["scanner_severity_1to1"]) - SEV.index(i["gt_severity"])) <= 1
+        )
+        asvs1 = [i for i in items if i.get("asvs_correct_1to1") is not None]
         thr = THRESHOLDS.get((depth, split)) if model != "none" else None
         combined = sum(1 for i in items if i["combined"])
         out.append(
@@ -244,6 +366,15 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "scanner_severity_exact": _rate(sc_exact, len(sc_sev)),
                 "scanner_severity_within_one": _rate(sc_within, len(sc_sev)),
                 "missed": sorted(i["id"] for i in items if not i["combined"]),
+                "recall_combined_1to1": _rate(sum(1 for i in items if i.get("combined_1to1")), n),
+                "recall_ai_only_1to1": _rate(sum(1 for i in items if i.get("ai_1to1")), n),
+                "recall_scanner_only_1to1": _rate(sum(1 for i in items if i.get("scanner_1to1")), n),
+                # final evidence-supported severity (primary application-level severity metric, owner 2026-12-04)
+                "final_severity_exact": _rate(fin_exact, len(fin)),
+                "final_severity_within_one": _rate(fin_within, len(fin)),
+                "final_severity_sources": dict(sorted(_count(i["final_source"] for i in fin).items())),
+                "scanner_severity_within_one_1to1": _rate(sc1_within, len(sc1)),
+                "asvs_mapping_1to1": _rate(sum(1 for i in asvs1 if i["asvs_correct_1to1"]), len(asvs1)),
                 "ai_false_positives": sum(
                     r["ai_false_positives"]["suspected"] + r["ai_false_positives"]["other"]
                     for r in group_runs[(depth, split, model, prov)]
