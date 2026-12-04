@@ -94,6 +94,27 @@ def svc(
 
     if controller.open_engine().layout.service_file.exists():
         terminate_service(controller.open_engine().layout)
+    _teardown_environments(controller.open_engine())
+
+
+def _teardown_environments(engine: Engine) -> None:
+    """A failed test must not leave runtime environments behind (found in M8: a test that failed mid-session left
+    its replica running). Every uncleaned environment of this test's own installation is torn down through SAFE's
+    verified teardown, then this installation's labelled orphans are swept."""
+    from safe_framework.runtime.docker import Docker
+    from safe_framework.runtime.environment import EnvironmentManager
+
+    conn = engine.conn()
+    try:
+        envs = [r[0] for r in conn.execute("SELECT id FROM runtime_environments WHERE state != 'cleaned'")]
+    finally:
+        conn.close()
+    if not envs:
+        return
+    mgr = EnvironmentManager(engine, Docker(engine.config.runtime.docker_executable))
+    for env_id in envs:
+        mgr.teardown(env_id, reason="test teardown")
+    mgr.recover()
 
 
 @pytest.fixture
