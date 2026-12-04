@@ -669,7 +669,15 @@ class Runner:
             if self.cancel.cancelled:
                 return "cancelled"
             self.crash_point(fault, "before")
-            attempt = self._start_unit(unit_id, pex)
+            try:
+                attempt = self._start_unit(unit_id, pex)
+            except AdapterError as exc:
+                if exc.error_class != AdapterErrorClass.CANCELLED:
+                    raise
+                # A stop or pause won the race against dispatch: the refusing transaction rolled back, so the
+                # unit was never started and stays PENDING for a later resume (it must not be marked FAILED).
+                log.info("unit %s not started: %s", unit_id, exc.message)
+                return "cancelled"
             host = UnitHost(self, unit_id, row["phase_key"], row["unit_key"], row["adapter"], fault)
             ctx = WorkContext(
                 assessment_id=self.aid,

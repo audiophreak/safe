@@ -16,6 +16,7 @@ reconciling and resuming crashed runners) the real engine state is checked again
 from __future__ import annotations
 
 import itertools
+import os
 from typing import Any
 
 import pytest
@@ -51,7 +52,11 @@ EXPECT = {
     "crash_runner_after": "INTERRUPTED",
 }
 SCENARIOS: list[tuple[str | None, str]] = list(itertools.product(FAULTS, UNITS))
-BATCH = 8
+# Concurrency follows the host (hosted runners have 3–4 vCPUs); the campaign checks recovery semantics, not speed.
+BATCH = max(2, min(8, (os.cpu_count() or 2)))
+#: Long enough that a worker's start-up on a loaded runner never looks like a timeout; the timeout/hang faults
+#: still exceed it (they never finish).
+UNIT_TIMEOUT = 5.0
 
 
 def _config(fault: str | None, unit: str) -> dict[str, Any]:
@@ -63,7 +68,7 @@ def _config(fault: str | None, unit: str) -> dict[str, Any]:
             "faults": {unit: fault} if fault else {},
         },
         "supervision": {
-            "work_unit_timeout_seconds": 1.5,
+            "work_unit_timeout_seconds": UNIT_TIMEOUT,
             "max_attempts": 2,
             "retry_backoff_seconds": 0.05,
             "heartbeat_interval_seconds": 0.2,
@@ -74,7 +79,7 @@ def _config(fault: str | None, unit: str) -> dict[str, Any]:
     }
 
 
-def _final(engine: Engine, aid: str, timeout: float = 90) -> str:
+def _final(engine: Engine, aid: str, timeout: float = 180) -> str:
     st: dict[str, Any] = {}
 
     def done() -> bool:
@@ -84,6 +89,31 @@ def _final(engine: Engine, aid: str, timeout: float = 90) -> str:
 
     assert wait_for(done, timeout, 0.1), (aid, st.get("state"))
     return str(st["state"])
+
+
+def _why(engine: Engine, aid: str) -> dict[str, Any]:
+    """Diagnostics for an unexpected terminal state: failed units with their error, last transitions."""
+    conn = engine.conn()
+    try:
+        units = [
+            (r["phase_key"], r["unit_key"], r["state"], r["attempts"], str(r["error"])[:300])
+            for r in conn.execute(
+                "SELECT phase_key, unit_key, state, attempts, error FROM work_units"
+                " WHERE assessment_id=? AND state NOT IN ('SUCCEEDED','PENDING')",
+                (aid,),
+            )
+        ]
+        transitions = [
+            (r["from_state"], r["to_state"], str(r["reason"])[:300])
+            for r in conn.execute(
+                "SELECT from_state, to_state, reason FROM state_transitions WHERE assessment_id=? ORDER BY id DESC"
+                " LIMIT 4",
+                (aid,),
+            )
+        ]
+        return {"units": units, "transitions": transitions}
+    finally:
+        conn.close()
 
 
 def _invariants(engine: Engine, aid: str, label: str) -> None:
@@ -129,7 +159,7 @@ def test_failure_recovery_campaign(configure: ConfigWriter, target: str) -> None
             label = f"{fault or 'none'}@{unit}"
             state = _final(eng, aid)
             expected = EXPECT.get(fault or "", "COMPLETED_WITH_LIMITATIONS")
-            assert state == expected, f"{label}: {state} (expected {expected})"
+            assert state == expected, f"{label}: {state} (expected {expected}); units: {_why(eng, aid)}"
             _invariants(eng, aid, label)
             if state == "INTERRUPTED":  # recovery: resume continues from the checkpoint and completes
                 controller.resume_assessment(eng, aid)
@@ -157,5 +187,42 @@ def test_stop_resume_interleavings(configure: ConfigWriter, target: str) -> None
         _invariants(eng, aid, f"stop#{n}")
         if st["state"] == "STOPPED":
             controller.resume_assessment(eng, aid)
-            assert _final(eng, aid) == "COMPLETED_WITH_LIMITATIONS"
+            final = _final(eng, aid)
+            assert final == "COMPLETED_WITH_LIMITATIONS", (n, final, _why(eng, aid))
         _invariants(eng, aid, f"stop#{n} (resumed)")
+
+
+def test_dispatch_refused_by_a_stop_leaves_the_unit_pending() -> None:
+    """Regression (found by the campaign on loaded hosts): when a stop wins the race against dispatch,
+    ``_start_unit`` refuses and rolls back; the unit was never started and must stay PENDING for resume. Before the
+    fix the refusal was treated as a runner crash, the unit was marked FAILED and the resumed assessment failed."""
+    import sqlite3
+    from types import SimpleNamespace
+
+    from safe_framework.adapters.base import AdapterError, AdapterErrorClass
+    from safe_framework.engine.runner import Runner
+
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE work_units (id TEXT, phase_key TEXT, unit_key TEXT, state TEXT)")
+    db.execute("INSERT INTO work_units VALUES ('wu_1', 'secrets', 'u02', 'PENDING')")
+    marked: list[str] = []
+
+    def refuse(_unit: str, _pex: str) -> int:
+        raise AdapterError(AdapterErrorClass.CANCELLED, "assessment no longer accepts work")
+
+    fake = SimpleNamespace(
+        db=lambda: db,
+        fault_for=lambda *_: None,
+        cfg=SimpleNamespace(supervision=SimpleNamespace(max_attempts=2)),
+        poll_control=lambda force=False: None,
+        cancel=SimpleNamespace(cancelled=False),
+        crash_point=lambda *_: None,
+        _start_unit=refuse,
+        _mark_unit=lambda unit, state, **_: marked.append(str(state)),
+    )
+    pp = SimpleNamespace(spec=SimpleNamespace(key="secrets", kind="scanner"))
+    assert Runner._run_unit(fake, "pex_1", pp, "wu_1") == "cancelled"  # type: ignore[arg-type]
+    assert marked == []  # never marked FAILED (or anything else)
+    assert db.execute("SELECT state FROM work_units").fetchone()[0] == "PENDING"
+    db.close()

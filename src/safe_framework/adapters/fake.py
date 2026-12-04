@@ -72,6 +72,7 @@ class SimulatedScannerAdapter(ScannerAdapter):
                 "ignore_signals",
                 "escape_descendant",
                 "escape_descendant_late",
+                "crash_runner_during",  # the worker holds after its first progress record (see synthetic_worker)
             }
             else None,
             "attempt": ctx.attempt,

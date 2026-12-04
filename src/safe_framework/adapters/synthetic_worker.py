@@ -115,6 +115,13 @@ def main(argv: list[str]) -> int:
         if escapee is not None and step == 1:
             # Keep running long enough for supervision to observe the escaped descendant.
             time.sleep(0.6)
+        if fault == "crash_runner_during" and step == 1 and attempt == 1:
+            # Stay alive after the first progress record so the runner is guaranteed to read it while this worker
+            # runs (it SIGKILLs itself on that record). Without the hold, a fast unit on a loaded host could emit
+            # and exit between two of the runner's polls and the injected crash would never happen.
+            hold = time.monotonic() + 2.0
+            while time.monotonic() < hold and not cancelled["flag"]:
+                time.sleep(0.02)
     _cleanup()
     if fault == "fail" or (fault == "transient_fail_once" and attempt == 1):
         emit({"type": "error", "transient": fault == "transient_fail_once", "message": "injected failure"})

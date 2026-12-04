@@ -35,6 +35,17 @@
    and `-c` was detected only as the second argument. Both fixed.
 4. **Console accessibility.** Six WCAG defect classes fixed (see the audit).
 5. **Containment trusted the binary's presence.** An enforcement probe was added.
+6. **A stop could turn a resumable assessment into a failure** (found by hosted CI run 47238465039 and
+   reproduced locally under CPU contention).
+   - When a stop won the race against dispatch, the runner's refusal to start the unit was handled as an
+     internal crash, and the never-started unit was marked FAILED. The resume then failed.
+   - Fix: the refused unit stays PENDING. A deterministic regression test was added. Under load, 10 of 10
+     stop/resume runs now pass (previously 1 failure in 6).
+   - The same race is the likely cause of the intermittent hosted `stop_resume_determinism` self-test failure
+     recorded in M7.
+7. **Fault injection was timing-dependent.** The "crash while the worker runs" fault could miss on a loaded
+   host. The synthetic worker now holds briefly after its first progress record. The campaign's unit timeout
+   and concurrency now follow the host.
 
 ## Validation
 
