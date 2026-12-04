@@ -87,6 +87,18 @@ SAFE's output is **not** the sole authority. Two independent methods were applie
 - **Result:** no unresolved confirmed High or Critical finding. The rule-id defect is also retested by unit
   and real-scanner tests on every validation.
 
+## Dependency alerts on the public repository (GitHub Dependabot, 11 open on 2026-12-04)
+
+| Package (scope) | Alerts | Disposition |
+|---|---|---|
+| `cross-spawn` (console build, development) | 1 critical | Windows-only, build-time, not shipped (R-59) |
+| `minimatch` (console build, development) | 2 medium | Build-time glob handling of the console's own sources; not shipped |
+| `mcp` (pinned Semgrep tool environment) | 1 high, 4 medium | Not reachable. SAFE runs `semgrep scan` only, never Semgrep's MCP client or server, and the Seatbelt profile denies all network. Every Semgrep release through 1.188.0 pins `mcp==1.29.0`, so no supported fix exists. R-61 |
+| `opentelemetry-api` (pinned Semgrep tool environment) | 2 medium | Not reachable. Trace-context headers come only from network requests, and Semgrep runs offline in the sandbox. SAFE's own runtime already uses the fixed 1.45.2 |
+| `wcmatch` (pinned Semgrep tool environment) | 1 medium | **Reachable, availability only.** A target controls its file names, so a crafted name can slow Semgrep's glob matching. Bounded by the sandbox, the work-unit timeout and supervision. A timed-out scanner is reported failed or partial, never clean. Semgrep pins `wcmatch~=8.3`, so no supported fix exists. R-61 |
+
+The alerts are not dismissed on GitHub. That is an owner action, and these dispositions are its basis.
+
 ## Limitations
 
 - Static analysis and code review only. SAFE's runtime surfaces (console, relay) are covered by the existing
