@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Generate (or check) ``src/safe_framework/THIRD_PARTY_NOTICES.md`` (M8 release readiness).
+
+* Part 1: software redistributed inside the wheel: the compiled SAFE Console export. Every production
+  (non-dev) npm package in ``console/package-lock.json`` is listed with its licence text, plus the packages
+  Next.js vendors under ``next/dist/compiled``. This deliberately over-includes build-only code; the listed
+  exclusions are native build-time packages that cannot reach a static export (``images.unoptimized``).
+* Part 2: Python runtime dependencies, installed separately by the package manager (not redistributed).
+
+E-mail addresses in licence texts are replaced by a placeholder (the repository is public and carries no
+e-mail addresses); copyright statements are otherwise kept verbatim.
+
+    python3 tools/third_party_notices.py            # regenerate
+    python3 tools/third_party_notices.py --check    # exit 1 if the committed file is stale
+
+Needs ``console/node_modules`` (``npm ci`` in console/) and the project environment (``uv sync``).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from importlib import metadata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CONSOLE = ROOT / "console"
+OUT = ROOT / "src" / "safe_framework" / "THIRD_PARTY_NOTICES.md"
+#: native or build-time packages that cannot be part of a static export (see module docstring)
+BUILD_ONLY = ("@img/", "sharp", "@next/swc-", "@emnapi/", "caniuse-lite", "detect-libc")
+LICENSE_NAMES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENSE-MIT", "license", "license.md", "COPYING")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def _clean(text: str) -> str:
+    text = EMAIL.sub("[e-mail address omitted]", text.replace("\r\n", "\n")).strip()
+    return text.replace("```", "'''")
+
+
+def _license_text(d: Path) -> str | None:
+    for n in LICENSE_NAMES:
+        p = d / n
+        if p.is_file() and not p.is_symlink():
+            return _clean(p.read_text(encoding="utf-8", errors="replace"))
+    return None
+
+
+def console_packages() -> list[dict[str, str]]:
+    lock = json.loads((CONSOLE / "package-lock.json").read_text())
+    out = []
+    for key, meta in sorted(lock["packages"].items()):
+        if not key or meta.get("dev"):
+            continue
+        name = key.split("node_modules/")[-1]
+        if name.startswith(BUILD_ONLY):
+            continue
+        d = CONSOLE / key
+        if not d.is_dir():
+            continue  # optional platform package not installed for this platform
+        out.append(
+            {
+                "name": name,
+                "version": str(meta.get("version", "")),
+                "license": str(meta.get("license", "UNKNOWN")),
+                "text": _license_text(d) or "(no licence file in the published package; see the declared licence)",
+            }
+        )
+    compiled = CONSOLE / "node_modules" / "next" / "dist" / "compiled"
+    for d in sorted(p for p in compiled.rglob("*") if p.is_dir() and not p.is_symlink()):
+        text = _license_text(d)
+        if text is None:
+            continue
+        pkg = d / "package.json"
+        meta = json.loads(pkg.read_text()) if pkg.is_file() else {}
+        rel = d.relative_to(compiled).as_posix()
+        out.append(
+            {
+                "name": f"next/dist/compiled/{rel}",
+                "version": str(meta.get("version", "vendored")),
+                "license": str(meta.get("license", "see text")),
+                "text": text,
+            }
+        )
+    return out
+
+
+def python_runtime() -> list[dict[str, str]]:
+    res = subprocess.run(
+        ["uv", "export", "--no-dev", "--no-hashes", "--frozen", "--no-emit-project", "--no-header"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = []
+    for line in res.stdout.splitlines():
+        m = re.match(r"^([A-Za-z0-9_.-]+)==([^\s;]+)(\s*;\s*(.*))?$", line.strip())
+        if not m:
+            continue
+        name, version, marker = m.group(1), m.group(2), (m.group(4) or "")
+        try:
+            md = metadata.metadata(name)
+            lic = md.get("License-Expression") or md.get("License") or ""
+            if not lic or len(lic) > 80:
+                classifiers = [c.split(" :: ")[-1] for c in md.get_all("Classifier") or [] if c.startswith("License")]
+                lic = " / ".join(classifiers) or "see package metadata"
+        except metadata.PackageNotFoundError:
+            lic = "not installed on this platform" + (f" ({marker})" if marker else "")
+        out.append({"name": name, "version": version, "license": lic.strip()})
+    return out
+
+
+def render() -> str:
+    pkgs = console_packages()
+    py = python_runtime()
+    lines = [
+        "# Third-party notices",
+        "",
+        "Generated by `tools/third_party_notices.py`; do not edit by hand.",
+        "",
+        "SAFE is licensed under the Apache License 2.0 (see `LICENSE`). This file lists third-party software",
+        "redistributed in SAFE's distribution (Part 1) and the Python packages SAFE depends on at run time,",
+        "which the package manager installs separately (Part 2). Scanner tools, tool images and vulnerability",
+        "data are acquired by the owner with `safe tools install` from their publishers and are not",
+        "redistributed by SAFE (see docs/third-party-licensing.md).",
+        "",
+        "## Part 1: software in the SAFE Console export (redistributed in the wheel)",
+        "",
+        "The console is compiled to static JavaScript/CSS bundles. Every production npm package and every",
+        "package vendored by Next.js is listed below, which over-includes build-only code. Excluded: native",
+        f"build-time packages that cannot reach a static export ({', '.join(BUILD_ONLY)}).",
+        "",
+        "| Package | Version | Licence |",
+        "|---|---|---|",
+    ]
+    lines += [f"| {p['name']} | {p['version']} | {p['license']} |" for p in pkgs]
+    lines += ["", "### Licence texts", ""]
+    for p in pkgs:
+        lines += [f"#### {p['name']} {p['version']}", "", "```text", p["text"], "```", ""]
+    lines += [
+        "## Part 2: Python runtime dependencies (installed separately; not redistributed)",
+        "",
+        "| Package | Version | Licence (from package metadata) |",
+        "|---|---|---|",
+    ]
+    lines += [f"| {p['name']} | {p['version']} | {p['license']} |" for p in py]
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    if not (CONSOLE / "node_modules").is_dir():
+        print("console/node_modules is missing: run `npm ci` in console/ (notices NOT checked)", file=sys.stderr)
+        return 2
+    text = render()
+    if args.check:
+        current = OUT.read_text(encoding="utf-8") if OUT.is_file() else ""
+        if current != text:
+            print(f"{OUT.relative_to(ROOT)} is stale: run python3 tools/third_party_notices.py", file=sys.stderr)
+            return 1
+        print("third-party notices up to date")
+        return 0
+    OUT.write_text(text, encoding="utf-8")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(text)} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

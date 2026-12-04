@@ -64,7 +64,7 @@ from safe_framework.runtime.spec import RuntimeSpec, compare_with_production
 from safe_framework.schemas.common import canonical_json, sha256_of
 from safe_framework.schemas.network import Destination, DestinationPolicy
 from safe_framework.store import repo
-from safe_framework.store.db import write_tx
+from safe_framework.store.db import columns, write_tx
 from safe_framework.timeutil import now_iso
 
 INSTALL_LABEL = "safe.install"
@@ -135,7 +135,7 @@ class EnvironmentManager:
         try:
             with write_tx(conn):
                 cols["updated_at"] = now_iso()
-                sets = ", ".join(f"{k}=?" for k in cols)
+                sets = ", ".join(f"{k}=?" for k in columns(cols))
                 conn.execute(f"UPDATE runtime_environments SET {sets} WHERE id=?", (*cols.values(), env_id))  # noqa: S608
                 if "state" in cols:
                     aid = conn.execute(

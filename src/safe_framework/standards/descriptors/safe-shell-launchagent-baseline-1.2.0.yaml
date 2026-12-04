@@ -1,0 +1,20 @@
+# SAFE-authored baseline (not an official standard), shipped in the package and hash-pinned.
+catalog_id: safe-shell-launchagent-baseline
+title: SAFE shell script and launchd job security baseline
+version: 1.2.0
+status: final
+kind: controls
+authority: safe-authored
+source_url: https://github.com/audiophreak/safe/blob/main/src/safe_framework/standards/authored/safe-shell-launchagent-baseline-1.2.0.yaml
+homepage: https://github.com/audiophreak/safe
+expected_sha256: f9041995d81681f3774e1e9439579f839d9f352d8931a97af9672648e18b878d
+artifact_format: yaml
+licence: Apache-2.0
+attribution: "SAFE-authored control baseline, SAFE contributors, Apache-2.0. Not an official standard."
+redistribution: permitted_with_attribution
+vendored: true
+parser: safe_controls_yaml
+parser_options:
+  package_file: safe-shell-launchagent-baseline-1.2.0.yaml
+expected_item_count: 21
+notes: "21 items = 2 sections + 19 controls. AC-M3-11 reconciliation 2026-12-03 (ACCEPT WITH CHANGES; docs/ac-m3-11-change-matrix.md). 1.1.0 preserved."

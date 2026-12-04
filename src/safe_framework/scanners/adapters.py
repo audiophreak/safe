@@ -123,6 +123,10 @@ class ScanInputs:
     semgrep_rules: Path | None = None
     osv_db: Path | None = None
     data_versions: dict[str, str] = field(default_factory=dict)
+    #: M8 (TOOL-05): OSV distribution databases and the IaC rule subset.
+    osv_db_os: Path | None = None
+    osv_db_os_acquired: str | None = None
+    semgrep_iac_rules: Path | None = None
 
 
 def facts_for(snapshot: Path, kind: str) -> TargetFacts:
@@ -695,6 +699,18 @@ def safe_rules_dir() -> Path:
     return Path(str(resources.files("safe_framework.scanners") / "rules"))
 
 
+_RULE_ROOTS = (".content.", ".rules_iac.", ".scanners.rules.")
+
+
+def normalize_rule_id(check_id: str) -> str:
+    """Semgrep prefixes rule ids with the dotted path of the rule directory (which includes the local home
+    directory and username). Keep only the rule's own id below SAFE's rule roots (M8 self-assessment fix)."""
+    for root in _RULE_ROOTS:
+        if root in check_id:
+            return check_id.rsplit(root, 1)[1]
+    return check_id
+
+
 class SemgrepAdapter(ScannerAdapterM3):
     adapter_id = "semgrep"
     tool_id = "semgrep"
@@ -768,7 +784,7 @@ class SemgrepAdapter(ScannerAdapterM3):
             extra = r.get("extra") or {}
             meta = extra.get("metadata") or {}
             safe_rule = meta.get("safe_rule")
-            rule = str(safe_rule or r.get("check_id", "unknown"))
+            rule = str(safe_rule or normalize_rule_id(str(r.get("check_id", "unknown"))))
             path = _rel(str(r.get("path", "")), facts.snapshot)
             line = int((r.get("start") or {}).get("line") or 0) or None
             findings.append(
@@ -1011,15 +1027,229 @@ NATIVE_CWE: dict[str, tuple[str, ...]] = {
 }
 
 
+# ------------------------------------------------------------------------------------ OS packages / images (M8)
+OSV_DB_STALE_DAYS = 7
+IAC_NAMES = re.compile(
+    r"(^|/)(Dockerfile[^/]*|[^/]*\.dockerfile|(docker-)?compose[^/]*\.ya?ml|[^/]*\.tf|[^/]*\.ya?ml)$", re.IGNORECASE
+)
+
+
+class OsvOsAdapter(OsvAdapter):
+    """Distribution-package and container-image vulnerabilities (TOOL-05).
+
+    SAFE inventories APK/dpkg databases from the snapshot (a root filesystem tree or an OCI image layout) into
+    a CycloneDX SBOM keyed by source package (:mod:`safe_framework.scanners.ospkg`); the pinned OSV-Scanner
+    matches it offline against SAFE's OSV distribution databases inside the sandbox. A database older than
+    ``OSV_DB_STALE_DAYS`` gives ``partial`` (stale), never a clean result. Image configs add runtime checks.
+    """
+
+    adapter_id = "osv-os"
+    discipline = "os_packages"
+
+    def supports(self, facts: TargetFacts) -> Support:
+        from safe_framework.scanners import ospkg
+
+        if not ospkg.present(facts.snapshot):
+            return Support(False, "no OS package database or OCI image layout in the snapshot; NOT TESTED")
+        return Support(True, "OS package inventory available")
+
+    def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
+        from safe_framework.scanners import ospkg
+
+        s = _scratch(job_dir)
+        (s / "osv.toml").write_text("")
+        inv = ospkg.collect(facts.snapshot)
+        (s / "sbom.cdx.json").write_text(json.dumps(ospkg.cyclonedx(inv), sort_keys=True))
+        meta = {
+            "origin": inv.origin,
+            "distro": inv.distro_id,
+            "distro_version": inv.distro_version,
+            "packages": len(inv.packages),
+            "source_packages": len({p.source for p in inv.packages}),
+            "supported": inv.supported,
+            "notes": inv.notes,
+            "unsupported": inv.unsupported,
+            "image_checks": ospkg.image_checks(inv.image_config),
+            "db_acquired_at": inputs.osv_db_os_acquired,
+        }
+        (s / "ospkg.json").write_text(json.dumps(meta, sort_keys=True))
+        if inputs.osv_db_os is None:
+            return
+        src = inputs.osv_db_os / "content" / "osv-scanner"
+        for eco in sorted(os.listdir(src)):
+            d = s / "osvdb" / "osv-scalibr" / eco
+            d.mkdir(parents=True, exist_ok=True)
+            os.symlink(src / eco / "all.zip", d / "all.zip")
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        s = job_dir / "scratch"
+        args = (
+            "scan",
+            "source",
+            "--offline",
+            "--offline-vulnerabilities",
+            "--config",
+            str(s / "osv.toml"),
+            "-L",
+            str(s / "sbom.cdx.json"),
+            "--format",
+            "json",
+            "--output-file",
+            str(job_dir / "out" / "report.json"),
+        )
+        # The tool reads only SAFE's SBOM (scratch) and the database, never the target snapshot itself.
+        return JobRequest(
+            tool=tool,
+            args=args,
+            snapshot=s,
+            job_dir=job_dir,
+            read_paths=(inputs.osv_db_os,) if inputs.osv_db_os else (),
+            env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": str(s / "osvdb")},
+            list_ancestors=True,
+        )
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        import datetime as _dt
+
+        meta = json.loads((job.scratch / "ospkg.json").read_text())
+        category = "container_image" if meta["origin"] == "oci-image" else "os_packages"
+        label = f"{meta['distro'] or 'unknown'} {meta['distro_version'] or ''}".strip()
+        if not meta["supported"]:
+            reason = "; ".join(meta["unsupported"] + meta["notes"]) or "no supported OS packages found"
+            return ScanResult(Outcome.UNSUPPORTED, reason[:500], coverage=meta, raw_files=_raw(job))
+        base = super().interpret(job, res, facts)
+        findings = []
+        for f in base.findings:
+            d = dict(f.detail)
+            # distribution advisories embed the CVE in their id (ALPINE-CVE-…, DEBIAN-CVE-…, UBUNTU-CVE-…)
+            cves = tuple(sorted({*f.cve, *re.findall(r"CVE-\d{4}-\d{4,}", " ".join((f.rule, *f.advisories)))}))
+            findings.append(
+                dataclasses.replace(
+                    f,
+                    cve=cves,
+                    tool="osv-os",
+                    discipline=category,
+                    title=f"[{label}] {f.title}"[:240],
+                    path=f"{category}:{label}:{d.get('package')}",
+                    detail={**d, "category": category, "distribution": label},
+                )
+            )
+        checks = [
+            CheckRecord(
+                "osv.os-scan",
+                category,
+                "fail" if findings else "pass",
+                f"{len(findings)} known vulnerability record(s) in {meta['source_packages']} source package(s)",
+            )
+        ]
+        for c in meta["image_checks"]:
+            checks.append(CheckRecord(c["check"], "image-config", c["outcome"], c["detail"]))
+            if c["outcome"] == "fail":
+                findings.append(
+                    RawFinding(
+                        tool="osv-os",
+                        rule=c["check"],
+                        discipline="container_config",
+                        kind="source_confirmed",
+                        title=f"Image configuration: {c['detail']}"[:240],
+                        severity=c["severity"],
+                        path="image-config",
+                        detail={"category": "container_runtime_configuration"},
+                    )
+                )
+        outcome, reason = base.outcome, base.reason
+        if base.outcome in (Outcome.SUCCEEDED_CLEAN, Outcome.SUCCEEDED_FINDINGS):
+            outcome = Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN
+            age = None
+            if meta.get("db_acquired_at"):
+                acquired = _dt.datetime.fromisoformat(str(meta["db_acquired_at"]).replace("Z", "+00:00"))
+                age = (_dt.datetime.now(_dt.UTC) - acquired).days
+            if age is None or age > OSV_DB_STALE_DAYS:
+                outcome, reason = (
+                    Outcome.PARTIAL,
+                    f"OSV distribution database is stale ({age} days; limit {OSV_DB_STALE_DAYS})",
+                )
+            elif meta["notes"] or meta["unsupported"]:
+                outcome, reason = Outcome.PARTIAL, "; ".join(meta["notes"] + meta["unsupported"])[:500]
+        coverage = {**dict(base.coverage), "os_inventory": meta}
+        return dataclasses.replace(
+            base, outcome=outcome, reason=reason, findings=findings, checks=checks, coverage=coverage
+        )
+
+
+class SemgrepIacAdapter(SemgrepAdapter):
+    """Dockerfile, Compose, Kubernetes and Terraform configuration (TOOL-05) with the pinned community IaC rules."""
+
+    adapter_id = "semgrep-iac"
+    phase = "configuration"
+    discipline = "iac_config"
+
+    def supports(self, facts: TargetFacts) -> Support:
+        if not any(IAC_NAMES.search(p) for p in facts.files):
+            return Support(False, "no Dockerfile, Compose, Kubernetes or Terraform files; NOT TESTED")
+        return Support(True, "infrastructure-as-code files present")
+
+    def request(self, tool: InstalledTool, facts: TargetFacts, job_dir: Path, inputs: ScanInputs) -> JobRequest:
+        base = super().request(tool, facts, job_dir, inputs)
+        safe_iac = Path(str(resources.files("safe_framework.scanners") / "rules_iac"))
+        configs: list[str] = ["--config", str(safe_iac)]
+        if inputs.semgrep_iac_rules is not None:
+            content = inputs.semgrep_iac_rules / "content"
+            for sub in ("dockerfile", "terraform", "yaml/docker-compose", "yaml/kubernetes"):
+                if (content / sub).is_dir():
+                    configs += ["--config", str(content / sub)]
+        args = list(base.args)
+        # replace the SAST rule sets with the IaC rule sets only
+        cleaned: list[str] = []
+        skip = False
+        for a in args:
+            if skip:
+                skip = False
+                continue
+            if a == "--config":
+                skip = True
+                continue
+            cleaned.append(a)
+        cleaned[1:1] = configs
+        reads = tuple(p for p in (*base.read_paths, inputs.semgrep_iac_rules, safe_iac) if p is not None)
+        return dataclasses.replace(base, args=tuple(cleaned), read_paths=reads)
+
+    def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        base = super().interpret(job, res, facts)
+        findings = [
+            dataclasses.replace(
+                f,
+                tool="semgrep-iac",
+                discipline="iac_config",
+                detail={**dict(f.detail), "category": _iac_category(f.path or "")},
+            )
+            for f in base.findings
+        ]
+        return dataclasses.replace(base, findings=findings, checks=[])
+
+
+def _iac_category(path: str) -> str:
+    low = path.lower()
+    if "dockerfile" in low:
+        return "dockerfile"
+    if "compose" in low:
+        return "compose"
+    if low.endswith(".tf"):
+        return "terraform"
+    return "kubernetes_or_yaml"
+
+
 ADAPTERS: tuple[ScannerAdapterM3, ...] = (
     GitleaksAdapter(),
     GitleaksHistoryAdapter(),
     OsvAdapter(),
+    OsvOsAdapter(),
     SyftAdapter(),
     SemgrepAdapter(),
     BanditAdapter(),
     ShellcheckAdapter(),
     NativeChecksAdapter(),
+    SemgrepIacAdapter(),
 )
 ADAPTER_BY_ID = {a.adapter_id: a for a in ADAPTERS}
 

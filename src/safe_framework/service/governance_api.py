@@ -30,7 +30,8 @@ from safe_framework.reporting.build import build_report
 from safe_framework.reporting.collect import collect_controls, collect_findings
 from safe_framework.reporting.export import export_reports, recorded_exports, verify_assessment
 from safe_framework.reporting.render import EXTENSIONS, render
-from safe_framework.standards.store import CatalogStore
+from safe_framework.standards.models import CATALOG_ID_RE
+from safe_framework.standards.store import CatalogSelection, CatalogStore
 from safe_framework.store import repo
 from safe_framework.store.db import write_tx
 
@@ -121,6 +122,9 @@ class GroupBody(_Body):
     depth: Literal["quick", "standard", "deep"] = "standard"
     mode: Literal["static", "simulate"] = "static"
     capabilities: list[str] | None = Field(default=None, max_length=14)
+    #: UI-02 (M8): the same baselines and applicability profile are pinned for every member
+    catalogs: list[Annotated[str, Field(pattern=CATALOG_ID_RE)]] | None = Field(default=None, max_length=8)
+    applicability_profile: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,48}$")
 
 
 def _id(value: str, prefix: str) -> str:
@@ -398,6 +402,8 @@ def register(app: FastAPI, engine: Engine, *, actor: Any) -> None:
                 static=body.mode == "static",
                 actor=actor(request),
                 capabilities=body.capabilities,
+                catalogs=[CatalogSelection(c) for c in body.catalogs or ()],
+                applicability_profile=body.applicability_profile,
                 group_id=group,
                 role=t.role,
                 idempotency_key=f"{group}:{t.target}"[:128],

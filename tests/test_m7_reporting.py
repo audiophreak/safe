@@ -490,12 +490,12 @@ def test_discipline_selection_excludes_phases_and_is_recorded(engine: Engine, tm
 
     plan = {p.spec.key: p for p in build_static_plan(Depth("standard"), frozenset({"secrets", "sast"}))}
     assert plan["secrets"].units and plan["sast"].units
-    assert plan["dependencies"].availability == "excluded" and not plan["dependencies"].units
+    assert plan["dependencies"].availability == "not_authorized" and not plan["dependencies"].units
     assert "excluded by the owner" in plan["configuration"].reason
     s = seed(engine, tmp_path)
     p = controller.plan_view(engine, "webshop", "standard", capabilities=["secrets", "sast"])
     phases = {x["phase"]: x for x in p["phases"]}
-    assert phases["dependencies"]["availability"] == "excluded"
+    assert phases["dependencies"]["availability"] == "not_authorized"
     with pytest.raises(ValidationFailed):
         controller.create_assessment(engine, "webshop", "quick", simulate=True, capabilities=["nonsense"])
     with pytest.raises(ValidationFailed):
@@ -512,3 +512,40 @@ def test_discipline_selection_excludes_phases_and_is_recorded(engine: Engine, tm
         conn.close()
     assert json.loads(sel["capabilities_json"]) == ["sast"] and sel["role"] == "component"
     assert s["aid"] != row["id"]
+
+
+@pytest.mark.skipif(
+    __import__("safe_framework.scanners.sandbox", fromlist=["x"]).sandbox_available() is not None,
+    reason="static assessments need the macOS scanner sandbox (Linux: NOT validated)",
+)
+def test_static_run_with_deselected_disciplines_completes(
+    engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M8 regression: an owner-excluded phase was planned as 'excluded', which the phase_executions CHECK
+    constraint refuses; the runner crashed (INTERRUPTED). It is now 'not_authorized' and the run completes."""
+    from safe_framework.scanners.toolchain import ENV_TOOLS_DIR
+    from tests.conftest import FINAL, wait_for
+    from tests.m7_fixtures import target_and_assessment
+
+    target_and_assessment(engine, tmp_path, "deselect")
+    empty = tmp_path / "no-tools"
+    empty.mkdir()
+    monkeypatch.setenv(ENV_TOOLS_DIR, str(empty))
+    row, _ = controller.create_assessment(
+        engine, "deselect", "quick", static=True, simulate=False, capabilities=["secrets"]
+    )
+    controller.start_assessment(engine, row["id"])
+    assert wait_for(lambda: controller.get_status(engine, row["id"])["state"] in FINAL, timeout=120)
+    st = controller.get_status(engine, row["id"])
+    assert st["state"] == "COMPLETED_WITH_LIMITATIONS", st.get("state_reason")
+    conn = engine.conn()
+    try:
+        ph = {
+            r["phase_key"]: r["availability"]
+            for r in conn.execute(
+                "SELECT phase_key, availability FROM phase_executions WHERE assessment_id=?", (row["id"],)
+            )
+        }
+    finally:
+        conn.close()
+    assert ph["dependencies"] == "not_authorized" and ph["sast"] == "not_authorized"

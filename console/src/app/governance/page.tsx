@@ -198,7 +198,7 @@ function Governance() {
         {!valid ? (
           <Empty>Select an assessment.</Empty>
         ) : (
-          <div className="mt-3 grid gap-4 xl:grid-cols-2">
+          <div className="mt-3 grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
             <div className="space-y-2" data-testid="accept-form">
               <p className="text-sm font-medium">Accept risk</p>
               <fieldset className="max-h-48 overflow-auto rounded border border-border p-2 text-xs">

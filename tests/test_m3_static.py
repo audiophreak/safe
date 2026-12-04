@@ -125,6 +125,8 @@ def test_quick_depth_detects_all_deterministic_ground_truth(engine: Engine, tool
         "semgrep": "succeeded_findings",
         "shellcheck": "succeeded_findings",
         "safe-native": "succeeded_findings",
+        "osv-os": "unsupported",  # M8 TOOL-05: no OS package database or image layout in this fixture
+        "semgrep-iac": "unsupported",  # M8 TOOL-05: no Dockerfile/Compose/Kubernetes/Terraform file
     }
     # target-controlled configuration was ignored (it would otherwise have hidden these findings)
     gl = next(r for r in doc["scanner_runs"] if r["adapter_id"] == "gitleaks")
@@ -271,7 +273,8 @@ def test_baseline_coverage_from_checks(engine: Engine, tools: Path, tmp_path: Pa
         finally:
             conn.close()
     mac_v, mac_h = states["cv:safe-macos-native-baseline"], states["ch:safe-macos-native-baseline"]
-    assert mac_v["SAFE-MAC-NET-1"] == "FAIL" and mac_h["SAFE-MAC-NET-1"] == "PASS"  # full-scope ATS check
+    # 1.2.0 (AC-M3-11): a global ATS check alone is partial, so a clean result is no longer PASS
+    assert mac_v["SAFE-MAC-NET-1"] == "FAIL" and mac_h["SAFE-MAC-NET-1"] == "PARTIALLY VERIFIED"
     assert mac_v["SAFE-MAC-DATA-2"] == "FAIL" and mac_h["SAFE-MAC-DATA-2"] == "PARTIALLY VERIFIED"  # clean ≠ PASS
     assert mac_h["SAFE-MAC-SIGN-3"] == "NOT TESTED"  # needs an artifact; source snapshot cannot verify it
     sh_v, sh_h = states["cv:safe-shell-launchagent-baseline"], states["ch:safe-shell-launchagent-baseline"]

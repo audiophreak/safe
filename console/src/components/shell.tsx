@@ -66,6 +66,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const nPending = pending.data?.approvals.length ?? 0;
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm"
+      >
+        Skip to main content
+      </a>
       <aside className="border-b bg-sidebar md:w-60 md:shrink-0 md:border-r md:border-b-0">
         <div className="flex items-center justify-between px-4 py-3">
           <Link href="/" className="text-base font-semibold tracking-tight">
@@ -105,7 +111,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <p className="mt-2">Loopback only · real AI inference disabled</p>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-4 md:p-6">
+      <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 outline-none md:p-6">
         {session === null ? (
           <p className="text-sm text-muted-foreground">Connecting…</p>
         ) : !signedIn ? (

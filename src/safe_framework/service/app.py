@@ -52,7 +52,7 @@ from safe_framework.standards.assessment import assessment_coverage
 from safe_framework.standards.descriptors import load_descriptors
 from safe_framework.standards.exports import coverage_csv, coverage_json
 from safe_framework.standards.models import CATALOG_ID_RE
-from safe_framework.standards.store import CatalogStore
+from safe_framework.standards.store import CatalogSelection, CatalogStore
 from safe_framework.store import repo
 from safe_framework.version import version_info
 
@@ -102,6 +102,9 @@ class AssessmentBody(_Body):
     idempotency_key: str | None = Field(default=None, max_length=128)
     authorization_manifest: dict[str, Any] | None = None
     capabilities: list[str] | None = Field(default=None, max_length=14)
+    #: UI-02 (M8): baselines to pin (current imported versions) and an applicability profile
+    catalogs: list[Annotated[str, Field(pattern=CATALOG_ID_RE)]] | None = Field(default=None, max_length=8)
+    applicability_profile: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,48}$")
 
 
 class StopBody(_Body):
@@ -315,6 +318,8 @@ def create_app(
             manifest=manifest,
             actor=_actor(request),
             capabilities=body.capabilities,
+            catalogs=[CatalogSelection(c) for c in body.catalogs or ()],
+            applicability_profile=body.applicability_profile,
         )
         controller.start_assessment(engine, row["id"], actor=_actor(request))
         st = controller.get_status(engine, row["id"], reconcile_first=False)

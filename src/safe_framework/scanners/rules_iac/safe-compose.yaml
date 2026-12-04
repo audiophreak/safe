@@ -1,0 +1,46 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for Compose Specification files. The community docker-compose rules
+# require the obsolete top-level `version:` key and therefore miss current Compose files (M8, TOOL-05).
+# A match is a configuration observation for review; the absence of matches never establishes a control.
+rules:
+  - id: safe.compose.privileged-service
+    languages: [yaml]
+    severity: ERROR
+    message: "Compose service '$S' runs privileged: it gets root-equivalent access to the host"
+    paths: {include: ["*compose*.yml", "*compose*.yaml"]}
+    patterns:
+      - pattern-inside: |
+          services:
+            ...
+      - pattern: |
+          $S:
+            ...
+            privileged: true
+    metadata: {category: security, cwe: ["CWE-250"], references: ["https://docs.docker.com/reference/compose-file/services/#privileged"]}
+  - id: safe.compose.docker-socket-mount
+    languages: [yaml]
+    severity: ERROR
+    message: "A service mounts the Docker socket: it can control the host's container runtime"
+    paths: {include: ["*compose*.yml", "*compose*.yaml"]}
+    pattern-regex: '(?m)^\s*-\s*["'']?/(var/)?run/docker\.sock'
+    metadata: {category: security, cwe: ["CWE-250"], references: ["https://docs.docker.com/engine/security/#docker-daemon-attack-surface"]}
+  - id: safe.compose.host-namespace
+    languages: [yaml]
+    severity: WARNING
+    message: "A service shares a host namespace (network_mode/pid/ipc: host)"
+    paths: {include: ["*compose*.yml", "*compose*.yaml"]}
+    pattern-regex: '(?m)^\s*(network_mode|pid|ipc|userns_mode)\s*:\s*["'']?host\b'
+    metadata: {category: security, cwe: ["CWE-653"], references: ["https://docs.docker.com/reference/compose-file/services/#network_mode"]}
+  - id: safe.compose.dangerous-capability
+    languages: [yaml]
+    severity: WARNING
+    message: "A service adds a broad Linux capability (ALL, SYS_ADMIN, SYS_PTRACE, NET_ADMIN, SYS_MODULE)"
+    paths: {include: ["*compose*.yml", "*compose*.yaml"]}
+    pattern-regex: '(?m)^\s*-\s*["'']?(CAP_)?(ALL|SYS_ADMIN|SYS_PTRACE|NET_ADMIN|SYS_MODULE)["'']?\s*$'
+    metadata: {category: security, cwe: ["CWE-250"], references: ["https://docs.docker.com/reference/compose-file/services/#cap_add"]}
+  - id: safe.compose.unconfined-profile
+    languages: [yaml]
+    severity: WARNING
+    message: "A service disables seccomp or AppArmor confinement"
+    paths: {include: ["*compose*.yml", "*compose*.yaml"]}
+    pattern-regex: '(?m)(seccomp|apparmor)[:=]\s*["'']?unconfined'
+    metadata: {category: security, cwe: ["CWE-693"], references: ["https://docs.docker.com/engine/security/seccomp/"]}

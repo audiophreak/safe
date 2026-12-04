@@ -230,7 +230,7 @@ def test_register_target_review_plan_start_monitor_refresh_stop_resume(svc: dict
         t.page.get_by_text("Target registered.").wait_for(timeout=15_000)
         t.page.get_by_label("Registered target").select_option("e2e-sim")
         t.page.get_by_label("Mode", exact=True).select_option("simulated")
-        t.page.get_by_role("heading", name="6 · Actual plan").wait_for()
+        t.page.get_by_role("heading", name="7 · Actual plan").wait_for()
         t.page.get_by_text("Target e2e-sim").wait_for(timeout=15_000)
         start = t.page.get_by_role("button", name="Start assessment")
         assert start.is_disabled()  # the plan must be reviewed first

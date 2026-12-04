@@ -23,6 +23,23 @@ type Plan = {
   capabilities: { capability: string; runs: boolean; coverage: string; reasons: string[]; milestone: string | null }[];
   not_selected: string[];
   phases: { phase: string; availability: string; reason: string | null; scanners: string[] }[];
+  architecture: Architecture;
+  profiles: { profile_id: string; version: string; title: string; description: string; catalogs: string[] }[];
+};
+type Architecture = {
+  available: boolean;
+  reason?: string;
+  source?: string;
+  files?: number;
+  truncated?: boolean;
+  languages?: { language: string; files: number }[];
+  ecosystems?: string[];
+  components?: { component: string; count: number; examples: string[] }[];
+  suggested_profiles?: { profile: string; why: string }[];
+  note?: string;
+};
+type Standards = {
+  imported: { catalog_id: string; version: string; status: string; kind: string; synthetic: number | boolean }[];
 };
 type Providers = {
   providers: {
@@ -83,14 +100,17 @@ export default function NewAssessment() {
   const targets = useApi<{ targets: Target[] }>("/api/v1/targets");
   const providers = useApi<Providers>("/api/v1/ai/providers");
   const settings = useApi<Settings>("/api/v1/settings");
+  const standards = useApi<Standards>("/api/v1/standards");
   const [target, setTarget] = useState("");
   const [mode, setMode] = useState<"static" | "simulated">("static");
   const [depth, setDepth] = useState("standard");
   const [policy, setPolicy] = useState("P1");
   const [caps, setCaps] = useState<string[]>(STATIC_DISCIPLINES.map((d) => d.id));
   const [extras, setExtras] = useState<{ target: string; role: string }[]>([]);
+  const [profile, setProfile] = useState("");
+  const [catalogs, setCatalogs] = useState<string[]>([]);
   const capsParam = caps.length === STATIC_DISCIPLINES.length ? "" : caps.join(",");
-  const key = target ? `${target}|${depth}|${policy}|${capsParam}` : "";
+  const key = target ? `${target}|${depth}|${policy}|${capsParam}|${profile}|${[...catalogs].sort().join(",")}` : "";
   const [planState, setPlanState] = useState<{ key: string; plan: Plan | null; err: string | null }>({
     key: "",
     plan: null,
@@ -106,7 +126,7 @@ export default function NewAssessment() {
 
   useEffect(() => {
     if (!target) return;
-    const k = `${target}|${depth}|${policy}|${capsParam}`;
+    const k = `${target}|${depth}|${policy}|${capsParam}|${profile}|${[...catalogs].sort().join(",")}`;
     const qs = new URLSearchParams({ target, depth, policy });
     if (capsParam) qs.set("capabilities", capsParam);
     api<Plan>(`/api/v1/plan?${qs.toString()}`)
@@ -118,13 +138,17 @@ export default function NewAssessment() {
           err: e instanceof ApiError ? `${e.code}: ${e.message}` : "plan unavailable",
         }),
       );
-  }, [target, depth, policy, capsParam]);
+  }, [target, depth, policy, capsParam, profile, catalogs]);
 
   async function start() {
     setBusy(true);
     setMsg(null);
     try {
       const capabilities = capsParam ? caps : null;
+      const baseline = {
+        catalogs: catalogs.length ? catalogs : null,
+        applicability_profile: profile || null,
+      };
       if (extras.length) {
         const g = await api<{ group_id: string; members: { assessment_id: string }[] }>("/api/v1/assessment-groups", {
           method: "POST",
@@ -133,6 +157,7 @@ export default function NewAssessment() {
             depth,
             mode: mode === "static" ? "static" : "simulate",
             capabilities,
+            ...baseline,
           },
         });
         router.push(`/assessment?id=${encodeURIComponent(g.members[0]?.assessment_id ?? "")}`);
@@ -140,7 +165,14 @@ export default function NewAssessment() {
       }
       const r = await api<{ assessment_id: string }>("/api/v1/assessments", {
         method: "POST",
-        body: { target, depth, static: mode === "static", simulate: mode === "simulated", capabilities },
+        body: {
+          target,
+          depth,
+          static: mode === "static",
+          simulate: mode === "simulated",
+          capabilities,
+          ...baseline,
+        },
       });
       router.push(`/assessment?id=${encodeURIComponent(r.assessment_id)}`);
     } catch (e) {
@@ -361,7 +393,21 @@ export default function NewAssessment() {
           </ul>
         </Card>
       </div>
-      <Card title="6 · Actual plan">
+      <Card title="6 · Detected architecture, profile and baselines">
+        <ArchitectureReview
+          target={target}
+          plan={plan}
+          standards={standards.data}
+          profile={profile}
+          setProfile={(id, cats) => {
+            setProfile(id);
+            if (cats.length) setCatalogs(Array.from(new Set([...catalogs, ...cats])));
+          }}
+          catalogs={catalogs}
+          setCatalogs={setCatalogs}
+        />
+      </Card>
+      <Card title="7 · Actual plan">
         {!target ? (
           <Empty>Select a target to compute the plan.</Empty>
         ) : planErr ? (
@@ -372,6 +418,10 @@ export default function NewAssessment() {
           <div className="space-y-3">
             <p className="text-sm">
               Target <b>{plan.target}</b> ({plan.target_kind}) · depth {plan.depth} · policy {plan.policy} · mode {mode}
+            </p>
+            <p className="text-sm" data-testid="plan-baselines">
+              Baselines: {catalogs.length ? catalogs.join(", ") : "none (no control coverage matrix)"} · profile:{" "}
+              {profile || "none"}
             </p>
             {mode === "simulated" && (
               <Notice tone="warn">
@@ -445,6 +495,129 @@ export default function NewAssessment() {
           </div>
         )}
       </Card>
+    </div>
+  );
+}
+
+function ArchitectureReview({
+  target,
+  plan,
+  standards,
+  profile,
+  setProfile,
+  catalogs,
+  setCatalogs,
+}: {
+  target: string;
+  plan: Plan | null;
+  standards: Standards | null | undefined;
+  profile: string;
+  setProfile: (id: string, catalogs: string[]) => void;
+  catalogs: string[];
+  setCatalogs: (c: string[]) => void;
+}) {
+  if (!target) return <Empty>Select a target to detect its architecture.</Empty>;
+  if (!plan) return <p className="text-sm text-muted-foreground">Detecting…</p>;
+  const a = plan.architecture;
+  const imported = Array.from(
+    new Map(
+      (standards?.imported ?? []).filter((c) => !c.synthetic && c.status !== "draft").map((c) => [c.catalog_id, c]),
+    ).values(),
+  );
+  const missing = plan.profiles
+    .find((p) => p.profile_id === profile)
+    ?.catalogs.filter((c) => !imported.some((i) => i.catalog_id === c));
+  return (
+    <div className="grid gap-4 lg:grid-cols-2" data-testid="architecture-review">
+      <section aria-labelledby="arch-h">
+        <h3 id="arch-h" className="text-xs font-semibold text-muted-foreground">
+          Detected architecture
+        </h3>
+        {!a.available ? (
+          <Notice tone="warn">{cleanText(a.reason ?? "unavailable", 200)}</Notice>
+        ) : (
+          <>
+            <Kv
+              k="Source"
+              v={`${cleanText(a.source ?? "", 80)} · ${a.files ?? 0} files${a.truncated ? " (truncated)" : ""}`}
+            />
+            <Kv
+              k="Languages"
+              v={(a.languages ?? []).map((l) => `${l.language} (${l.files})`).join(", ") || "none detected"}
+            />
+            <Kv k="Dependency ecosystems" v={(a.ecosystems ?? []).join(", ") || "none detected"} />
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              {(a.components ?? []).map((c) => (
+                <li key={c.component}>
+                  {c.component} ({c.count}) <Mono>{cleanText(c.examples.join(", "), 160)}</Mono>
+                </li>
+              ))}
+              {(a.components ?? []).length === 0 && <li>No container, IaC, macOS or shell components detected.</li>}
+            </ul>
+            <p className="mt-1 text-xs text-muted-foreground">{cleanText(a.note ?? "", 200)}</p>
+          </>
+        )}
+      </section>
+      <section aria-labelledby="prof-h" className="space-y-2">
+        <h3 id="prof-h" className="text-xs font-semibold text-muted-foreground">
+          Applicability profile and baselines
+        </h3>
+        <Field label="Applicability profile" htmlFor="n-profile">
+          <Select
+            id="n-profile"
+            value={profile}
+            onChange={(e) =>
+              setProfile(e.target.value, plan.profiles.find((p) => p.profile_id === e.target.value)?.catalogs ?? [])
+            }
+          >
+            <option value="">None</option>
+            {plan.profiles.map((p) => (
+              <option key={p.profile_id} value={p.profile_id}>
+                {p.profile_id} {p.version}
+                {(a.suggested_profiles ?? []).some((s) => s.profile === p.profile_id) ? " (suggested)" : ""}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {(a.suggested_profiles ?? []).map((s) => (
+          <p key={s.profile} className="text-xs text-muted-foreground">
+            Suggested {s.profile}: {cleanText(s.why, 160)}
+          </p>
+        ))}
+        {missing && missing.length > 0 && (
+          <Notice tone="warn">
+            This profile selects baselines that are not imported: {missing.join(", ")}. Import them with `safe standards
+            import` first.
+          </Notice>
+        )}
+        <fieldset data-testid="baselines">
+          <legend className="text-xs font-medium">Baselines to pin (current imported versions)</legend>
+          {imported.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No baselines imported.</p>
+          ) : (
+            <div className="mt-1 flex flex-col gap-1">
+              {imported.map((c) => (
+                <label key={c.catalog_id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={catalogs.includes(c.catalog_id)}
+                    onChange={(e) =>
+                      setCatalogs(
+                        e.target.checked ? [...catalogs, c.catalog_id] : catalogs.filter((x) => x !== c.catalog_id),
+                      )
+                    }
+                  />
+                  {c.catalog_id} <span className="text-xs text-muted-foreground">({c.kind})</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <p className="text-xs text-muted-foreground">
+          Pinned baselines produce the control coverage matrix; a profile narrows which controls apply. Neither changes
+          what SAFE is permitted to test.
+        </p>
+      </section>
     </div>
   );
 }

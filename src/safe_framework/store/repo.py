@@ -23,7 +23,7 @@ from safe_framework.engine.states import (
 )
 from safe_framework.errors import Conflict, InvalidTransition, NotFound
 from safe_framework.redaction import redact
-from safe_framework.store.db import write_tx
+from safe_framework.store.db import columns, write_tx
 from safe_framework.timeutil import now_iso
 
 EVENT_TYPES = frozenset(
@@ -181,7 +181,7 @@ def transition_assessment(
         if to == AssessmentState.QUEUED:
             sets["finished_at"] = None
         sets.update(extra_updates or {})
-        cols = ", ".join(f"{k} = ?" for k in sets)
+        cols = ", ".join(f"{k} = ?" for k in columns(sets))
         conn.execute(f"UPDATE assessments SET {cols} WHERE id = ?", (*sets.values(), assessment_id))  # noqa: S608
         conn.execute(
             "INSERT INTO state_transitions(assessment_id, from_state, to_state, reason, actor, run_epoch, created_at)"

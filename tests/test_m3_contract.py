@@ -583,7 +583,7 @@ def test_every_baseline_check_is_implemented_and_others_have_reasons() -> None: 
                     without.append(c["id"])
                     assert c["verification"] in ("manual", "dynamic", "static"), c["id"]
     assert referenced <= IMPLEMENTED_CHECKS, sorted(referenced - IMPLEMENTED_CHECKS)
-    assert len(referenced) >= 25 and len(without) == 13
+    assert len(referenced) >= 25 and len(without) == 15  # 1.2.0 adds PROC-5 and SH-10 (review-based)
 
 
 # ----------------------------------------------------------------------------- SARIF / schemas

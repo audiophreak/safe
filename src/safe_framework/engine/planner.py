@@ -104,9 +104,9 @@ def build_plan(depth: Depth, simulation: SimulationConfig) -> list[PlannedPhase]
 #: Scanner adapters per phase and the depths that run them (scanner-strategy §5).
 STATIC_UNITS: dict[str, tuple[tuple[str, frozenset[Depth]], ...]] = {
     "secrets": (("gitleaks", ALL), ("gitleaks-history", ALL)),
-    "dependencies": (("osv-scanner", ALL), ("syft", SD)),
+    "dependencies": (("osv-scanner", ALL), ("osv-os", ALL), ("syft", SD)),
     "sast": (("semgrep", ALL), ("shellcheck", ALL), ("bandit", SD)),
-    "configuration": (("safe-native", ALL),),
+    "configuration": (("safe-native", ALL), ("semgrep-iac", ALL)),
 }
 
 
@@ -133,7 +133,7 @@ def build_static_plan(depth: Depth, capabilities: frozenset[str] | None = None) 
             plan.append(
                 PlannedPhase(
                     spec,
-                    "excluded",
+                    "not_authorized",
                     f"discipline {cap} excluded by the owner's selection for this assessment; NOT TESTED",
                     (),
                 )

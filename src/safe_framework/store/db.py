@@ -105,3 +105,16 @@ def integrity_check(conn: sqlite3.Connection) -> str:
 
 def file_mode(path: Path) -> int:
     return os.stat(path).st_mode & 0o777
+
+
+_COLUMN = __import__("re").compile(r"^[a-z][a-z0-9_]{0,62}$")
+
+
+def columns(names: object) -> list[str]:
+    """Validate column names used to build an UPDATE (defence in depth: names come from SAFE's own code, values
+    are always bound parameters)."""
+    out = [str(n) for n in names]  # type: ignore[attr-defined]
+    for n in out:
+        if not _COLUMN.fullmatch(n):
+            raise ValueError(f"invalid column name {n[:40]!r}")
+    return out

@@ -119,7 +119,7 @@ def test_disciplines_and_multi_target_group(svc: dict[str, Any], browser: Any) -
         disciplines = t.page.get_by_test_id("disciplines")
         disciplines.get_by_label("Dependencies (SCA + SBOM)").uncheck()
         disciplines.get_by_label("Configuration").uncheck()
-        t.page.get_by_role("cell", name="excluded").first.wait_for(timeout=15_000)
+        t.page.get_by_role("cell", name="not_authorized").first.wait_for(timeout=15_000)
         extra = t.page.get_by_test_id("extra-targets")
         extra.get_by_role("button", name="Add target").click()
         extra.get_by_label("Additional target 1", exact=True).select_option("shop-backend")

@@ -112,7 +112,8 @@ class Relay:
     max_lifetime_seconds: float = 900.0
     idle_timeout_seconds: float = 300.0
     allowed_peer_pids: frozenset[int] = field(default_factory=lambda: frozenset({os.getpid()}))
-    token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
+    # never in repr/logs (R-48 condition: no token leakage)
+    token: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     listen_port: int = 0
     uds_path: str = ""
     connections: int = 0

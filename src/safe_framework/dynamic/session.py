@@ -60,7 +60,7 @@ from safe_framework.schemas.manifest_v2 import AuthorizationManifestV2, Environm
 from safe_framework.schemas.network import DestinationPolicy
 from safe_framework.schemas.targets import ReplicaProductionComparison
 from safe_framework.store import repo
-from safe_framework.store.db import write_tx
+from safe_framework.store.db import columns, write_tx
 from safe_framework.supervision import identity
 from safe_framework.timeutil import now_iso
 
@@ -147,7 +147,7 @@ def _transition(
         sets = {"state": to, "state_reason": reason[:500], "updated_at": now_iso(), **(extra or {})}
         if to in FINAL:
             sets["finished_at"] = now_iso()
-        cols = ", ".join(f"{k}=?" for k in sets)
+        cols = ", ".join(f"{k}=?" for k in columns(sets))
         conn.execute(f"UPDATE dynamic_sessions SET {cols} WHERE id=?", (*sets.values(), sid))  # noqa: S608
         repo.append_event(
             conn,

@@ -332,12 +332,12 @@ def test_packaged_baselines_import_and_are_labelled(engine: Engine) -> None:
     _import_baselines(engine)
     conn = engine.conn()
     try:
-        mac = CatalogStore(engine.layout.state_dir).load(conn, "safe-macos-native-baseline", "1.1.0")
+        mac = CatalogStore(engine.layout.state_dir).load(conn, "safe-macos-native-baseline", "1.2.0")
     finally:
         conn.close()
     assert mac.authority.value == "safe-authored" and not mac.synthetic
     controls = [i for i in mac.items if i.text]
-    assert len(controls) == 28 and all(
+    assert len(controls) == 30 and all(
         i.levels and i.tags[0] in ("static", "configuration", "dynamic", "manual") for i in controls
     )
     store = CatalogStore(engine.layout.state_dir)
@@ -377,11 +377,11 @@ def test_profile_binding_coverage_and_immutability(engine: Engine, target: str) 
     try:
         cov = assessment_coverage(store, conn, aid, "safe-macos-native-baseline")
         s = cov.matrix.summary()
-        assert s["selected"] == 27 and s["denominator"] == 27 and s["uncertain"] == 4  # L1+L2 controls
-        assert s["counts"]["NOT TESTED"] == 27 and s["verified"]["percent"] == "0.0"
+        assert s["selected"] == 30 and s["denominator"] == 30 and s["uncertain"] == 4  # L1+L2 controls (1.2.0: no L3)
+        assert s["counts"]["NOT TESTED"] == 30 and s["verified"]["percent"] == "0.0"
         assert cov.binding["applicability_profile"]["profile_id"] == "macos-native-app"
         la = assessment_coverage(store, conn, aid, "safe-shell-launchagent-baseline").matrix.summary()
-        assert la["selected"] == 17 and la["uncertain"] == 8  # SH L1+L2 9, LA L1+L2 8
+        assert la["selected"] == 18 and la["uncertain"] == 8  # SH L1+L2 10 (1.2.0 adds SH-10), LA L1+L2 8
         with pytest.raises(ValidationFailed, match="cannot be overridden"):
             assessment_coverage(store, conn, aid, "safe-macos-native-baseline", max_level=1)
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
@@ -470,12 +470,12 @@ def test_verify_detects_tampering(engine: Engine) -> None:
     conn = engine.conn()
     try:
         assert store.verify(conn) == []
-        orig = store.root / "safe-macos-native-baseline" / "1.1.0" / "original.yaml"
+        orig = store.root / "safe-macos-native-baseline" / "1.2.0" / "original.yaml"
         orig.write_bytes(orig.read_bytes() + b"# tampered\n")
         problems = store.verify(conn)
     finally:
         conn.close()
-    assert problems == [{"catalog": "safe-macos-native-baseline@1.1.0", "problem": "original artifact hash mismatch"}]
+    assert problems == [{"catalog": "safe-macos-native-baseline@1.2.0", "problem": "original artifact hash mismatch"}]
 
 
 def test_verify_handles_multi_file_bundles(engine: Engine) -> None:
@@ -571,7 +571,7 @@ def test_cli_builtin_import_exports_verify_and_records(engine: Engine, target: s
     )
     assert code == 2 and "never overwritten" in err["error"]["message"]
     code, summ = jrun("standards", "coverage", aid, "--catalog", "safe-macos-native-baseline")
-    assert summ["summary"]["uncertain"] == 1 and summ["summary"]["denominator"] == 28
+    assert summ["summary"]["uncertain"] == 1 and summ["summary"]["denominator"] == 30
     code, v = jrun("standards", "verify")
     assert code == 0 and v["problems"] == []
 
@@ -588,7 +588,7 @@ def test_api_standards_and_coverage_are_read_only_views(engine: Engine, target: 
     r = client.get("/api/v1/standards")
     assert r.status_code == 200 and {d["catalog_id"] for d in r.json()["descriptors"]} == set(load_descriptors())
     r = client.get(f"/api/v1/assessments/{row['id']}/coverage", params={"catalog": "safe-macos-native-baseline"})
-    assert r.status_code == 200 and r.json()["summary"]["denominator"] == 28
+    assert r.status_code == 200 and r.json()["summary"]["denominator"] == 30
     r = client.get(
         f"/api/v1/assessments/{row['id']}/coverage", params={"catalog": "safe-macos-native-baseline", "format": "csv"}
     )
@@ -597,3 +597,21 @@ def test_api_standards_and_coverage_are_read_only_views(engine: Engine, target: 
     r = client.get(f"/api/v1/assessments/{row['id']}/coverage", params={"catalog": "../etc"})
     assert r.status_code == 400
     assert client.post("/api/v1/standards").status_code in (403, 405)  # no mutation through the API
+
+
+def test_archived_1_1_0_catalogs_remain_reproducible() -> None:
+    """M8 (AC-M3-11 1.2.0): the superseded 1.1.0 catalogs ship unchanged; their bytes still match the hash their
+    archived descriptor pinned, so assessments pinned to 1.1.0 stay re-verifiable."""
+    import hashlib
+    from importlib import resources
+
+    from safe_framework.standards.descriptors import archived_descriptor, load_descriptors
+
+    for cid, count in (("safe-macos-native-baseline", 35), ("safe-shell-launchagent-baseline", 20)):
+        d = archived_descriptor(cid, "1.1.0")
+        data = (
+            resources.files("safe_framework.standards") / "authored" / d.parser_options["package_file"]
+        ).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == d.expected_sha256
+        assert d.expected_item_count == count
+        assert load_descriptors()[cid].version == "1.2.0"  # new assessments get the corrected version

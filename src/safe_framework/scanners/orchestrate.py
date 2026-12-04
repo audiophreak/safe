@@ -79,6 +79,16 @@ def scan_inputs(layout: Layout) -> tuple[ScanInputs, dict[str, Any]]:
     record: dict[str, Any] = {}
     rules = data_snapshot(layout, m.data_item("semgrep-rules"))
     osv = data_snapshot(layout, m.data_item("osv-db"))
+    osv_os = data_snapshot(layout, m.data_item("osv-db-os"))
+    iac = data_snapshot(layout, m.data_item("semgrep-rules-iac"))
+    if osv_os:
+        record["osv-db-os"] = {
+            "version": osv_os[1].get("version"),
+            "sha256": osv_os[1].get("content_sha256"),
+            "acquired_at": osv_os[1].get("acquired_at"),
+        }
+    if iac:
+        record["semgrep-rules-iac"] = {"version": iac[1].get("version"), "sha256": iac[1].get("download_sha256")}
     if rules:
         record["semgrep-rules"] = {"version": rules[1].get("version"), "sha256": rules[1].get("download_sha256")}
     if osv:
@@ -91,6 +101,9 @@ def scan_inputs(layout: Layout) -> tuple[ScanInputs, dict[str, Any]]:
         semgrep_rules=rules[0] if rules else None,
         osv_db=osv[0] if osv else None,
         data_versions={k: str(v.get("version")) for k, v in record.items()},
+        osv_db_os=osv_os[0] if osv_os else None,
+        osv_db_os_acquired=str(osv_os[1].get("acquired_at")) if osv_os else None,
+        semgrep_iac_rules=iac[0] if iac else None,
     ), record
 
 
@@ -140,6 +153,22 @@ def run_adapter(
         tool, version, sha = installed, status.version, status.executable_sha256
     if adapter.adapter_id == "semgrep" and inputs.semgrep_rules is None:
         record["semgrep-rules"] = "not installed (SAFE rules only)"
+    if adapter.adapter_id == "osv-os" and inputs.osv_db_os is None:
+        return AdapterRun(
+            adapter.adapter_id,
+            adapter.tool_id,
+            version,
+            sha,
+            ScanResult(Outcome.UNAVAILABLE, "no offline OSV distribution database installed (osv-db-os)"),
+        )
+    if adapter.adapter_id == "semgrep-iac" and inputs.semgrep_iac_rules is None:
+        return AdapterRun(
+            adapter.adapter_id,
+            adapter.tool_id,
+            version,
+            sha,
+            ScanResult(Outcome.UNAVAILABLE, "IaC rule set not installed (semgrep-rules-iac)"),
+        )
     if adapter.adapter_id == "osv-scanner" and inputs.osv_db is None:
         return AdapterRun(
             adapter.adapter_id,

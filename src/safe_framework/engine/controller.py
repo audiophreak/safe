@@ -283,9 +283,11 @@ def plan_view(
 ) -> dict[str, Any]:
     """The plan shown before a static assessment starts (AC-M3-08): selected ∩ applicable capabilities,
     every excluded capability with its NOT TESTED reason, and the scanners each phase runs at ``depth``."""
+    from safe_framework.engine.architecture import preview as architecture_preview
     from safe_framework.engine.planner import build_static_plan
     from safe_framework.schemas.common import PolicyLevel, TargetKind
     from safe_framework.schemas.policy import Capability, PlanTarget, compute_effective_plan
+    from safe_framework.standards.profiles import load_profiles
 
     try:
         dep = Depth(depth)
@@ -327,6 +329,18 @@ def plan_view(
         ],
         "not_selected": sorted(c.value for c in set(Capability) - set(selected)),
         "phases": phases,
+        # UI-02 (M8): detected architecture (file names only) and the profiles the owner may select
+        "architecture": architecture_preview(target),
+        "profiles": [
+            {
+                "profile_id": p.profile_id,
+                "version": p.version,
+                "title": p.title,
+                "description": p.description,
+                "catalogs": [sel.catalog_id for sel in p.selections],
+            }
+            for p in load_profiles().values()
+        ],
     }
 
 

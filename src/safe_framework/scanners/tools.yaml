@@ -109,6 +109,25 @@ data:
       sarif-schema-2.1.0.json: https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json
     publisher_integrity: OASIS publication (no checksum published)
     max_bytes: 4194304
+  - id: osv-db-os
+    title: OSV offline vulnerability databases for distribution packages (container and OS-package scanning)
+    version: snapshot
+    licence: CC-BY-4.0 (OSV data; individual advisories carry their own terms)
+    kind: osv-db
+    ecosystems: [Alpine, Debian, Ubuntu]
+    source_url: https://osv-vulnerabilities.storage.googleapis.com
+    publisher_integrity: MD5 from the storage service's x-goog-hash header; snapshot SHA-256 recorded and bound to each assessment
+    max_bytes: 1181116006
+  - id: semgrep-rules-iac
+    title: Semgrep community rules for Dockerfile, Compose, Kubernetes and Terraform (same pinned archive)
+    version: 311ca4e9ba59d700624539bf658e3d29b134ee77
+    licence: Semgrep Rules License v1.0 (local use; not redistributed by SAFE)
+    kind: archive
+    source_url: https://codeload.github.com/semgrep/semgrep-rules/tar.gz/311ca4e9ba59d700624539bf658e3d29b134ee77
+    expected_sha256: cf2f8d7276a4de7490ef668ea07f6bcbd76b23bb20e2321730973829cf0af69f
+    publisher_integrity: Git commit id (content-addressed tree); tarball hash recorded at first acquisition
+    max_bytes: 104857600
+    archive_prefixes: [dockerfile/, terraform/, yaml/docker-compose/, yaml/kubernetes/]
   - id: osv-db
     title: OSV offline vulnerability databases
     version: snapshot

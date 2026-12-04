@@ -141,10 +141,16 @@ def is_launchd(pl: Any) -> bool:
 
 def check_launchd(rel: str, pl: dict[str, Any]) -> None:
     label = str(pl.get("Label", ""))
-    args = pl.get("ProgramArguments") or []
+    args = [str(a) for a in (pl.get("ProgramArguments") or [])]
+    # launchd semantics: Program is the executable when present; otherwise ProgramArguments[0]. ProgramArguments
+    # is always argv (argv[0] = ProgramArguments[0], even when Program is set).
     prog = str(pl.get("Program") or (args[0] if args else ""))
-    shell_wrapped = os.path.basename(prog) in SHELLS and any(str(a) == "-c" for a in args[1:2])
-    if not prog.startswith("/"):
+    shell_wrapped = os.path.basename(prog) in SHELLS and any(
+        a == "-c" or (a.startswith("-") and not a.startswith("--") and "c" in a[1:]) for a in args[1:]
+    )
+    if not prog:
+        emit("safe.launchd.program", rel, "fail", "job defines neither Program nor ProgramArguments")
+    elif not prog.startswith("/"):
         emit("safe.launchd.program", rel, "fail", "program is not an absolute path", program=prog)
     elif shell_wrapped:
         emit("safe.launchd.program", rel, "fail", "job runs a shell with a command string", program=prog)
@@ -278,6 +284,33 @@ def check_info(rel: str, pl: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------------- codesign
 
 
+MH_EXECUTE = 2
+
+
+def macho_filetype(p: Path) -> int | None:
+    """Mach-O ``filetype`` (MH_EXECUTE = 2) of a thin binary or the first slice of a universal binary."""
+    try:
+        with p.open("rb") as fh:
+            head = fh.read(32)
+            magic = head[:4]
+            if magic in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe"):
+                return int.from_bytes(head[12:16], "little")
+            if magic in (b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce"):
+                return int.from_bytes(head[12:16], "big")
+            if magic == b"\xca\xfe\xba\xbe":
+                nfat = int.from_bytes(head[4:8], "big")
+                if not 0 < nfat < 32:  # also rules out Java class files (same magic)
+                    return None
+                offset = int.from_bytes(head[16:20], "big")
+                fh.seek(offset)
+                inner = fh.read(16)
+                if inner[:4] in (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe"):
+                    return int.from_bytes(inner[12:16], "little")
+    except OSError:
+        return None
+    return None
+
+
 def codesign(args: list[str]) -> tuple[int, str, str]:
     p = subprocess.run(
         [CODESIGN, *args], capture_output=True, text=True, timeout=120, check=False, env={"PATH": "/usr/bin:/bin"}
@@ -315,14 +348,32 @@ def check_artifact(root: Path) -> None:
         flag_names = flags.group(1).split(",") if flags else []
         team = re.search(r"TeamIdentifier=(\S+)", info)
         signed_by = "ad-hoc" if "adhoc" in flag_names else "identity"
+        ftype = macho_filetype(p)
+        if ftype != MH_EXECUTE:
+            # the hardened runtime is a property of executables; libraries run under their host's runtime
+            emit(
+                "macos.codesign.hardened_runtime",
+                rel,
+                "observation",
+                "not an executable (library or bundle code): hardened runtime not applicable",
+                filetype=ftype,
+            )
+        else:
+            emit(
+                "macos.codesign.hardened_runtime",
+                rel,
+                "pass" if "runtime" in flag_names else "fail",
+                "hardened runtime enabled" if "runtime" in flag_names else "hardened runtime not enabled",
+                flags=flag_names,
+                team=team.group(1) if team else None,
+                signature=signed_by,
+            )
         emit(
-            "macos.codesign.hardened_runtime",
+            "macos.codesign.identity",
             rel,
-            "pass" if "runtime" in flag_names else "fail",
-            "hardened runtime enabled" if "runtime" in flag_names else "hardened runtime not enabled",
-            flags=flag_names,
+            "observation",
+            f"signed by {signed_by}",
             team=team.group(1) if team else None,
-            signature=signed_by,
         )
         stapled = "Notarization Ticket=stapled" in info
         emit(
@@ -338,6 +389,13 @@ def check_artifact(root: Path) -> None:
         emit(
             "macos.entitlements.inventory", rel, "observation", f"{len(ents)} entitlement(s)", entitlements=sorted(ents)
         )
+        if ents.get("com.apple.security.cs.debugger") is True:
+            emit(
+                "macos.entitlements.debugger",
+                rel,
+                "observation",
+                "may debug other processes (com.apple.security.cs.debugger): needs documented necessity",
+            )
         dbg = [k for k in DEBUG_ENTITLEMENTS if ents.get(k) is True]
         emit(
             "macos.entitlements.debuggable",

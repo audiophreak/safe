@@ -63,9 +63,11 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-xl border bg-card text-card-foreground shadow-xs", className)}>
+    // min-w-0: grid and flex items may shrink below their content width so wide tables scroll inside
+    // their own region instead of widening the page (WCAG 1.4.10 reflow)
+    <section className={cn("min-w-0 rounded-xl border bg-card text-card-foreground shadow-xs", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
           <h2 className="text-sm font-semibold">{title}</h2>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
@@ -125,7 +127,8 @@ export function Textarea(props: React.ComponentProps<"textarea">) {
 
 export function Table({ children }: { children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    // WCAG 2.1.1: a horizontally scrollable region must be reachable from the keyboard
+    <div className="overflow-x-auto rounded-sm" tabIndex={0}>
       <table className="w-full border-collapse text-sm [&_td]:border-t [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
         {children}
       </table>
@@ -135,10 +138,10 @@ export function Table({ children }: { children: React.ReactNode }) {
 
 export function Kv({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-2 py-0.5 text-sm">
+    <dl className="grid grid-cols-[minmax(8rem,auto)_1fr] gap-2 py-0.5 text-sm">
       <dt className="text-muted-foreground">{k}</dt>
       <dd className="min-w-0 break-words">{v}</dd>
-    </div>
+    </dl>
   );
 }
 

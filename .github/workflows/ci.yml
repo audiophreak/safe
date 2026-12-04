@@ -88,3 +88,35 @@ jobs:
           path: reports/
           if-no-files-found: error
           retention-days: 30
+
+  # M8 release rehearsal: builds, verifies and installs a release candidate, but publishes nothing (no tag,
+  # no GitHub release, no package upload, no artifact upload). Same script the owner runs locally.
+  release-dry-run:
+    # Apple Silicon macOS is the proposed v1.0 platform, and SAFE's pinned tool manifest is darwin-arm64 only.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the upgrade rehearsal builds an earlier published commit
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install "uv==${UV_VERSION}"
+      - run: uv sync --locked
+      - name: Install gitleaks and Syft (SAFE-managed, pinned and checksum-verified)
+        shell: bash
+        run: |
+          uv run --locked safe tools install gitleaks syft
+          gl="$(find "$HOME/Library/Application Support/SAFE/tools/gitleaks" -type f -name gitleaks -perm -u+x -print -quit)"
+          test -n "$gl"
+          mkdir -p "$HOME/.local/bin" && ln -sf "$gl" "$HOME/.local/bin/gitleaks"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Third-party notices are current (console lockfile, no install scripts)
+        shell: bash
+        run: |
+          (cd console && npm ci --ignore-scripts --no-audit --no-fund)
+          uv run --locked python tools/third_party_notices.py --check
+      - name: Release dry run (publishes nothing)
+        run: uv run --locked python tools/release_dryrun.py --out "${{ runner.temp }}/release-dryrun"

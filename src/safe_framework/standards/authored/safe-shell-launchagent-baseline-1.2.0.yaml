@@ -1,0 +1,308 @@
+# SAFE-authored control baseline for shell scripts and launchd jobs.
+# Authority: SAFE (not an official standard; not an Apple or OWASP certification). Licence: Apache-2.0.
+# 1.2.0 (2026-12-03, AC-M3-11 reconciliation, ACCEPT WITH CHANGES): corrections from the independent review,
+# check scopes re-validated against their implementations, authoritative references per control, process-safety
+# controls added. Version 1.1.0 is preserved unchanged for reproducibility; see docs/ac-m3-11-change-matrix.md.
+catalog_id: safe-shell-launchagent-baseline
+version: 1.2.0
+sections:
+- id: SAFE-SH
+  title: Shell scripts
+  controls:
+  - id: SAFE-SH-1
+    title: Explicit interpreter and fail-fast error handling
+    statement: 'Scripts declare an explicit interpreter and handle errors deliberately. Strict mode (set -euo pipefail or the shell''s equivalent) is supporting evidence
+      only: verification confirms that failures of critical commands are detected and handled (checked statuses, cleanup traps), including in pipelines, subshells
+      and conditional contexts where strict mode does not apply.'
+    level: 1
+    verification: static
+    applies_when: The target contains shell scripts.
+    procedure: Confirm the interpreter line; review critical commands for checked statuses and cleanup; treat strict-mode options as supporting evidence.
+    evidence: Per-script interpreter line and option settings.
+    check:
+      id: safe.shell.strict_mode
+      scope: partial
+    refs:
+      cwe:
+      - CWE-252
+      docs:
+      - https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html
+  - id: SAFE-SH-2
+    title: Variable expansions are quoted
+    statement: Variable and command expansions are quoted unless word splitting or pathname expansion is intended and documented (for example an array expanded as
+      "${args[@]}" or a deliberate glob), so data never becomes extra arguments or file patterns by accident.
+    level: 1
+    verification: static
+    applies_when: The target contains shell scripts.
+    procedure: Run the shell static analyser and collect unquoted-expansion diagnostics.
+    evidence: Analyser diagnostics per script.
+    check:
+      id: shellcheck.quoting
+      scope: partial
+    refs:
+      cwe:
+      - CWE-78
+      - CWE-88
+      docs:
+      - https://www.shellcheck.net/wiki/SC2086
+      - https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html
+  - id: SAFE-SH-3
+    title: No dynamic command construction
+    statement: Scripts do not build commands from data with eval, nested shell invocations or string concatenation; commands and their arguments are passed as separate
+      words.
+    level: 1
+    verification: static
+    applies_when: The target contains shell scripts.
+    procedure: Search scripts for eval and nested shell invocations that take variable data.
+    evidence: Matching locations.
+    check:
+      id: semgrep.safe.shell.eval-variable
+      scope: partial
+    refs:
+      cwe:
+      - CWE-78
+      - CWE-95
+  - id: SAFE-SH-4
+    title: Temporary files are created securely and cleaned up
+    statement: Temporary files and directories are created with unpredictable names using exclusive-creation tools and are removed by an exit handler; fixed names
+      in shared temporary directories are not used.
+    level: 1
+    verification: static
+    applies_when: The script creates temporary files.
+    procedure: Flag fixed paths under shared temporary directories; confirm mktemp use and an exit trap.
+    evidence: Matching locations.
+    check:
+      id: semgrep.safe.shell.fixed-tmp-path
+      scope: partial
+    refs:
+      cwe:
+      - CWE-378
+      - CWE-379
+      - CWE-459
+  - id: SAFE-SH-5
+    title: Secrets stay off command lines and out of scripts
+    statement: Scripts neither contain secrets nor pass them as command-line arguments or print them; secrets are read at run time from the Keychain or from files
+      readable only by the owning user.
+    level: 1
+    verification: static
+    applies_when: The target contains shell scripts.
+    procedure: Run secret detection over the scripts and review how credentials are passed.
+    evidence: Secret-scanner results with redacted matches.
+    check:
+      id: gitleaks.detect
+      scope: partial
+    refs:
+      cwe:
+      - CWE-798
+      - CWE-214
+  - id: SAFE-SH-6
+    title: Commands do not depend on the caller's search path
+    statement: Scripts invoke commands by absolute path or set an explicit search path, and do not rely on environment variables supplied by the caller for security
+      decisions.
+    level: 2
+    verification: manual
+    applies_when: The script runs with privileges or on behalf of another user.
+    procedure: Review command invocations and environment use.
+    evidence: Review notes per script.
+    refs:
+      cwe:
+      - CWE-426
+      - CWE-427
+  - id: SAFE-SH-7
+    title: Destructive operations validate their targets
+    statement: Destructive operations (rm -r, mv over targets, chmod/chown -R) resolve their target canonically and confirm it lies inside an expected root (no symbolic-link
+      escape), refuse empty, root or home targets, and operate race-resistantly (no-follow, within a private directory or relative to an opened directory).
+    level: 2
+    verification: static
+    applies_when: The script deletes, moves or changes permissions recursively.
+    procedure: Flag recursive destructive commands whose target is a variable; review the guards before each.
+    evidence: Matching locations and the guards found.
+    check:
+      id: semgrep.safe.shell.unguarded-recursive-delete
+      scope: partial
+    refs:
+      cwe:
+      - CWE-22
+      - CWE-59
+      - CWE-73
+  - id: SAFE-SH-8
+    title: Static analysis passes without unexplained suppressions
+    statement: Scripts pass a shell static analyser at the project's configured severity, and every suppressed warning carries a written justification.
+    level: 2
+    verification: static
+    applies_when: The target contains shell scripts.
+    procedure: Run the analyser with repository configuration ignored and list in-file suppression directives without an adjacent justification.
+    evidence: Analyser diagnostics and the suppression inventory.
+    check:
+      id: safe.shell.suppressions
+      scope: partial
+  - id: SAFE-SH-9
+    title: Script files cannot be modified by other users
+    statement: Script files and every ancestor directory are not writable by other users, considering owner, mode and access-control lists.
+    level: 2
+    verification: dynamic
+    applies_when: Scripts are installed on a system.
+    procedure: Inspect owner, mode and ACLs of each script and of every ancestor directory up to the root.
+    evidence: Ownership and mode of each path component.
+    refs:
+      cwe:
+      - CWE-732
+      - CWE-276
+  - id: SAFE-SH-10
+    title: Processes are terminated only by validated identity
+    statement: Scripts terminate only processes they started and still own (recorded PID with identity validation or their own process group); they never kill processes
+      by name (pkill, killall) or by an unvalidated PID file.
+    level: 2
+    verification: static
+    applies_when: The script starts or stops background processes.
+    procedure: Review every kill, pkill and killall; confirm the target's identity is validated before signalling.
+    evidence: Script locations that signal processes, with the identity checks performed.
+    refs:
+      cwe:
+      - CWE-283
+      - CWE-367
+- id: SAFE-LA
+  title: launchd jobs (LaunchAgents and LaunchDaemons)
+  controls:
+  - id: SAFE-LA-1
+    title: Job definitions are protected
+    statement: Job definition files and every ancestor directory are owned by the job's owner or root and are not writable by other users, considering owner, mode
+      and access-control lists.
+    level: 1
+    verification: dynamic
+    applies_when: The software installs launchd jobs.
+    procedure: Inspect owner, mode and ACLs of each job property list and of every ancestor directory.
+    evidence: Ownership and mode of each installed property list.
+    refs:
+      cwe:
+      - CWE-732
+  - id: SAFE-LA-2
+    title: Jobs run a protected program by absolute path without a shell
+    statement: Jobs run a protected program by absolute path without a shell command string. launchd uses Program as the executable when present, otherwise ProgramArguments[0];
+      ProgramArguments is always the argument vector. Neither may name a shell invoked with -c (alone or in combined flags).
+    level: 1
+    verification: configuration
+    applies_when: The target contains launchd job property lists.
+    procedure: Parse each job definition; the program must be an absolute path and not a shell with a command string. Writability of the installed program is checked
+      on an installed system (M5).
+    evidence: Program and arguments of each job.
+    check:
+      id: safe.launchd.program
+      scope: partial
+    refs:
+      cwe:
+      - CWE-426
+      - CWE-78
+      - CWE-732
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-3
+    title: Jobs run with least privilege
+    statement: System-wide jobs specify a non-root user and group unless a documented operation requires root, and per-user agents do not request elevated privileges.
+    level: 1
+    verification: configuration
+    applies_when: The target contains launchd daemon definitions.
+    procedure: Parse daemon definitions for UserName and GroupName; root jobs need documented necessity.
+    evidence: User and group of each daemon.
+    check:
+      id: safe.launchd.privilege
+      scope: partial
+    refs:
+      cwe:
+      - CWE-250
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-4
+    title: Job output is written to protected locations without secrets
+    statement: StandardOutPath and StandardErrorPath point to files readable only by the job's user and administrators, and job output contains no credentials or
+      tokens.
+    level: 2
+    verification: configuration
+    applies_when: The job redirects output.
+    procedure: Flag output paths in shared temporary or world-writable directories; output content is checked at run time (M5).
+    evidence: Output paths of each job.
+    check:
+      id: safe.launchd.output_paths
+      scope: partial
+    refs:
+      cwe:
+      - CWE-532
+      - CWE-276
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-5
+    title: Job environment carries no secrets or loader overrides
+    statement: EnvironmentVariables contains no secrets and sets no dynamic-loader variables or search-path entries that point to user-writable directories.
+    level: 2
+    verification: configuration
+    applies_when: The job sets environment variables.
+    procedure: Parse EnvironmentVariables for loader variables and search-path entries; secrets are covered by secret detection.
+    evidence: Environment of each job (values redacted).
+    check:
+      id: safe.launchd.environment
+      scope: partial
+    refs:
+      cwe:
+      - CWE-526
+      - CWE-427
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-6
+    title: Restart behaviour is bounded
+    statement: Restart behaviour is bounded. KeepAlive conditions are deliberate; ThrottleInterval only spaces respawns and does not bound them, so a crash loop is
+      bounded by KeepAlive conditions or by the program itself.
+    level: 2
+    verification: configuration
+    applies_when: The job uses KeepAlive.
+    procedure: Flag unconditional KeepAlive with a throttle interval below the launchd default.
+    evidence: Restart settings of each job.
+    check:
+      id: safe.launchd.restart
+      scope: partial
+    refs:
+      cwe:
+      - CWE-770
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-7
+    title: Trigger paths cannot be controlled by less-privileged users
+    statement: WatchPaths and QueueDirectories of jobs that run with more privileges than another user do not reference locations that user can write to.
+    level: 2
+    verification: configuration
+    applies_when: The job uses WatchPaths or QueueDirectories.
+    procedure: Flag trigger paths in shared temporary or world-writable directories.
+    evidence: Trigger paths of each job.
+    check:
+      id: safe.launchd.trigger_paths
+      scope: partial
+    refs:
+      cwe:
+      - CWE-732
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-8
+    title: No orphaned jobs survive uninstallation
+    statement: Each job has a unique label, and uninstalling the software unloads and removes every job it installed, so no job keeps running a program that is no
+      longer maintained.
+    level: 2
+    verification: manual
+    applies_when: The software installs launchd jobs.
+    procedure: Review the uninstaller; confirm on an installed system that no job remains (M5).
+    evidence: Uninstaller review and the job list after uninstallation.
+    check:
+      id: safe.launchd.label
+      scope: partial
+    refs:
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html
+  - id: SAFE-LA-9
+    title: Installed jobs match their reviewed definition
+    statement: The loaded job definition is compared with the reviewed definition after installation and after every update, and differences are reported.
+    level: 3
+    verification: dynamic
+    applies_when: The software installs launchd jobs.
+    procedure: Compare the loaded definition with the reviewed one (installed-system inspection, M5).
+    evidence: Both definitions and their differences.
+    refs:
+      docs:
+      - https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html

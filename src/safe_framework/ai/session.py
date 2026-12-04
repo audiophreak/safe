@@ -81,7 +81,7 @@ from safe_framework.redaction import redact, redact_text
 from safe_framework.schemas.common import canonical_json
 from safe_framework.standards import store as std_store
 from safe_framework.store import repo
-from safe_framework.store.db import write_tx
+from safe_framework.store.db import columns, write_tx
 from safe_framework.supervision import identity
 from safe_framework.timeutil import now_iso
 
@@ -179,7 +179,7 @@ def _transition(
         sets = {"state": to, "state_reason": reason[:500], "updated_at": now_iso(), **(extra or {})}
         if to in ("COMPLETED_WITH_LIMITATIONS", "FAILED", "CANCELLED"):
             sets["finished_at"] = now_iso()
-        cols = ", ".join(f"{k}=?" for k in sets)
+        cols = ", ".join(f"{k}=?" for k in columns(sets))
         conn.execute(f"UPDATE ai_sessions SET {cols} WHERE id=?", (*sets.values(), sid))  # noqa: S608
         repo.append_event(
             conn,
