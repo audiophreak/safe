@@ -33,6 +33,9 @@ dependencies = [
 [project.optional-dependencies]
 # Isolated-replica browser adapter (M6): drives SAFE's containerized Chromium over CDP; installs no browser.
 browser = ["playwright==1.65.2"]
+# Stage C (M8 owner authorization): the official Anthropic SDK for the optional API provider. Installing it enables
+# nothing: the provider still needs recorded inference/billing authorization and a Keychain-stored key.
+api = ["anthropic==2.9.0"]
 
 [project.scripts]
 safe = "safe_framework.cli.main:main"
@@ -46,6 +49,7 @@ dev = [
   "types-PyYAML==6.0.12.20261113",
   "types-jsonschema==4.26.0.20261006",
   "playwright==1.65.2",
+  "anthropic==2.9.0",
 ]
 
 [build-system]

@@ -1,0 +1,122 @@
+# M8 live AI validation: owner guide
+
+**Status.**
+- **Stage A** (manual Claude Code) is authorized, and its requests are prepared.
+- **Stage B** (automated `claude -p` on a subscription login) is deferred until permitted use is established.
+- **Stage C** (official API) is prepared. It sends nothing until you approve the budget and store a key.
+
+SAFE never reads, stores or forwards your Claude subscription credentials.
+
+## Model selection (owner decision, 2026-12-04)
+
+| Role | Default model | Effort |
+|---|---|---|
+| Standard review | `claude-fable-5-2` | high |
+| Deep review | `claude-fable-5-2` | high |
+| Complex reasoning (Deep architecture, threat model) | `claude-fable-5-2` | xhigh |
+| Challenge (independent) | `claude-opus-5-5` | high |
+| Quick assessments | no AI phases (deterministic) | — |
+
+- **Versioned identities only.** Routes must name an explicitly versioned model identity; aliases such as
+  `latest` are refused. Changing a model is an explicit configuration change.
+- **Requested and effective models.** SAFE records both, and refuses any substitution.
+- **Retention.** Fable 5.2 is a "covered model" with required 30-day provider retention. Organizations with zero
+  data retention are refused by the provider. SAFE enforces each target's retention requirement before any
+  disclosure, and never sends a target with a `zero_data_retention` requirement to Fable.
+
+## Stage A: your own Claude Code session (manual, no SAFE-initiated inference)
+
+### 1. Check your session
+
+In a terminal, create an empty folder for your answers, then start Claude Code there:
+
+```bash
+cd ~/SecurityAssessments/planning/m8-live-ai/stage-a/work && claude
+```
+
+In Claude Code:
+- `/status` shows how you are signed in. It must be your Claude subscription (not "API key"), and no API key may
+  be active. If an API key appears, quit, run `unset ANTHROPIC_API_KEY`, and check that your Claude Code
+  settings define no `apiKeyHelper`.
+- `/model` lets you choose **Claude Fable 5.2**. If Fable 5.2 is not offered on your plan, stop. SAFE will
+  record this as a provider restriction and report the coverage limitation. Do not substitute a model.
+
+### 2. Answer the requests
+
+For each `request-NNN.md` listed by the Stage A script:
+1. `/clear`. Each request must be answered in a fresh context.
+2. Set the model named at the top of the request file (`/model`). Challenge requests use Claude Opus 5.5.
+3. Type: `Follow the instructions in request-NNN.md.` Claude reads the file and writes `response-NNN.json`.
+   Approve only the read of that request file and the write of that response file.
+
+Then fill in `work/operator.json` once:
+- your Claude Code version (`claude --version`);
+- for each requested model, the model you actually used;
+- `confirmed_with_status: true`.
+
+### 3. Import and continue
+
+```bash
+bash ~/Claude/safe-m8-stage-a.sh
+```
+
+- The script imports your answers and exports the next round. A Deep review needs two rounds: first
+  architecture and review, then threat model and challenge.
+- When every session has finished, it scores the results and prints the upload-safe report path.
+- **What Stage A shows.** These are **operator-declared** results: they show what the model produced. They do not
+  validate SAFE's automated adapters.
+
+## Stage C: official Anthropic API (automated; needs your budget approval)
+
+1. **Console.** In the Claude Console, create a dedicated workspace for SAFE. Set its monthly spend limit to the
+   approved amount (proposed: USD 25), and create an API key in that workspace.
+2. **Store the key in your Keychain.** In a terminal, run the command below. It prompts for the key, so the key
+   never appears on a command line, in chat, in a file or in your shell history:
+
+   ```bash
+   security add-generic-password -s "SAFE Anthropic API" -a safe -U -w
+   ```
+
+3. **Record the authorization** in the Stage C SAFE home
+   (`~/SecurityAssessments/planning/m8-live-ai/stage-c/state/config.yaml`):
+
+   ```yaml
+   ai:
+     enabled_providers: [fake, manual, anthropic_api]
+     billing:
+       anthropic_api:
+         billing_kind: api_metered
+         inference_authorized: true
+         paid_usage_authorized: true
+         spend_limit_usd: "25"
+         limit_enforcement: safe_ledger_estimate
+         authorized_by: "<your name>"
+         authorized_at: "<date>"
+     budget:
+       metered_authorization_usd: "20"
+       per_assessment_usd: "20"
+       monthly_usd: "20"
+       authorized_by: "<your name>"
+       authorized_at: "<date>"
+   ```
+
+4. **Run.** Run `bash ~/Claude/safe-m8-stage-c.sh`. SAFE checks the authorization before setting anything up,
+   estimates each request, refuses anything over the remaining budget, and records provider-reported usage.
+   These results validate the automated adapter.
+
+**Indicative cost:** a few US dollars for the corpus at list prices. The authoritative figure is your Console;
+SAFE's ledger is an estimate.
+
+**No recurring spending is authorized.** After the run, set `metered_authorization_usd` back to `"0"` and remove
+`anthropic_api` from `enabled_providers`. You may also delete the Keychain item:
+
+```bash
+security delete-generic-password -s "SAFE Anthropic API" -a safe
+```
+
+## Stage B (deferred)
+
+- **Status.** Automated `claude -p` on your subscription login stays disabled.
+- **Why.** Anthropic's documentation permits signing in to the unmodified binary with your own subscription. It
+  directs product automation to API keys, and does not address a local tool that runs `claude -p` for its owner.
+- **What would change it.** Only a recorded owner decision, made after that question is resolved.

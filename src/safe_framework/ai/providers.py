@@ -596,37 +596,99 @@ def terminate_group(ident: identity.ProcessIdentity | None, proc: subprocess.Pop
 # ------------------------------------------------------------------------------------------- API
 
 ClientFactory = Callable[[str, float], Any]
+SECURITY = "/usr/bin/security"
+API_BASE_URL = "https://api.anthropic.com"
+#: Reads the key at request time; tests inject a fake. Returns None when there is no key.
+KeyReader = Callable[[], "str | None"]
 
 
 def _default_client_factory(api_key: str, timeout: float) -> Any:
-    import anthropic  # type: ignore[import-not-found]  # optional; not a SAFE dependency in M4
+    import anthropic  # optional extra `api` (pinned); never a mandatory SAFE dependency
 
-    return anthropic.Anthropic(api_key=api_key, timeout=timeout, max_retries=0)  # SAFE does its own bounded retries
+    # Explicit key and base URL: an inherited ANTHROPIC_BASE_URL, auth token or profile in the owner's environment
+    # can never redirect the request (and the key) or switch the billing identity. SAFE does its own retries.
+    return anthropic.Anthropic(api_key=api_key, base_url=API_BASE_URL, timeout=timeout, max_retries=0)
+
+
+def keychain_item_present(service: str, account: str) -> bool:
+    """Whether the Keychain item exists, without reading its secret (no ``-w``)."""
+    if not os.access(SECURITY, os.X_OK):
+        return False
+    res = subprocess.run(
+        [SECURITY, "find-generic-password", "-s", service, "-a", account],
+        capture_output=True,
+        timeout=15,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    return res.returncode == 0
+
+
+def keychain_read(service: str, account: str) -> str | None:
+    """The secret of SAFE's own Keychain item, read only at request time and kept in memory only. This is the
+    owner's API key for SAFE, never Claude Code's subscription credentials (SAFE never reads those)."""
+    if not os.access(SECURITY, os.X_OK):
+        return None
+    res = subprocess.run(
+        [SECURITY, "find-generic-password", "-s", service, "-a", account, "-w"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    value = res.stdout.strip() if res.returncode == 0 else ""
+    return value or None
 
 
 class AnthropicApiProvider(Provider):
     provider_id = "anthropic_api"
 
-    def __init__(self, ai: AIConfig, client_factory: ClientFactory | None = None):
-        self.env_name = ai.anthropic_api.api_key_env
+    def __init__(self, ai: AIConfig, client_factory: ClientFactory | None = None, key_reader: KeyReader | None = None):
+        cfg = ai.anthropic_api
+        self.source = cfg.api_key_source
+        self.env_name = cfg.api_key_env
+        self.service, self.account = cfg.keychain_service, cfg.keychain_account
         self.client_factory = client_factory
+        self.key_reader = key_reader
+
+    def _key_present(self) -> bool:
+        if self.key_reader is not None:
+            return self.key_reader() is not None
+        if self.source == "env":
+            return bool(os.environ.get(self.env_name))
+        return keychain_item_present(self.service, self.account)
+
+    def _read_key(self) -> str | None:
+        if self.key_reader is not None:
+            return self.key_reader()
+        if self.source == "env":
+            return os.environ.get(self.env_name) or None
+        return keychain_read(self.service, self.account)
 
     def status(self) -> dict[str, Any]:
         sdk = self.client_factory is not None or importlib.util.find_spec("anthropic") is not None
-        key = bool(os.environ.get(self.env_name))
+        key = self._key_present()
+        where = (
+            f"environment variable {self.env_name}"
+            if self.source == "env"
+            else f"Keychain item service={self.service!r} account={self.account!r}"
+        )
         return {
             "provider": "anthropic_api",
             "available": sdk and key,
             "simulated": False,
             "sdk_installed": sdk,
+            "api_key_source": self.source,
             "api_key_env": self.env_name,
+            "api_key_location": where,
             "api_key_present": key,
             "reason": "ready"
             if sdk and key
             else (
-                "official anthropic SDK is not installed (optional; not a SAFE dependency in M4)"
+                "official anthropic SDK is not installed (optional extra `api`)"
                 if not sdk
-                else f"environment variable {self.env_name} is not set"
+                else f"no API key configured ({where})"
             ),
         }
 
@@ -637,7 +699,11 @@ class AnthropicApiProvider(Provider):
         if cancel.cancelled:
             return ProviderReply("cancelled", detail=cancel.reason)
         factory = self.client_factory or _default_client_factory
-        client = factory(os.environ[self.env_name], req.timeout_s)
+        api_key = self._read_key()
+        if api_key is None:
+            return ProviderReply("unavailable", detail="API key could not be read")
+        client = factory(api_key, req.timeout_s)
+        del api_key  # kept only inside the SDK client for this request
         try:
             resp = client.messages.create(
                 model=req.model,

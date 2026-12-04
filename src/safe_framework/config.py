@@ -158,12 +158,27 @@ class ModelRoute(_Strict):
     model: str = Field(pattern=MODEL_ID_PATTERN)
     effort: Effort
 
+    @field_validator("model")
+    @classmethod
+    def _versioned(cls, v: str) -> str:
+        """Upgrade control (M8 owner decision): routes name an explicitly versioned model identity. Aliases that
+        a provider may move to a newer model ("latest", or an id without any version number) are refused, so a
+        model change is always an explicit, recorded configuration change, never a silent substitution."""
+        if "latest" in v or not any(c.isdigit() for c in v):
+            raise ValueError(f"model {v!r} is not an explicitly versioned identity (aliases are refused)")
+        return v
 
-#: Owner preferences (D3). Real inference stays disabled: the claude_code and anthropic_api
-#: providers are not enabled by default and need recorded authorization; the manual provider only
-#: exports material the owner carries to Claude Code themselves.
+
+#: Owner preferences (D3; M8 decision 2026-12-04): Claude Fable 5.2 is the preferred model for Standard and Deep
+#: reviews at High effort, Extra High for complex reasoning; the challenge model stays independently selectable
+#: (a different model family by default, so a challenge is not the reviewer agreeing with itself). Quick
+#: assessments have no AI phases (deterministic). Real inference stays disabled: the claude_code and
+#: anthropic_api providers are not enabled by default and need recorded authorization; the manual provider only
+#: exports material the owner carries to Claude Code themselves. Fable 5.2 is a "covered model" with required
+#: 30-day provider retention (zero-data-retention organizations are refused by the provider); per-target
+#: retention requirements are enforced before any disclosure.
 DEFAULT_ROUTES: dict[AIRole, ModelRoute] = {
-    "standard_review": ModelRoute(provider="manual", model="claude-opus-5-5", effort="high"),
+    "standard_review": ModelRoute(provider="manual", model="claude-fable-5-2", effort="high"),
     "deep_review": ModelRoute(provider="manual", model="claude-fable-5-2", effort="high"),
     "complex_reasoning": ModelRoute(provider="manual", model="claude-fable-5-2", effort="xhigh"),
     "challenge": ModelRoute(provider="manual", model="claude-opus-5-5", effort="high"),
@@ -207,9 +222,17 @@ class ClaudeCodeProviderConfig(_Strict):
 
 
 class AnthropicApiProviderConfig(_Strict):
-    """Optional user-configured API provider. Only the *name* of the environment variable is stored."""
+    """Optional owner-configured API provider (Stage C). SAFE stores only *where* the key is, never the key.
 
-    api_key_env: str = Field(default="ANTHROPIC_API_KEY", pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    Default source: a generic password in the owner's login Keychain, added interactively with
+    ``security add-generic-password -s "SAFE Anthropic API" -a safe -U -w`` (the key is typed at the prompt, never
+    on a command line, in chat or in a file). ``env`` reads a named environment variable instead (explicit opt-in;
+    an inherited ``ANTHROPIC_API_KEY`` is never used unless configured)."""
+
+    api_key_source: Literal["keychain", "env"] = "keychain"
+    keychain_service: str = Field(default="SAFE Anthropic API", pattern=r"^[A-Za-z0-9 ._-]{3,64}$")
+    keychain_account: str = Field(default="safe", pattern=r"^[A-Za-z0-9._-]{1,64}$")
+    api_key_env: str = Field(default="SAFE_ANTHROPIC_API_KEY", pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
 
 
 class AIConfig(_Strict):

@@ -199,7 +199,7 @@ def test_provider_status_never_runs_anything(engine: Engine) -> None:
     assert providers.ManualProvider().status()["billing_class"] == "user_operated"
     cc = providers.ClaudeCodeProvider(ai, engine.layout.run_dir).status()
     assert not cc["available"] and "executable" in cc["reason"]  # nothing configured; nothing discovered
-    api = providers.AnthropicApiProvider(ai).status()
+    api = providers.AnthropicApiProvider(ai, key_reader=lambda: None).status()
     assert not api["available"]
 
 
@@ -570,7 +570,7 @@ def api_config(configure: ConfigWriter, **budget: Any) -> Engine:
                     **AUTH,
                 }
             },
-            "anthropic_api": {"api_key_env": "SAFE_TEST_API_KEY"},
+            "anthropic_api": {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"},
             "budget": {
                 "metered_authorization_usd": "5",
                 "per_assessment_usd": "5",
@@ -647,7 +647,7 @@ def test_metered_default_zero_blocks_even_when_inference_authorized(
     eng = configure(
         ai={
             "enabled_providers": ["fake", "anthropic_api"],
-            "anthropic_api": {"api_key_env": "SAFE_TEST_API_KEY"},
+            "anthropic_api": {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"},
             "billing": {
                 "anthropic_api": {
                     "billing_kind": "api_metered",
@@ -689,7 +689,7 @@ def test_api_provider_with_mocked_transport(
 def test_budget_exhaustion_waits_and_resumes_from_checkpoint(
     engine: Engine, aid: str, configure: ConfigWriter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    eng = api_config(configure, per_assessment_usd="0.05")
+    eng = api_config(configure, per_assessment_usd="0.1")  # Fable 5.2 prices: some units fit, the rest do not
     monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")
     client = FakeAnthropic()
     st = approve_and_run(eng, S.start_session(eng, aid, provider="anthropic_api"), client)
@@ -1078,13 +1078,15 @@ def test_same_model_challenge_is_disclosed(
 ) -> None:
     eng = api_config(configure)
     monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")
-    st = approve_and_run(eng, S.start_session(eng, aid, provider="anthropic_api"), FakeAnthropic())
-    assert any("same model as the review" in lim for lim in st["limitations"])
-    st2 = approve_and_run(
+    # M8 defaults: Fable 5.2 reviews, Opus 5.5 challenges (independent). Forcing the challenge onto the reviewer's
+    # own model must be disclosed as a limitation.
+    st = approve_and_run(
         eng,
-        S.start_session(eng, aid, provider="anthropic_api", routes=["challenge=anthropic_api:claude-sonnet-5-5:high"]),
+        S.start_session(eng, aid, provider="anthropic_api", routes=["challenge=anthropic_api:claude-fable-5-2:high"]),
         FakeAnthropic(),
     )
+    assert any("same model as the review" in lim for lim in st["limitations"])
+    st2 = approve_and_run(eng, S.start_session(eng, aid, provider="anthropic_api"), FakeAnthropic())
     assert not any("same model" in lim for lim in st2["limitations"])
     ch = [f["challenge"] for f in findings(eng, st2["session_id"]) if f["challenge"]]
     assert ch and all(c["independent_model"] for c in ch)
@@ -1446,7 +1448,7 @@ PINNED_PROMPTS: dict[str, str] = {
 def test_catalog_has_owner_preferred_models_and_no_fallback_option() -> None:
     assert {"claude-opus-5-5", "claude-fable-5-2"} <= set(MODELS)
     cfg = parse_config({})
-    assert cfg.ai.routes["standard_review"].model == "claude-opus-5-5"
+    assert cfg.ai.routes["standard_review"].model == "claude-fable-5-2"  # M8 owner decision
     assert cfg.ai.routes["deep_review"].model == "claude-fable-5-2"
     assert cfg.ai.routes["complex_reasoning"].effort in ("high", "xhigh")
     assert cfg.ai.allow_paid_fallback is False and cfg.ai.allow_model_substitution is False
