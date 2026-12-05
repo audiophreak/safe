@@ -135,6 +135,7 @@ def thresholds(
     corpus: dict[str, Any],
     static_v2: dict[str, Any] | None = None,
     runtime: dict[str, Any] | None = None,
+    runtime_v4: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     model = [x for x in corpus.get("summary", []) if x["model"] != "none"]
 
@@ -154,10 +155,15 @@ def thresholds(
                     if (c1 := r.get("recall_combined_1to1"))
                     else ""
                 )
+                + (
+                    " [preliminary: one operator, one shared conversation, recorded deviations; not independently "
+                    "reproducible]"
+                    if "operator-declared" in r["provenance"]
+                    else " [automated Stage C: provider-reported, streamed, fresh context per request; one model and "
+                    "one prompt version on a corpus written by the same project]"
+                )
                 for r in rows
-            )
-            + " [preliminary: one operator, one shared conversation, recorded deviations; not independently "
-            "reproducible]",
+            ),
         }
 
     det = static["deterministic_recall"]
@@ -293,7 +299,14 @@ def thresholds(
                 "is the default for new sessions since 2026-12-04, measurement pending new review runs"
                 if asvs and not any(r.get("asvs_ids_proposed", {}).get("numerator") for r in asvs)
                 else "; ".join(
-                    f"{r['model']}: {_ratio(r['asvs_mapping']['numerator'], r['asvs_mapping']['denominator'])}"
+                    f"{r['model']} ({r['depth']}/{r['split']}, {r['provenance']}): "
+                    f"{_ratio(r['asvs_mapping']['numerator'], r['asvs_mapping']['denominator'])} -> "
+                    + (
+                        ("MET" if r["asvs_mapping"]["rate"] >= 0.9 else "NOT MET")
+                        + " (exact requirement id against the adjudicated ground truth)"
+                        if "safe.ai_review.v2" in r["provenance"]
+                        else "NOT APPLICABLE (prompt v1 does not ask for ASVS ids)"
+                    )
                     for r in asvs
                 )
                 or "NOT MEASURED (no live-model output yet; scanners map to CWE only)"
@@ -310,6 +323,27 @@ def thresholds(
                 f"{cp['hardened_twin_confirmed']})"
                 if runtime
                 else "NOT MEASURED in this input (runtime held-out results absent)"
+            )
+            + (
+                "; runtime held-out v4: "
+                + ", ".join(
+                    f"{mode.replace('_', '-')} {c['true_confirmations']}/"
+                    f"{c['true_confirmations'] + c['false_confirmations']}"
+                    f" (decoys {len(c['decoys_confirmed'])}, hardened twins {len(c['hardened_twin_confirmed'])})"
+                    for mode, m in sorted(runtime_v4["modes"].items())
+                    if (c := m["confirmed_vulnerability_precision"])
+                )
+                + " -> "
+                + (
+                    "MET"
+                    if all(
+                        m["confirmed_vulnerability_precision"]["false_confirmations"] == 0
+                        for m in runtime_v4["modes"].values()
+                    )
+                    else "NOT MET"
+                )
+                if runtime_v4
+                else ""
             )
             + "; static sets: 0 confirmed vulnerabilities (their source-confirmed results are control observations, "
             "owner decision 2026-12-04) -> undefined there; history kept: 0/2 under the original classification",
@@ -359,6 +393,21 @@ def thresholds(
                 f"{runtime['evidence_quality']['confirmed_with_evidence']}/{runtime['evidence_quality']['confirmed']})"
                 if runtime
                 else "NOT MEASURED in this input (runtime held-out results absent)"
+            )
+            + (
+                "; runtime held-out v4 (independently authored; acceptance mode per ADR-0043): "
+                + "; ".join(
+                    f"{mode.replace('_', '-')} {m['effectiveness']['confirmed']}/{m['effectiveness']['of']} "
+                    f"({m['effectiveness']['rate']:.1%}) -> "
+                    + ("MET" if m["effectiveness"]["meets_threshold"] else "NOT MET")
+                    + (" [acceptance mode]" if mode == "declaration_assisted" else " [reported separately]")
+                    + f", outcomes {json.dumps(m['outcomes'], sort_keys=True)}, evidence "
+                    f"{m['evidence_quality']['confirmed_with_evidence']}/{m['evidence_quality']['confirmed']}, "
+                    f"false confirmations {m['confirmed_vulnerability_precision']['false_confirmations']}"
+                    for mode, m in sorted(runtime_v4["modes"].items(), key=lambda kv: kv[0] != "declaration_assisted")
+                )
+                if runtime_v4
+                else ""
             ),
         },
         {
@@ -407,6 +456,7 @@ def main() -> int:
     ap.add_argument("--static", required=True, type=Path)
     ap.add_argument("--static-v2", type=Path, help="m8-detection-eval-v2.json (held-out v2)")
     ap.add_argument("--runtime", type=Path, help="m8-runtime-eval.json (runtime held-out v1)")
+    ap.add_argument("--runtime-v4", type=Path, help="m8-runtime-eval-v4.json (runtime held-out v4, ADR-0043)")
     ap.add_argument("--corpus-home", action="append", default=[], type=Path)
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
@@ -417,11 +467,15 @@ def main() -> int:
     corpus = corpus_section([h.expanduser() for h in args.corpus_home])
     v2 = json.loads(args.static_v2.expanduser().read_text()) if args.static_v2 and args.static_v2.is_file() else None
     rt = json.loads(args.runtime.expanduser().read_text()) if args.runtime and args.runtime.is_file() else None
-    rows = thresholds(static, corpus, v2, rt)
+    rt4 = (
+        json.loads(args.runtime_v4.expanduser().read_text()) if args.runtime_v4 and args.runtime_v4.is_file() else None
+    )
+    rows = thresholds(static, corpus, v2, rt, rt4)
     report = {
         "static_heldout_v1": static,
         "static_heldout_v2": v2,
         "runtime_heldout_v1": rt,
+        "runtime_heldout_v4": rt4,
         "ai_corpus_v1": corpus,
         "negative_control_note": NEGATIVE_CONTROL_NOTE,
         "thresholds": rows,

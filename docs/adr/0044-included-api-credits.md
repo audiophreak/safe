@@ -1,6 +1,6 @@
 # ADR-0044: Consuming subscription-included API credits without additional expenditure
 
-- **Status:** Accepted for M8 (owner decision of 2026-12-05); implementation complete, **no request sent**
+- **Status:** Accepted for M8 (owner decision of 2026-12-05); implemented; **executed 2026-12-05** (Stage C, 23 inference requests; see ADR-0045 for the rejected first pilot)
 - **Relates to:** ADR-0016, ADR-0023, ADR-0038, ADR-0042; docs/m8-stage-c-plan.md
 
 ## Context

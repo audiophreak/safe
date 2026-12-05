@@ -541,6 +541,9 @@ def run(home: Path, client_factory: Any = None) -> int:
     scored = score(engine.layout.state_dir)
     (out / "stage-c-eval.json").write_text(json.dumps(scored, indent=1, sort_keys=True))
     for s in scored["summary"]:
+        if s["model"] == "none":  # sessions without model output (a rejected pilot): pending, never AI misses
+            result(f"eval[{s['depth']}/{s['split']}/pending]", "no model output: AI PENDING (scanner-only row)")
+            continue
         result(
             f"eval[{s['depth']}/{s['split']}/{s['model']}]",
             f"recall {s['recall_combined']['numerator']}/{s['recall_combined']['denominator']}"

@@ -259,17 +259,26 @@ claim. Items marked **[future]** are planned for a later milestone.
     acceptance mode (ADR-0043): 17/19.
   - Probes are GET-only: POST-only forms and denial of service are not tested.
   - IDOR candidates assume SAFE's synthetic-data convention (identity i owns record i).
-- **AI evaluation so far is owner-operated** (Stage A).
-  - The automated API evaluation (Stage C) is implemented for the Max plan's included API credits (USD 0 additional,
-    ADR-0044) and waits for the owner's authorization. No request has been sent.
-  - Until it runs, there is no independent automated replication, and the API adapter is validated offline only
-    (AC-M4-01).
+- **AI evaluation: one automated run set, one model, one corpus** (Stage C, 2026-12-05).
+  - 23 requests through the official API on included credits: Fable 5.2 for review and Opus 5.5 for the challenge.
+  - The held-out corpus was written within the project and frozen before evaluation. A corpus written by an
+    independent party has not been used for AI recall.
+  - Visible-set recall comes only from the operator-run Stage A (preliminary).
+  - ASVS mapping is 38/44, below the 90 % threshold. The model proposed no ASVS id for two weakness types
+    (fail-open comparison, business-logic transfer).
   - Stage B is disabled (ADR-0042).
 - **Included-credit safety depends on owner-verified Console settings:** purchased balance 0, auto-reload off, not
   invoiced.
   - SAFE cannot observe them. It requires re-verification after 72 h and reserves each request's upper-bound cost
     locally.
   - SAFE's ledger is an estimate. The Console is authoritative.
+- **Structured-output constraints are enforced by SAFE, not by the provider** (ADR-0045).
+  - The Messages API cannot enforce numeric bounds, string lengths, patterns or list sizes. The wire schema carries
+    them in field descriptions as guidance only.
+  - SAFE validates every answer against the canonical schema and discards violations as `invalid_output`. Their
+    consumption still counts.
+  - The no-inference schema probe (token counting) supports the wire schemas but does not prove them. The
+    provider's grammar compilation is only exercised by real requests.
 - **Ground truth v2 is retrospective.** It was written after the evaluated answers were seen. Its scores are never
   independent validation, and the frozen v1 scores remain the record.
 - **AI adapter:** the API adapter now streams (`messages.stream`). Its failure paths (refusal, truncation, mid-stream

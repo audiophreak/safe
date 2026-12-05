@@ -1,9 +1,10 @@
-# M8 Stage C execution manifest (official API): included Max-plan API credits only, **awaiting the owner's authorization**
+# M8 Stage C execution manifest (official API): included Max-plan API credits only, **executed 2026-12-05**
 
 - **Status, 2026-12-05 (owner):**
   - The Console organization is linked to the Max plan, and its included monthly API credits are claimed.
   - Additional expenditure stays **USD 0**. Stage C uses the included credits only (ADR-0044).
-  - **No request has been sent.**
+  - **Executed:** authorized at 16:23:41Z; first pilot rejected before inference (ADR-0045); 23/23 inference
+    requests succeeded after the fix. Results: docs/m8-evaluation-report.md §3.16.
 - **Manifest:** `tools/m8_stage_c.py` (`PLAN`, `LIMITS`, `manifest()`), version `m8-stage-c-manifest-v2`.
   - Its sha256 is printed by `--manifest` and bound into the authorization.
   - Any change to sessions, routes, prompts, frozen inputs or limits changes the hash, and an authorization for the

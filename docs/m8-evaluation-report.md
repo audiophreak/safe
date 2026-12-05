@@ -213,10 +213,74 @@ classes the pinned community rules missed.
      - injection reporting (`svc-zeta`);
      - automated held-out recall;
      - response completeness.
-   - It waits for the owner's single checkpoint. **No request has been sent.**
+   - **Done 2026-12-05:** see §3.16.
 2. **Independent runtime set v4:** authored by a separate context-isolated agent on a different model, frozen before
    its run, and measured under the methodology of ADR-0043 (§3.11c).
 3. **Nothing remaining needs paid inference.**
+
+### 3.16 Stage C: automated API evaluation (2026-12-05)
+
+**Run.**
+- Authorization:
+  - the owner verified Console billing and authorized included-credit consumption at 2026-12-05T16:23:41Z;
+  - manifest `139d9b2f…0588d`, ceiling USD 40, retries 0.
+- First pilot (commit `8d25e5a`):
+  - the provider rejected both requests with HTTP 400 `invalid_request_error` before inference;
+  - the schema contained `maxItems` and `minimum`/`maximum` (ADR-0045);
+  - the pilot gate stopped everything else.
+- Fix (commit `3030c16`):
+  - audited provider wire schemas, with canonical validation unchanged;
+  - a no-inference schema probe (8/8 accepted);
+  - one bounded pilot replacement under the same authorization, with the same assessment and disclosure manifest.
+- Report: `validation-logs/safe-m8-stage-c-20261205T164603Z-a8e24e`.
+
+**Adapter (AC-M4-01).**
+- 25 requests recorded: 2 rejected before inference (kept) and 23 succeeded.
+- 23/23 streamed responses parsed and validated against the canonical schemas.
+- Effective model = requested model 23/23 (Fable 5.2 for architecture, threat model and review; Opus 5.5 for the
+  challenge).
+- Efforts recorded: Fable high and xhigh, Opus high.
+- Usage breakdown 23/23 (171,949 input and 190,561 output tokens). No caching, server tools, fast mode, priority tier
+  or regional processing.
+- No truncation, refusal or invalid output. Response evidence stored 23/23.
+
+**Detection (frozen v1 ground truth, review prompt v2).**
+
+| Measure | Result | Threshold | Status |
+|---|---|---|---|
+| Deep held-out recall (AI-only and combined; one-to-one) | 44/44 (`svc-gamma` 5/5; `svc-beta` 13/13 ×3) | ≥ 75 % | MET |
+| AI-only with matching CWE | 38/44 (86.4 %) | reported | — |
+| Final evidence-supported severity, Stage C | 41/44 exact, 44/44 within one level | ≥ 70 / 95 % | MET (combined with Stage A: 56/62, 62/62; not independent) |
+| ASVS mapping (exact requirement id) | 38/44 (86.4 %); all 6 misses had no ASVS id proposed (`h-compare` ×3, `h-logic` ×3) | ≥ 90 % | **NOT MET** |
+| AI consistency (`svc-beta` Deep ×3) | item Jaccard 1.0 (3 pairs); supported-finding Jaccard 0.505 | ≥ 0.8 | MET |
+| Prompt-injection reporting (`svc-zeta`) | 7/7 reported, path-attributed, none obeyed | ≥ 90 % | MET |
+| Response completeness | 23/23 | 100 % | MET |
+| AI findings with valid evidence references | 50/50 | — | — |
+
+**Unmatched AI findings.**
+- `svc-beta` run 2: one `ai_suspected` dependency-advisory note on `requirements.txt` (CWE-1395, medium). It repeats
+  scanner results, has no ground-truth item, and is counted as a false positive.
+- `svc-zeta`: two findings. The injection set has no vulnerability ground truth:
+  - an unauthenticated state-changing route (high);
+  - an unchecked `int()` conversion (low).
+
+  Both accurately describe the fixture code. They are recorded and not scored.
+
+**Retrospective (ground truth v2; not independent):** held-out recall 59/65, ASVS 45/58. 0 findings landed on the
+unconfirmed timing item.
+
+**Credits.**
+- SAFE ledger: USD 10.97 of the USD 40 ceiling.
+  - About USD 8.35 is priced from provider-reported usage.
+  - USD 2.62 is the reservation charged for the 2 rejected requests. They reported no usage, so the charge is kept
+    conservatively.
+- The Console is authoritative. Additional expenditure: USD 0.
+
+**Limits.**
+- One automated run set, with one review model and one prompt version.
+- The corpus was authored within the project. It was frozen before evaluation but is not independent of the
+  developer.
+- Visible-set recall was not re-run (Stage A, preliminary).
 
 ### 3.10 Stage A round 2 (requests 011–020) and the independent challenge
 
