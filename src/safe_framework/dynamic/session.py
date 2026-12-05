@@ -1009,7 +1009,10 @@ class _Run:
         return out
 
     def discovery_step(self) -> int:
-        """Crawl one level deeper: read newly linked pages (bounded) and observe every discovered endpoint once."""
+        """Crawl one level deeper: read newly linked pages (bounded) and observe every discovered endpoint once.
+
+        Recorded with origin ``baseline`` (passive observation, like the operator-listed endpoints); provenance of each
+        endpoint stays in the http.discover results and in the provider context (``endpoint_meta``)."""
         added = 0
         found = self.discovered()
         read = {
@@ -1020,14 +1023,14 @@ class _Run:
             )
         }
         for path, e in sorted(found.items()):
-            if self.add_action(origin="discovery", op_name="http.observe", params={"path": path}, rnd=0):
+            if self.add_action(origin="baseline", op_name="http.observe", params={"path": path}, rnd=0):
                 added += 1
             if (
                 self.spec.discovery
                 and "link" in e["sources"]
                 and path not in read
                 and len(read) < DISCOVERY_MAX_PAGES
-                and self.add_action(origin="discovery", op_name="http.discover", params={"path": path}, rnd=0)
+                and self.add_action(origin="baseline", op_name="http.discover", params={"path": path}, rnd=0)
             ):
                 read.add(path)
                 added += 1
