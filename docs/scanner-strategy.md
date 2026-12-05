@@ -51,15 +51,20 @@ items marked † must be re-verified against the tool's current licence at M3 be
 
 ```python
 class ScannerAdapter(Protocol):
-    id: str                                   # "gitleaks"
-    def discover(self) -> ToolInfo: ...       # path, version, sha256, arch, licence note
-    def supports(self, target: TargetFacts) -> Support: ...   # SUPPORTED | PARTIAL | UNSUPPORTED (+ reason)
+    id: str  # "gitleaks"
+
+    def discover(self) -> ToolInfo: ...  # path, version, sha256, arch, licence note
+    def supports(self, target: TargetFacts) -> Support: ...  # SUPPORTED | PARTIAL | UNSUPPORTED (+ reason)
     def plan(self, target: TargetFacts, cfg: ScannerConfig) -> list[WorkUnit]: ...
-    def build_invocation(self, unit: WorkUnit) -> Invocation: ...
+    def build_invocation(self, unit: WorkUnit) -> Invocation:
+        ...
         # argv list only, cwd inside snapshot, env allowlist, network policy, timeout, output paths
-    def interpret(self, unit: WorkUnit, result: ProcessResult) -> ScanOutcome: ...
+
+    def interpret(self, unit: WorkUnit, result: ProcessResult) -> ScanOutcome:
+        ...
         # exit-code table → SUCCESS_FINDINGS | SUCCESS_CLEAN | TOOL_ERROR | TIMEOUT | CANCELLED | PARTIAL
         # validates output schema; clean only when exit code AND output both prove completion
+
     def normalize(self, outcome: ScanOutcome) -> list[NormalizedFinding]: ...
     def coverage(self, outcome: ScanOutcome) -> CoverageRecord: ...  # files/ecosystems scanned, skipped, errors
 ```

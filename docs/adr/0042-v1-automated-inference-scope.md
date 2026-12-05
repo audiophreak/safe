@@ -35,3 +35,14 @@
   - authorize a minimal metered API validation; or
   - accept the API adapter as *offline-validated only* for v1.0, recorded as a limitation and not as a pass.
 - No part above is reported as passed without the evidence named.
+
+## Addendum 2026-12-05: included API credits (ADR-0044)
+
+- **The owner linked a Console organization to the Max plan.** Its monthly included API credits fund API inference
+  at USD 0 additional expenditure.
+- **The automated official API is the preferred route** for the remaining live measurements. It runs once the owner
+  completes one checkpoint: billing verification, Keychain key, and a typed included-credit authorization.
+- **Stage B stays disabled.** Stage A stays a supported manual workflow and fallback. Round 3 is suspended, preserved
+  and not deleted.
+- **AC-M4-01 (API part) changes status:** from "cannot be satisfied at USD 0" to "pending authorization". It is not
+  marked met until streamed API evidence exists.

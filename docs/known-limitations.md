@@ -255,8 +255,19 @@ claim. Items marked **[future]** are planned for a later milestone.
   - Validations beyond the operator's P5 action bound are blocked, by design.
   - Probes are GET-only: POST-only forms and denial of service are not tested.
   - IDOR candidates assume SAFE's synthetic-data convention (identity i owns record i).
-- **AI evaluation is owner-operated only** (binding USD 0). No independent automated replication, and the API adapter
-  is validated offline only (AC-M4-01). Stage B is disabled (ADR-0042).
+- **AI evaluation so far is owner-operated** (Stage A).
+  - The automated API evaluation (Stage C) is implemented for the Max plan's included API credits (USD 0 additional,
+    ADR-0044) and waits for the owner's authorization. No request has been sent.
+  - Until it runs, there is no independent automated replication, and the API adapter is validated offline only
+    (AC-M4-01).
+  - Stage B is disabled (ADR-0042).
+- **Included-credit safety depends on owner-verified Console settings:** purchased balance 0, auto-reload off, not
+  invoiced.
+  - SAFE cannot observe them. It requires re-verification after 72 h and reserves each request's upper-bound cost
+    locally.
+  - SAFE's ledger is an estimate. The Console is authoritative.
+- **Ground truth v2 is retrospective.** It was written after the evaluated answers were seen. Its scores are never
+  independent validation, and the frozen v1 scores remain the record.
 - **AI adapter:** the API adapter now streams (`messages.stream`). Its failure paths (refusal, truncation, mid-stream
   cancellation, HTTP errors) are validated offline only; live validation waits for the Stage C pilot.
 - **Console:** shows evidence classes but not yet the new finding categories. Reports and exports show both.
@@ -267,7 +278,7 @@ claim. Items marked **[future]** are planned for a later milestone.
 - **Not release-ready.** Mandatory verification gaps remain until the owner decides them
   (docs/m8-owner-decision-package.md):
   - real-model AI validation: Stage A round 2, and the measurements in AC-M8-01 that remain open;
-  - AC-M4-01's real stream fixtures, which need Stage B or C;
+  - AC-M4-01's real streamed API evidence, which needs the included-credit Stage C run;
   - the owner's review of the evaluation report (AC-M8-05) and the VoiceOver check.
 - **Detection evaluation.** It measures deterministic static scanners on a small held-out set only. It is
   not evidence of general detection effectiveness. Logic flaws (e.g. IDOR) are expected misses for static

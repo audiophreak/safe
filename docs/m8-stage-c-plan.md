@@ -1,14 +1,21 @@
-# M8 Stage C execution manifest (official API): **NOT AUTHORIZED, USD 0**
+# M8 Stage C execution manifest (official API): included Max-plan API credits only, **awaiting the owner's authorization**
 
-- **Status, 2026-12-05 (owner, binding):** additional AI expenditure is USD 0. Stage C is **not authorized**, and this
-  supersedes every earlier budget proposal (USD 20/25, 45/50, 30/35).
-- The manifest is kept, corrected, for optional future use. Its measurements move to owner-operated Stage A round 3
-  under the existing subscription (docs/m8-subscription-inference-review.md), except automated adapter validation,
-  which cannot be done at USD 0.
-- **What is not changed:** automated subscription use (Stage B) stays disabled, and Stage A manual imports are never
-  presented as validation of the automated adapter.
+- **Status, 2026-12-05 (owner):**
+  - The Console organization is linked to the Max plan, and its included monthly API credits are claimed.
+  - Additional expenditure stays **USD 0**. Stage C uses the included credits only (ADR-0044).
+  - **No request has been sent.**
+- **Manifest:** `tools/m8_stage_c.py` (`PLAN`, `LIMITS`, `manifest()`), version `m8-stage-c-manifest-v2`.
+  - Its sha256 is printed by `--manifest` and bound into the authorization.
+  - Any change to sessions, routes, prompts, frozen inputs or limits changes the hash, and an authorization for the
+    old hash sends nothing.
+- **Round 3 of Stage A (requests 025–034) is suspended and preserved.** These sessions replace it:
+  - no manual answers are needed;
+  - nothing was deleted.
+- **Unchanged:**
+  - Stage B (automated subscription login) stays disabled;
+  - Stage A imports are never presented as validation of the automated adapter.
 
-## What genuinely needs paid inference
+## What needs live API inference (redundant inference eliminated)
 
 | Measurement | Needs Stage C? | Why |
 |---|---|---|
@@ -58,10 +65,11 @@ session rows add up to 23 and 8. The rows were right; the summary miscounted.
 - *Maximum* assumes every request uses its whole 32,000-token output allowance (reasoning counts towards it).
 - The Console is the authoritative figure; SAFE's ledger is an estimate.
 
-**Budget recommendation (replaces the USD 45 / 50 proposal):**
-- SAFE ceiling **USD 30**, Console workspace limit **USD 35**, `max_output_tokens_per_request: 32000`.
-- The ceiling covers the worst case plus one extra challenge batch, and the Console limit is the provider-enforced
-  cap above it.
+**Ceiling (2026-12-05, included credits; supersedes every earlier proposal):**
+- SAFE ceiling USD 40 (≥ the USD 37.06 worst case), Console workspace limit USD 45, and
+  `max_output_tokens_per_request: 32000`.
+- The provider-side stop is the exhaustion of the included credits, valid only while the purchased balance is 0,
+  auto-reload is off and the organization is not invoiced.
 
 ## Required response completeness
 
@@ -107,24 +115,38 @@ SDK and a mock transport: refusal, `max_tokens`, mid-stream cancellation, and HT
   the Console behaviour before any future authorization.
 | Effective model differs from the requested one | Response discarded, session waits (no silent substitution) |
 
-## Owner actions (one checkpoint, only if Stage C is ever authorized; not now)
+## Owner checkpoint (one): `bash ~/Claude/safe-m8-api-setup.sh`
 
-1. **Approve a budget** (none is approved: USD 0). The amounts must cover the absolute maximum (USD 37.06) or accept
-   that later sessions may not run. Set `budget.max_retries: 0` and 32,000 output tokens per request.
-2. **In the Claude Console:** create a dedicated workspace, set its spend limit, and create an API key in it.
-3. **Store the key in your Keychain.** The command prompts for the key, so it never appears in chat, a file or shell
-   history:
+**Before running it, in the Claude Console (browser, signed in to the organization linked to the Max plan):**
+1. **Settings > Billing:** read "Promotional credits" (balance and expiry).
+   - Confirm the purchased credit balance is **USD 0**.
+   - Turn **auto-reload off**. It buys credits even while included credits remain.
+   - Confirm the organization is not invoiced.
+2. **Workspaces:** create a dedicated workspace (for example "SAFE eval") with a spend limit of **USD 45** (a
+   backstop of unverified timing).
+3. **API keys:** create a key **in that workspace**. Copy it only when the script asks.
 
-   ```bash
-   security add-generic-password -s "SAFE Anthropic API" -a safe -U -w
-   ```
+**The script then records everything in one sitting.** Every result is captured by the runlog (upload-safe report
+path printed at the end).
+1. It asks you to type what the Console shows. It refuses to continue if a purchased balance, auto-reload or invoicing
+   could fund further requests.
+2. It stores the key in your login Keychain (`security add-generic-password ... -w`, hidden prompt). The key never
+   appears in chat, on a command line, in a file or in a log.
+3. It shows the manifest, its sha256 and the proposed ceiling. You type `AUTHORIZE <ceiling> <hash prefix>`.
+4. It runs the offline preflight, which sends nothing.
+5. It asks whether to start the automated evaluation now:
+   - the run checks the Models API (no inference), then the pilot, then the bounded manifest, with no further owner
+     checkpoint;
+   - it stops by itself with `BLOCKED` if the pilot fails a check or the ceiling would be exceeded.
 
-4. **Record the authorization** in `~/SecurityAssessments/planning/m8-live-ai/stage-c/state/config.yaml`, using
-   the block in `docs/m8-live-ai-owner-guide.md`.
-5. **Run** `bash ~/Claude/safe-m8-stage-c.sh`. The report shows `Status` (the script ran correctly) and `Outcome`
-   (`COMPLETE`, `INCOMPLETE` or `BLOCKED`) separately, and prints the upload-safe report path.
-6. **Afterwards:** set `metered_authorization_usd` back to `"0"`, remove `anthropic_api` from
-   `enabled_providers`, and optionally delete the Keychain item.
+**Proposed ceiling:**
+- SAFE ceiling **USD 40** of included credits, which covers the worst case of USD 37.06 (40 requests, every output
+  allowance used up);
+- workspace spend limit **USD 45**;
+- expected about USD 13.64 (23 requests).
+
+**Afterwards:** revoke with `uv run python tools/m8_credit_setup.py --home ~/SecurityAssessments/planning/m8-live-ai/stage-c revoke`.
+Optionally, delete the Keychain item and the workspace key.
 
 ## Retention
 

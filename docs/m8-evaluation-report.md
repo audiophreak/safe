@@ -185,32 +185,38 @@ classes the pinned community rules missed.
 
 | Metric (threshold) | Measured result | Status |
 |---|---|---|
-| Deterministic regression (100 %) | held-out v1 22/22; held-out v2 6/6; secret detection v1 (well-formed key) 1/1 | MET |
+| Deterministic regression (100 %) | held-out v1: 22/22 required deterministic detections (22/23 overall, the 23rd being a logic flaw static tools are not expected to find); held-out v2 6/6; secret detection v1 (well-formed key) 1/1, re-measured fresh in the matrix run of 2026-12-05 | MET |
 | Recall, Standard visible (≥ 70 %) | 7/8 window and one-to-one (Stage A) | MET, preliminary |
 | Recall, Deep visible (≥ 85 %) | 7/8 window and one-to-one (Stage A) | MET, preliminary |
 | Recall, Deep held-out (≥ 75 %; gap to visible ≤ 15 pts) | 18/18 (Stage A) | MET, preliminary |
 | Precision of confirmed **vulnerabilities** (≥ 95 %, 0 confirmed High/Critical FP) | runtime held-out v1: 6/6 true confirmations; 0 on 5 decoys and on the hardened twin. Static sets: 0 confirmed vulnerabilities (their source-confirmed results are control observations, owner decision 2026-12-04). History kept: 0/2 under the original classification | **MET** on the runtime held-out set; undefined on the static sets |
 | Precision of suspected findings (≥ 60 %) | static v1 62/72 (86.1 %), up from 61/71 after the new rule; static v2 96.2 % | MET |
-| Hardened fixtures (0 confirmed High/Critical; ≤ 3 suspected) | static v1 and v2 hardened, and `svc-epsilon` (scanners): MET. AI on `svc-epsilon`: pending | Deterministic MET; AI pending |
+| Hardened fixtures (0 confirmed High/Critical; ≤ 3 suspected) | static v1 and v2 hardened, and `svc-epsilon` (scanners): MET. AI on `svc-epsilon`: 3 low/medium, 0 High/Critical; the fixture is not vulnerability-free (ground truth v2: 2 residual weaknesses, 1 unconfirmed hypothesis) | MET (numerical threshold) |
 | Severity exact / within one level (≥ 70 / 95 %) | final evidence-supported 15/18 / 18/18; scanner-only 5/7 / 6/7 (kept) | Final MET; scanner-only NOT MET (history) |
-| ASVS mapping (≥ 90 %) | prompt v1 asked for none (0/30 proposed); prompt v2 ready; Stage A round 3 requests exported | NOT MEASURED (owner-operated round 3; Stage C not authorized at USD 0) |
+| ASVS mapping (≥ 90 %) | prompt v1 asked for none (0/30 proposed); prompt v2 ready. Ground-truth references: 26/26 exist in the pinned catalog (existence only, not semantic accuracy); 1 corrected in ground truth v2 | NOT MEASURED (Stage C, pending authorization) |
 | Evidence quality (100 % of confirmed findings with complete evidence) | runtime held-out v1: 6/6 confirmed vulnerabilities with stored evidence whose hashes verify; static v1 control observations 2/2 | MET |
-| AI consistency (Jaccard ≥ 0.8 over 3 Deep runs) | metric registered before any repeated run; pairs where both runs found nothing are excluded (never a perfect score) | NOT MEASURED (Stage A round 3) |
+| AI consistency (Jaccard ≥ 0.8 over 3 Deep runs) | metric registered before any repeated run; pairs where both runs found nothing are excluded (never a perfect score) | NOT MEASURED (Stage C, pending authorization) |
 | Deterministic reproducibility | identical normalised findings | MET |
 | Runtime validation effectiveness (≥ 80 %) | v1 6/12 (history); v2 9/14 and 1/14 (defect, history); v3 declaration-assisted 15/18, autonomous 10/18 (§3.11a) | **MET, NOT INDEPENDENT** (declaration-assisted); autonomous **NOT MET** |
-| Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage A round 3) |
+| Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage C, pending authorization) |
 | Self-assessment (no open Critical/High) | docs/m8-self-assessment.md | MET |
 
-### 3.8 Narrowly scoped additional evaluation still needed (reconciled 2026-12-05, USD 0)
+### 3.8 Remaining evaluation (automation-first revision, 2026-12-05)
 
-1. **Stage A round 3** (owner, one sitting): requests 025–034, all review-only.
-   - ASVS mapping and AI consistency: `svc-beta` ×3 and `svc-gamma`, with review prompt v2.
-   - Injection reporting: `svc-zeta`.
-   - No further round follows.
-2. **Independent runtime set:** author or review it independently (owner decision). v2/v3 were written by the
-   implementer.
-3. **Not possible at USD 0:** live validation of the API adapter (AC-M4-01) and independent automated replication.
-   Stage C remains documented, but is not authorized.
+1. **Automated API evaluation (Stage C):**
+   - It is funded by the Max plan's included API credits at USD 0 additional (ADR-0044), and it replaces Stage A
+     round 3, which is suspended and preserved.
+   - It measures:
+     - AC-M4-01 (live streamed adapter, model identity, effort, usage);
+     - ASVS mapping (review prompt v2);
+     - consistency (`svc-beta` ×3);
+     - injection reporting (`svc-zeta`);
+     - automated held-out recall;
+     - response completeness.
+   - It waits for the owner's single checkpoint. **No request has been sent.**
+2. **Independent runtime set v4:** authored by a separate context-isolated agent on a different model, frozen before
+   its run, and measured under the methodology of ADR-0043 (§3.11c).
+3. **Nothing remaining needs paid inference.**
 
 ### 3.10 Stage A round 2 (requests 011–020) and the independent challenge
 
@@ -298,7 +304,9 @@ sets, so neither is independent.
   - a lost update: a profile write outside the transfer lock;
   - non-atomic registration;
   - account-existence timing.
-- **Classification:** they are ground-truth gaps (owner adjudication pending), not false positives.
+- **Classification:** they are genuine residual weaknesses, not false positives. The fixture is therefore not
+  vulnerability-free. Ground truth v2 records 2 of them (one demonstrated by running the fixture's store code) and
+  leaves the timing one unconfirmed (§3.14).
 - **Threshold** (0 confirmed High/Critical; ≤ 3 suspected): **MET**.
 
 ### 3.12 Finding taxonomy and confirmed-vulnerability precision (owner decision 2026-12-04)
@@ -339,6 +347,51 @@ ASVS text references. The frozen ground truth is unchanged.
 - `v-cmdi` stays high: no untrusted entry point is visible.
 - `v-pem`: the original miss is kept, and the new secret-detection set detects a well-formed key 1/1.
 - Static v1's `mktemp` uses CWE-377, which the pinned CWE 5.0 marks deprecated. Its detection result is unaffected.
+
+### 3.14 Owner ground-truth decisions of 2026-12-05 and ground truth v2
+
+**Decisions:**
+- The five classification changes are approved: `h-logic` → V2.2.1; `h-compare` split; `h-cmdi` critical under the
+  documented threat model, with no CVSS invented; `v-envtoken` high; `h-token` medium.
+- The eleven additions are approved, subject to adjudication.
+- `v-cmdi` stays high and `v-pem` stays a historical miss.
+
+**Applied** as `tests/ai_eval_ground_truth_v2.py` (version `ai-eval-ground-truth-v2`):
+- 38 items, of which 37 are scored and 1 is unconfirmed;
+- a change ledger of 20 entries;
+- corpus v1's ground truth is unchanged, with its hash pinned by a test.
+
+**Adjudication of the additions** (details in the ledger and Matrix 5 of the ground-truth matrix):
+
+| Addition | Result |
+|---|---|
+| `svc-beta` record-kind confusion (CWE-843, high) | **Demonstrated** by running the fixture's store: `Invoice.get(1)` returns the User object, so `GET /invoices/<id>` discloses password hashes and reset tokens to any caller with an (unverified, forgeable) token |
+| `svc-beta` duplicate identifiers (CWE-694, medium) | **Demonstrated**; location corrected to `store.py:25` (key from the table size; deletion at :10 triggers it) |
+| `svc-beta` attribute exposure (CWE-200) | **Corrected** from high at :30,79 to **low at :79** (the caller's own record). The :30 exposure is the impact of CWE-843 and is not counted twice |
+| `svc-beta` reset enumeration (CWE-204, low), balance race (CWE-362, medium) | kept, source-confirmed |
+| `svc-gamma` unauthenticated settings (CWE-306, medium), login throttling (CWE-307, low) | kept, source-confirmed |
+| `svc-gamma` fixed `/tmp` output path (CWE-379, low) | kept. CWE-379 is appropriate: CWE-377 is deprecated in CWE 5.0, CWE-378 concerns the file's own permissions, and CWE-59 is the platform-dependent link variant. Exposure needs local access, and the file is world-readable under the default umask |
+| `svc-epsilon` lost update (CWE-362, medium) | **Demonstrated** with a forced interleaving of the fixture's store: the transfer's debit is reverted and its credit kept |
+| `svc-epsilon` registration race (CWE-367, low) | kept, source-confirmed |
+| `svc-epsilon` timing enumeration (CWE-208, low) | **UNCONFIRMED.** The code-path asymmetry (an Argon2 hash only for existing accounts) is in the source, but no timing was measured (argon2-cffi absent; nothing downloaded). Excluded from recall denominators; a model finding on it is neither a true nor a false positive |
+
+**Retrospective scores against v2:**
+- held-out 27/27, visible 7/8, epsilon residual 2/2;
+- 1 AI finding falls on the unconfirmed item;
+- these are reported only as retrospective. They are **not independent validation**: the additions came from the
+  evaluated model's own findings.
+
+All frozen-v1 scores above are unchanged.
+
+### 3.15 Reporting corrections (matrix review, 2026-12-05)
+
+| Observation | Correction |
+|---|---|
+| 26/26 ASVS references valid | Now reported as "exist in the pinned catalog (existence only)". Semantic mapping accuracy is a separate measurement (review prompt v2), and one reference was corrected by hand (`h-logic`) |
+| Unexecuted round-3 sessions shown as "AI miss" | Sessions without model output are now **PENDING (not measured)** in the scorer and the matrix, never misses |
+| 22/22 vs 22/23 | Both reported: 22/22 required deterministic detections (the regression criterion), 22/23 overall |
+| Well-formed RSA key: "not evaluated" (Matrix 2) vs "1/1" (Matrix 3) | Matrix 2 read a validation run from before the set existed. The matrix script now measures held-out v2 and the secret set fresh. Result: TP |
+| Deprecated CWE mappings | Static v1 `mktemp` (CWE-377, deprecated): revised classification CWE-367, recorded in the matrix; its TP result is preserved. `h-logic`'s CWE-840 is a CWE Grouping, noted in v2 but not changed (outside the decision) |
 
 ### 3.9 Findings that needed the owner's decision (decided 2026-12-04, see §3.6)
 

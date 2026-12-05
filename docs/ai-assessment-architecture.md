@@ -46,17 +46,24 @@ status is assigned by engine rules from captured evidence ([evidence-and-data-mo
 
 ```python
 class ModelAdapter(Protocol):
-    id: str                                        # "claude-code", "anthropic-api", "fake"
-    def discover(self) -> ProviderStatus: ...      # installed? version? authenticated? plan facts (no secrets)
-    def validate_model(self, req: ModelRequest) -> ModelValidation: ...
+    id: str  # "claude-code", "anthropic-api", "fake"
+
+    def discover(self) -> ProviderStatus: ...  # installed? version? authenticated? plan facts (no secrets)
+    def validate_model(self, req: ModelRequest) -> ModelValidation:
+        ...
         # requested model id, effort; known/unknown; spend class (included / may bill credits / API billed)
-    def open_session(self, spec: SessionSpec) -> SessionHandle: ...
+
+    def open_session(self, spec: SessionSpec) -> SessionHandle:
+        ...
         # session id (SAFE-generated UUID), phase id, system prompt ref (versioned), output JSON Schema,
         # tool policy (none | read-only snapshot view | SAFE action schema), budgets, cwd = AI view dir
-    def run_turn(self, h: SessionHandle, msg: TurnInput) -> Iterator[ModelEvent]: ...
+
+    def run_turn(self, h: SessionHandle, msg: TurnInput) -> Iterator[ModelEvent]:
+        ...
         # streamed, structured events; cancellable; heartbeats
+
     def resume(self, h: SessionHandle) -> SessionHandle: ...
-    def cancel(self, h: SessionHandle) -> CancelResult: ...   # local termination guaranteed; provider-side not
+    def cancel(self, h: SessionHandle) -> CancelResult: ...  # local termination guaranteed; provider-side not
     def effective_model(self, h: SessionHandle) -> ModelEvidence: ...  # what the provider reported, verbatim
 ```
 

@@ -44,5 +44,7 @@
 | [ADR-0040](0040-evaluation-method-corrections.md) | Evaluation method corrections after Stage A round 1 (final severity, one-to-one attribution, negative control v2, prompt v2, injection set) | Accepted for M8 |
 | [ADR-0041](0041-finding-categories.md) | Finding categories separate confirmed vulnerabilities from confirmed control observations | Accepted for M8 |
 | [ADR-0042](0042-v1-automated-inference-scope.md) | SAFE v1.0 automated inference scope (official API only, manual workflow retained, Stage B deferred); AC-M4-01 scope decision | Accepted for M8 |
+| [ADR-0043](0043-runtime-assessment-methodology.md) | Runtime methodology: declaration-assisted primary, autonomous reported separately, declaration-sized P5 authorization | Accepted for M8 |
+| [ADR-0044](0044-included-api-credits.md) | Consuming subscription-included API credits without additional expenditure (billing class, verification, bounded authorization) | Accepted for M8 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.
