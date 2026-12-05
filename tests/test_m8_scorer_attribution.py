@@ -84,6 +84,14 @@ def test_consistency_needs_three_identical_runs_and_uses_item_jaccard() -> None:
 
     two = consistency([run(["a", "b"]), run(["a", "b"])])
     assert two[0]["jaccard_items_mean"] == 1.0 and two[0]["meets_threshold"] is False  # needs 3 runs
+    assert two[0]["status"].startswith("INSUFFICIENT EVIDENCE")
     three = consistency([run(["a", "b"]), run(["a", "b"]), run(["a", "c"])])
     assert three[0]["jaccard_items_mean"] == round((1 + 1 / 3 + 1 / 3) / 3, 3) and three[0]["meets_threshold"] is False
+    assert three[0]["status"] == "NOT MET"
     assert consistency([run(["a"])]) == []
+    # empty result sets never produce a perfect score (owner rule 2026-12-05)
+    empty = consistency([run([]), run([]), run([])])
+    assert empty[0]["jaccard_items_mean"] is None and empty[0]["status"].endswith("(no pair with findings to compare)")
+    assert empty[0]["meets_threshold"] is False and empty[0]["pairs_excluded_both_empty"] == 3
+    mixed = consistency([run(["a"]), run(["a"]), run(["a"]), {**run(["a"]), "review_prompts": ["safe.ai_review.v2"]}])
+    assert {c["runs"] for c in mixed} == {3}  # a different prompt version is a different configuration

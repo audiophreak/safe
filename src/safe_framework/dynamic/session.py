@@ -1134,7 +1134,7 @@ def run_session(
     provider: Any = None,
     docker: Any = None,
     resolver: Any = None,
-    max_rounds: int = 3,
+    max_rounds: int = 6,  # M8: more endpoints need more (bounded) rounds at 50 proposals per round
     cancel: CancelToken | None = None,
 ) -> dict[str, Any]:
     cancel = cancel or CancelToken()

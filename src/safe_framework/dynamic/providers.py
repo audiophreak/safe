@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from safe_framework.errors import ValidationFailed
 
 MAX_PROVIDER_BYTES = 256 * 1024
+MAX_PROPOSALS_PER_ROUND = 50  # equals ProposalSet's bound; the synthetic provider never exceeds it
 Text = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 OpName = Annotated[str, StringConstraints(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_.-]*$")]
 
@@ -231,6 +232,30 @@ class SyntheticProvider:
                     s["validation"],
                     s["parameters"],
                 )
+        # At most MAX_PROPOSALS_PER_ROUND per round (the proposal schema's bound): before M8 an oversized round was
+        # rejected whole. Order: validations of suspected findings, then checks where a requirement is declared or
+        # documented, then parameter probes, then the rest; anything left is proposed in the next round.
+        rank = {
+            "validate.": 0,
+            "check.unauthenticated_access": 1,
+            "probe.access_control": 1,
+            "probe.ssrf_egress": 2,
+            "probe.reflection": 3,
+            "probe.open_redirect": 3,
+            "browser.dom_xss": 3,
+            "check.information_disclosure": 4,
+        }
+
+        def prio(i: int) -> tuple[int, int]:
+            op = props[i]["operation"]
+            return next((v for k, v in rank.items() if op.startswith(k)), 5), i
+
+        keep = sorted(sorted(range(len(props)), key=prio)[:MAX_PROPOSALS_PER_ROUND])
+        props = [props[i] for i in keep]
+        by_id = {h["id"]: h for h in hyps}
+        renum = {p["hypothesis"]: f"H{n}" for n, p in enumerate(props, 1)}  # ids stay within H1..H50
+        hyps = [{**by_id[old], "id": new} for old, new in renum.items()]
+        props = [{**p, "hypothesis": renum[p["hypothesis"]]} for p in props]
         return json.dumps({"schema": "safe.dynamic.proposals.v1", "hypotheses": hyps, "proposals": props})
 
     def interpret(self, results: dict[str, Any]) -> str:

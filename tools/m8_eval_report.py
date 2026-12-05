@@ -331,13 +331,15 @@ def thresholds(
             "threshold": ">= 0.8",
             "status": (
                 "; ".join(
-                    f"{c['target']}/{c['depth']} {c['model']} ({c['provider']}, {c['runs']} runs): item Jaccard "
+                    f"{c['target']}/{c['depth']} {c['model']} ({c['provider']}, "
+                    f"{c.get('review_prompt') or 'prompt n/a'}, "
+                    f"{c['runs']} runs, {c.get('pairs_compared')} pairs compared): item Jaccard "
                     f"{c['jaccard_items_mean']}, supported-finding Jaccard {c['jaccard_supported_findings_mean']} -> "
-                    f"{'MET' if c['meets_threshold'] else 'NOT MET'}"
+                    f"{c.get('status') or ('MET' if c['meets_threshold'] else 'NOT MET')}"
                     for c in cons
                 )
                 if (cons := corpus.get("consistency"))
-                else "NOT MEASURED (needs three identical Deep runs: Stage C sessions 2-4, docs/m8-stage-c-plan.md)"
+                else "NOT MEASURED (needs three identical Deep runs: Stage A round 3, owner-operated)"
             ),
         },
         {

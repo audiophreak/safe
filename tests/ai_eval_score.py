@@ -172,6 +172,7 @@ def score(state_dir: Path) -> dict[str, Any]:
         efforts = sorted({r["effort"] for r in reqs})
         review = [r for r in reqs if str(r["unit_key"]).startswith("rev-")]
         review_done = sum(1 for r in review if r["state"] in ("succeeded", "imported"))
+        review_prompts = sorted({str(r["prompt_ref"]) for r in review if r.get("prompt_ref")})
         review_models = sorted(
             {m for r in review for m in json.loads(r["effective_models_json"] or "[]")}
             or {r["requested_model"] for r in review}
@@ -268,6 +269,7 @@ def score(state_dir: Path) -> dict[str, Any]:
                 "provenance": "operator-declared (manual import)" if s["provider"] == "manual" else "provider-reported",
                 "requested_models": requested,
                 "review_models": review_models,
+                "review_prompts": review_prompts,
                 "review_requests_completed": review_done,
                 "effective_models": effective,
                 "efforts": efforts,
@@ -321,8 +323,9 @@ def score(state_dir: Path) -> dict[str, Any]:
     return {"corpus": provenance(), "runs": runs, "summary": summarize(runs), "consistency": consistency(runs)}
 
 
-def _jaccard(a: set[str], b: set[str]) -> float:
-    return 1.0 if not a and not b else len(a & b) / len(a | b)
+def _jaccard(a: set[str], b: set[str]) -> float | None:
+    """None when both sets are empty: agreement on finding nothing is not evidence of consistency (owner rule)."""
+    return None if not a and not b else len(a & b) / len(a | b)
 
 
 def consistency(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -335,25 +338,46 @@ def consistency(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
         if r["review_requests_completed"]:
-            key = (r["target"], r["depth"], r["provider"], ",".join(r["review_models"]))
+            # identical configuration: target, depth, provider, review model and review prompt version
+            key = (
+                r["target"],
+                r["depth"],
+                r["provider"],
+                ",".join(r["review_models"]),
+                ",".join(r.get("review_prompts") or []),
+            )
             groups[key].append(r)
     out = []
-    for (target, depth, provider, model), rs in sorted(groups.items()):
+    for (target, depth, provider, model, prompt), rs in sorted(groups.items()):
         if len(rs) < 2:
             continue
         pairs = [(a, b) for i, a in enumerate(rs) for b in rs[i + 1 :]]
-        items = [_jaccard(set(a["ai_items_found"]), set(b["ai_items_found"])) for a, b in pairs]
-        keys = [_jaccard(set(a["ai_supported_keys"]), set(b["ai_supported_keys"])) for a, b in pairs]
+        items = [j for a, b in pairs if (j := _jaccard(set(a["ai_items_found"]), set(b["ai_items_found"]))) is not None]
+        keys = [
+            j for a, b in pairs if (j := _jaccard(set(a["ai_supported_keys"]), set(b["ai_supported_keys"]))) is not None
+        ]
+        mean = round(sum(items) / len(items), 3) if items else None
+        status = (
+            "INSUFFICIENT EVIDENCE (fewer than 3 identical runs)"
+            if len(rs) < 3
+            else "INSUFFICIENT EVIDENCE (no pair with findings to compare)"
+            if mean is None
+            else ("MET" if mean >= 0.8 else "NOT MET")
+        )
         out.append(
             {
                 "target": target,
                 "depth": depth,
                 "provider": provider,
                 "model": model,
+                "review_prompt": prompt,
                 "runs": len(rs),
-                "jaccard_items_mean": round(sum(items) / len(items), 3),
-                "jaccard_supported_findings_mean": round(sum(keys) / len(keys), 3),
-                "meets_threshold": len(rs) >= 3 and sum(items) / len(items) >= 0.8,
+                "pairs_compared": len(items),
+                "pairs_excluded_both_empty": len(pairs) - len(items),
+                "jaccard_items_mean": mean,
+                "jaccard_supported_findings_mean": round(sum(keys) / len(keys), 3) if keys else None,
+                "status": status,
+                "meets_threshold": status == "MET",
             }
         )
     return out
@@ -376,7 +400,10 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for r in runs:
         if r["review_requests_completed"]:
             model = ",".join(r["review_models"]) or "none"  # detection is attributed to the review model
-            prov = r["provenance"]
+            # one group per review prompt version: round-3 (prompt v2) never merges into round-1 (v1) figures
+            prov = r["provenance"] + (
+                f"; review prompt {','.join(r['review_prompts'])}" if r.get("review_prompts") else ""
+            )
         else:  # no model output yet: never presented as a model result
             model, prov = "none", "deterministic scanners only (no model output yet)"
         for it in r["items"]:

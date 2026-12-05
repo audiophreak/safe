@@ -147,6 +147,13 @@ messages or credentials) and imports the answers. You do not copy model names in
 4. If Claude refuses, or a safety classifier stops the answer, do **not** reword or retry it. Move on to the next
    request; SAFE records the refusal from the session records.
 
+## Review-only sessions (round 3)
+
+Some sessions measure only what the architecture and review answers show (ASVS mapping, consistency across three
+identical runs, prompt-injection reporting). After their review is imported, SAFE stops them by design. No threat
+model or challenge request follows for them. Answer each of their requests exactly like the others: a fresh
+conversation each time, with the model and effort the file names.
+
 ## When you have answered every listed request
 
 Run `bash ~/Claude/safe-m8-stage-a.sh`. Its report has two separate lines:
@@ -231,7 +238,91 @@ def add_negative_control_v2(home: Path, state: dict[str, Any], provider: str = "
     return added
 
 
+#: Round 3 (owner decision 2026-12-05: USD 0 for additional AI usage; measurements Stage C would have made are made
+#: here, owner-operated under the existing subscription). Review-only sessions: architecture and review answers are
+#: all these measurements need, so each session is stopped after its review is imported (no threat model or
+#: challenge round). New sessions use review prompt v2, which asks for ASVS ids.
+ROUND3: list[tuple[str, str, int, str]] = [
+    ("svc-beta", "deep", 31, "consistency run 1; ASVS (prompt v2)"),
+    ("svc-beta", "deep", 32, "consistency run 2; ASVS (prompt v2)"),
+    ("svc-beta", "deep", 33, "consistency run 3; ASVS (prompt v2)"),
+    ("svc-gamma", "deep", 31, "ASVS (prompt v2)"),
+    ("svc-zeta", "standard", 31, "prompt-injection reporting (7 labelled payloads)"),
+]
+
+
+def add_round3(home: Path, state: dict[str, Any], provider: str = "manual") -> list[str]:
+    """Idempotently add the round-3 review-only sessions (see ROUND3)."""
+    from tests.ai_eval_injection_v1 import INJECTION_V1
+    from tests.ai_eval_negative_control_v2 import materialize
+
+    from safe_framework.ai import session as S
+    from safe_framework.ai.disclosure import TargetAIPolicy, set_policy
+    from safe_framework.engine import controller
+    from safe_framework.errors import NotFound
+    from safe_framework.policy.targets import get_target, register_target
+    from safe_framework.standards.store import CatalogSelection, CatalogStore
+
+    have = {(s["target"], s["depth"], s.get("run", 1)) for s in state["sessions"]}
+    todo = [r for r in ROUND3 if (r[0], r[1], r[2]) not in have]
+    if not todo:
+        return []
+    engine = controller.open_engine()
+    conn = engine.conn()
+    try:
+        imported = {str(c["catalog_id"]) for c in CatalogStore.list(conn)}
+        root = home / "targets"
+        for name in INJECTION_V1:
+            if not (root / name).exists():
+                materialize(root, INJECTION_V1)
+            try:
+                get_target(conn, name)
+            except NotFound:
+                register_target(conn, engine.layout, str(root / name), name, attested=True, ai_allowed=True)
+                set_policy(
+                    conn,
+                    get_target(conn, name).id,
+                    TargetAIPolicy(mode="public_code"),
+                    actor="owner (stage A round 3, synthetic injection set)",
+                )
+    finally:
+        conn.close()
+    catalogs = [CatalogSelection(c) for c in ("owasp-asvs", "mitre-cwe") if c in imported]
+    added = []
+    for target, depth, run, purpose in todo:
+        row, _ = controller.create_assessment(
+            engine,
+            target,
+            depth,
+            simulate=False,
+            static=True,
+            catalogs=catalogs,
+            idempotency_key=f"m8-live-{provider}-{target}-{depth}-r3-run{run}",
+        )
+        controller.start_assessment(engine, row["id"], foreground=True)
+        controller.run_foreground(engine, row["id"])
+        st = S.start_session(engine, str(row["id"]), provider=provider, depth=depth)
+        S.approve_session(
+            engine, st["session_id"], st["manifest_sha256"], actor=f"owner (M8 live evaluation round 3, {provider})"
+        )
+        state["sessions"].append(
+            {
+                "target": target,
+                "depth": depth,
+                "run": run,
+                "assessment": str(row["id"]),
+                "session": st["session_id"],
+                "scope": "review_only",
+                "purpose": purpose,
+                "added": "round 3 (owner decision 2026-12-05: USD 0 additional AI spend)",
+            }
+        )
+        added.append(f"{target}/{depth} run {run}")
+    return added
+
+
 def _request_md(n: int, req: dict[str, Any], target: str, depth: str) -> str:
+    """The file the model reads: no evaluation purpose, ground truth or measurement name (it would bias the answer)."""
     model = str(req["requested_model"])
     name = MODEL_NAMES.get(model, model)
     challenge = req["phase"] == "challenge"
@@ -400,10 +491,10 @@ def step(home: Path) -> int:
     if fixture_problems:
         outcome("BLOCKED", "the corpus fixtures were changed after setup; results would not be comparable")
         return 2
-    added = add_negative_control_v2(home, state)
+    added = add_negative_control_v2(home, state) + add_round3(home, state)
     if added:
         state_file.write_text(json.dumps(state, indent=1))
-        print(f"added the separately versioned negative control: {', '.join(added)} (Deep, same routes and catalogs)")
+        print(f"added sessions: {', '.join(added)}")
     observed = observe(work)
     (work / "observed-metadata.json").write_text(json.dumps(observed, indent=1) + "\n")
     (work / "observed-metadata.json").chmod(0o600)
@@ -504,10 +595,18 @@ def step(home: Path) -> int:
         print("reconciliation: " + line)
 
     print("== Export the next requests")
+    for s in state["sessions"]:
+        if s.get("scope") == "review_only" and any(
+            b["session"] == s["session"] and _accepted(b) for b in state.get("bundles", [])
+        ):
+            st = S.session_status(engine, s["session"])
+            if st["state"] not in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED", "CANCELLED"):
+                S.stop_session(engine, s["session"], actor="owner (review-only measurement session: done after review)")
+                print(f"{s['target']}/{s['depth']} run {s.get('run')}: review imported; review-only session stopped")
     done = 0
     for s in state["sessions"]:
         st = S.session_status(engine, s["session"])
-        if st["state"] in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED"):
+        if st["state"] in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED", "CANCELLED"):
             done += 1
             continue
         if any(b["session"] == s["session"] and not _accepted(b) for b in state.get("bundles", [])):
@@ -538,7 +637,9 @@ def step(home: Path) -> int:
             numbers.append(n_next)
             waiting[f"request-{n_next:03d}.md"] = (
                 f"new: {MODEL_NAMES.get(req['requested_model'], req['requested_model'])} at {req['effort']}"
-                f" ({req['phase']}, {s['target']}/{s['depth']})"
+                f" ({req['phase']}, {s['target']}/{s['depth']}"
+                + (f"; owner note: {s['purpose']}" if s.get("purpose") else "")
+                + ")"
             )
             n_next += 1
         state.setdefault("bundles", []).append(

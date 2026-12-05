@@ -85,6 +85,8 @@ def run(home: Path, client_factory: Any = None) -> int:
             (billing is not None and billing.inference_authorized, "inference is not authorized for anthropic_api"),
             (billing is not None and billing.paid_usage_authorized, "paid usage is not authorized"),
             (cfg.budget.metered_authorization_usd > 0, "metered authorization is USD 0"),
+            # every automatic retry is a new billable request: Stage C allows none (owner reruns explicitly)
+            (cfg.budget.max_retries == 0, "automatic retries must be disabled for Stage C (budget.max_retries: 0)"),
         )
         if not ok
     ]

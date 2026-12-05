@@ -84,3 +84,22 @@ def test_candidate_selection_is_name_independent_and_never_guesses_authenticatio
     ]
     assert "check.information_disclosure" in ops
     assert len(props) == len(got)  # no duplicate proposals
+
+
+def test_large_applications_are_proposed_in_bounded_rounds() -> None:
+    """More candidates than one round allows: 50 per round, highest priority first, the rest in later rounds."""
+    from safe_framework.dynamic.providers import MAX_PROPOSALS_PER_ROUND, parse_proposals
+
+    meta = {
+        f"/r{i}": {"params": ["a", "b"], "url_params": [], "protected": i % 10 == 0, "sources": ["operator"]}
+        for i in range(60)
+    }
+    ctx = {"endpoints": ["/"], "endpoint_meta": meta, "identities": ["alice", "bob"], "observations": {}}
+    first = parse_proposals(SyntheticProvider().propose(ctx))  # validates against the schema (<= 50, ids H1..H50)
+    assert len(first.proposals) == MAX_PROPOSALS_PER_ROUND
+    assert sum(p.operation == "check.unauthenticated_access" for p in first.proposals) == 6  # declared checks first
+    done = [f"{p.operation}:{json.dumps(p.parameters, sort_keys=True)}" for p in first.proposals]
+    second = parse_proposals(SyntheticProvider().propose({**ctx, "done": done}))
+    assert len(second.proposals) == MAX_PROPOSALS_PER_ROUND and not {
+        f"{p.operation}:{json.dumps(p.parameters, sort_keys=True)}" for p in second.proposals
+    } & set(done)

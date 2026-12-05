@@ -203,7 +203,13 @@ def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypa
             }
         },
         "anthropic_api": {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"},
-        "budget": {"metered_authorization_usd": "20", "per_assessment_usd": "20", "monthly_usd": "20", **AUTH},
+        "budget": {
+            "metered_authorization_usd": "20",
+            "per_assessment_usd": "20",
+            "monthly_usd": "20",
+            "max_retries": 0,
+            **AUTH,
+        },
     }
     cfg_path.write_text(yaml.safe_dump(cfg))
     monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")

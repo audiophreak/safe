@@ -89,6 +89,9 @@ bash ~/Claude/safe-m8-stage-a.sh
 
 ## Stage C: official Anthropic API (automated; needs your budget approval)
 
+**NOT AUTHORIZED (owner, 2026-12-05: additional AI expenditure USD 0).** The section below is kept for optional
+future use only.
+
 **Session plan, costs and controls:** docs/m8-stage-c-plan.md. The amounts below are placeholders until you approve
 them (final recommendation 2026-12-05: SAFE ceiling USD 30, Console limit USD 35, 32,000 output tokens per request;
 5 sessions, expected about USD 13.64, maximum USD 25.68).

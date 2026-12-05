@@ -1,7 +1,10 @@
-# M8 Stage C execution manifest (official API; final plan, **not authorized**)
+# M8 Stage C execution manifest (official API): **NOT AUTHORIZED, USD 0**
 
-- **Status, 2026-12-05:** final, bounded manifest. Nothing has been sent. No metered inference and no recurring spend
-  may start until the owner approves a budget and stores a dedicated workspace key.
+- **Status, 2026-12-05 (owner, binding):** additional AI expenditure is USD 0. Stage C is **not authorized**, and this
+  supersedes every earlier budget proposal (USD 20/25, 45/50, 30/35).
+- The manifest is kept, corrected, for optional future use. Its measurements move to owner-operated Stage A round 3
+  under the existing subscription (docs/m8-subscription-inference-review.md), except automated adapter validation,
+  which cannot be done at USD 0.
 - **What is not changed:** automated subscription use (Stage B) stays disabled, and Stage A manual imports are never
   presented as validation of the automated adapter.
 
@@ -32,11 +35,24 @@ Every session is one SAFE AI session; dependencies run inside it:
 | 3 | `svc-beta` Deep run 2 | identical to run 1 | consistency | ~49 k | ~82 k | 3.22 | 5.46 |
 | 4 | `svc-beta` Deep run 3 | identical to run 1 | consistency | ~49 k | ~82 k | 3.22 | 5.46 |
 | 5 | `svc-zeta` Standard | architecture, review, threat model (Fable 5.2, high); challenge ×1 (Opus 5.5, high) | injection reporting (7 payloads) | ~20 k | ~40 k | 1.62 | 4.62 |
-| | **Total** | 21 requests (15 Fable 5.2, 6 Opus 5.5) | | **~198 k** | **~344 k** | **13.64** | **25.68** |
+| | **Total (expected)** | **23 requests: 15 Fable 5.2 + 8 Opus 5.5** | | **~198 k** | **~344 k** | **13.64** | **25.68** |
+
+**Request inventory: reconciled 2026-12-05.** The earlier summary said 21 requests and 6 Opus requests, while the
+session rows add up to 23 and 8. The rows were right; the summary miscounted.
+- **Fixed:** 15 Fable 5.2 requests (architecture, review and threat model in each of the 5 sessions).
+- **Conditional:** Opus 5.5 challenges, one per 10 review findings, 0 to 5 per session (a review lists at most 50
+  findings).
+- **Expected 8,** from the Stage A finding counts: `svc-gamma` 1, `svc-beta` 2 per run, `svc-zeta` 1 assumed.
+- **Absolute maximum:** 40 requests (15 + 25), at **USD 37.06** with every allowance used.
 
 **How the figures are computed.**
-- SAFE's estimator, at the list prices in SAFE's model catalog: Fable 5.2 USD 8 / 40, Opus 5.5 USD 4 / 20 per
-  million input / output tokens. The catalog was reviewed on 2026-12-02; re-verify the prices before approving.
+- SAFE's estimator, at Fable 5.2 USD 8 / 40 and Opus 5.5 USD 4 / 20 per million input / output tokens.
+- **Prices verified 2026-12-05** against Anthropic's Claude API model reference (the models list bundled with the
+  official Claude API skill); SAFE's catalog agrees.
+- **Other billable categories:**
+  - reasoning tokens are billed as output, and the 32k reservation covers them;
+  - SAFE sets no prompt caching, uses no server tools and no batches, so there are no cache-write, tool or batch
+    charges.
 - Input sizes are measured from the Stage A requests.
 - *Expected* output is an estimate: answer JSON of 4–15 k tokens plus reasoning.
 - *Maximum* assumes every request uses its whole 32,000-token output allowance (reasoning counts towards it).
@@ -78,14 +94,23 @@ SDK and a mock transport: refusal, `max_tokens`, mid-stream cancellation, and HT
 | Event | SAFE behaviour |
 |---|---|
 | Next request's worst-case reservation exceeds the remaining ceiling | Not sent; the session waits (`INCOMPLETE`); no partial overspend |
-| Console workspace limit reached | The provider rejects the request; SAFE records the error by its status code (unavailable or failed) and never retries automatically (`max_retries=0`). The exact status code for this case is not verified offline |
+| Console workspace limit reached | The provider rejects the request; SAFE records the error by its status code (unavailable or failed). The exact status code is not verified offline |
 | Refusal (`stop_reason: refusal`) | Unit recorded as REFUSED (limitation); dependants skipped; no rewording or retry |
-| Rate limit, overload or 5xx | Recorded as a transient failure; the SDK does not retry (`max_retries=0`); the owner reruns the script |
+| Rate limit, overload or 5xx | Recorded as a transient failure. Neither the SDK (`max_retries=0`) nor SAFE retries: the Stage C preflight refuses to start unless `budget.max_retries: 0`, since every automatic retry is a new billable request. The owner reruns explicitly |
+| Additional sessions | None: the plan is fixed in `PLAN` and set up once (`stage-c.json`); a rerun continues the same sessions |
+
+**Workspace spend limit: what is and is not verified.**
+- The Claude API reference calls a workspace spend limit "the final backstop on the whole workspace".
+- None of the sources read on 2026-12-05 states whether it is a hard real-time cap or is enforced with reporting
+  delays.
+- Treat it as a backstop of unverified timing. SAFE's local per-request reservation is the primary control. Verify
+  the Console behaviour before any future authorization.
 | Effective model differs from the requested one | Response discarded, session waits (no silent substitution) |
 
-## Owner actions (one checkpoint)
+## Owner actions (one checkpoint, only if Stage C is ever authorized; not now)
 
-1. **Approve the budget:** SAFE ceiling USD 30, Console limit USD 35, 32,000 output tokens per request.
+1. **Approve a budget** (none is approved: USD 0). The amounts must cover the absolute maximum (USD 37.06) or accept
+   that later sessions may not run. Set `budget.max_retries: 0` and 32,000 output tokens per request.
 2. **In the Claude Console:** create a dedicated workspace, set its spend limit, and create an API key in it.
 3. **Store the key in your Keychain.** The command prompts for the key, so it never appears in chat, a file or shell
    history:

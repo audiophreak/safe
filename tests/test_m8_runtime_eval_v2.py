@@ -49,7 +49,9 @@ def _path(endpoint: str) -> str:
 
 def _same_place(location: str | None, path: str) -> bool:
     loc = _path(str(location or ""))
-    return loc == path or (loc.endswith("/") and path.startswith(loc))
+    # an identifier prefix ends in "/" and is longer than "/" (the root path is a location, never a prefix); fixed
+    # after the recorded v2 run, whose "attempted" labels were inflated by this (confirmed counts unaffected)
+    return loc == path or (len(loc) > 1 and loc.endswith("/") and path.startswith(loc))
 
 
 def _run(engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variant: str, mode: str) -> dict[str, Any]:
