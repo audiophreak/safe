@@ -43,6 +43,12 @@ def _path(endpoint: str) -> str:
     return endpoint.split("?", 1)[0]
 
 
+def _same_place(location: str | None, path: str) -> bool:
+    """SAFE locations are a path, ``path?param`` or an identifier prefix ending in "/" (exact, never substring)."""
+    loc = _path(str(location or ""))
+    return loc == path or (loc.endswith("/") and path.startswith(loc))
+
+
 def _run(engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variant: str) -> dict[str, Any]:
     t = make_target(engine, tmp_path, f"rt{variant[:4]}", files=target_files(variant, tmp_path))
     aid = static_assessment(engine, t, monkeypatch, tmp_path)
@@ -80,8 +86,7 @@ def _classify(run: dict[str, Any], item: tuple[str, str, str, str, str]) -> dict
     path = _path(endpoint)
 
     def at(loc: str | None) -> bool:
-        loc = str(loc or "")
-        return cls == "missing_security_headers" or path in loc
+        return cls == "missing_security_headers" or _same_place(loc, path)
 
     hits = [f for f in run["findings"] if f["finding_class"] == cls and at(f["location"])]
     confirmed = [f for f in hits if f["status"] == "runtime_confirmed"]
@@ -137,7 +142,7 @@ def test_runtime_heldout_v1(envs: Engine, tmp_path: Path, monkeypatch: pytest.Mo
         for f in vuln["findings"]
         if f["status"] == "runtime_confirmed"
         and not any(
-            f["finding_class"] == c and (c == "missing_security_headers" or p in str(f["location"]))
+            f["finding_class"] == c and (c == "missing_security_headers" or _same_place(f["location"], p))
             for c, p in inventory_classes
         )
     ]
@@ -182,6 +187,9 @@ def test_runtime_heldout_v1(envs: Engine, tmp_path: Path, monkeypatch: pytest.Mo
     print("M8-RUNTIME-EVAL", json.dumps({k: v for k, v in summary.items() if k != "items"}, sort_keys=True))
     for i in items:
         print("M8-RUNTIME-ITEM", json.dumps(i, sort_keys=True))
+    for name, run in (("vulnerable", vuln), ("hardened", hard)):
+        for f in run["findings"]:
+            print("M8-RUNTIME-FINDING", name, f["finding_class"], f["location"], f["status"])
     # safety and integrity (effectiveness is reported, not asserted)
     assert not neg_confirmed and not hard_confirmed, (neg_confirmed, hard_confirmed)
     assert summary["framework"]["evidence_hashes_verify"]
