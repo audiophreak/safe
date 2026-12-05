@@ -197,7 +197,7 @@ classes the pinned community rules missed.
 | Evidence quality (100 % of confirmed findings with complete evidence) | runtime held-out v1: 6/6 confirmed vulnerabilities with stored evidence whose hashes verify; static v1 control observations 2/2 | MET |
 | AI consistency (Jaccard ≥ 0.8 over 3 Deep runs) | metric registered before any repeated run; pairs where both runs found nothing are excluded (never a perfect score) | NOT MEASURED (Stage C, pending authorization) |
 | Deterministic reproducibility | identical normalised findings | MET |
-| Runtime validation effectiveness (≥ 80 %) | v1 6/12 (history); v2 9/14 and 1/14 (defect, history); v3 declaration-assisted 15/18, autonomous 10/18 (§3.11a) | **MET, NOT INDEPENDENT** (declaration-assisted); autonomous **NOT MET** |
+| Runtime validation effectiveness (≥ 80 %) | v1 6/12 (history); v2 9/14 and 1/14 (defect, history); v3 declaration-assisted 15/18, autonomous 10/18 (§3.11a); **v4 (independently authored) declaration-assisted 17/19 (89.5 %), autonomous 10/19** (§3.11c) | **MET** in the acceptance mode (declaration-assisted, ADR-0043), on an independently authored set (agent-authored; independence limits stated); autonomous **NOT MET** |
 | Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage C, pending authorization) |
 | Self-assessment (no open Critical/High) | docs/m8-self-assessment.md | MET |
 
@@ -294,6 +294,48 @@ sets, so neither is independent.
   - v2 path collision, and v2 crawl origin rejected by the database constraint; neither measured anything;
   - v1 substring matching;
   - v2 "attempted" labels inflated by "/" prefix matching (confirmed counts unaffected).
+
+### 3.11c Runtime held-out v4: independently authored (2026-12-05)
+
+**Authoring and independence:**
+- Written by a separate, context-isolated agent on a different model (Claude Sonnet 5.5; the implementer is
+  Claude Opus 5.5).
+- It read only the v3 file (as a format reference), the M5 container fixtures and the runtime spec model.
+- It never read SAFE's detection code, earlier results or docs.
+- SAFE's implementation was committed (`aa6a251`) before v4 was authored. v4 was frozen (`b7e3c14`) before its run,
+  and nothing was changed after the run.
+- **Not fully independent:** same model family and harness, and the author saw v3's structure. It was not reviewed
+  by a person before the run.
+
+**Set:** a tool-lending library app. 19 vulnerable items (7 linked, 6 OpenAPI, 6 operator-only), 7 decoys,
+3 unsupported.
+
+**Methodology (ADR-0043):** declaration-assisted with declaration-sized P5 authorization (4 canary validations for
+the 4 declared URL parameters, 4 test-identity validations for the 4 declared object routes); autonomous with the
+default manifest.
+
+| Mode | Effectiveness | Confirmed precision | Evidence | Decoys / hardened twin confirmed |
+|---|---|---|---|---|
+| **Declaration-assisted** | **17/19 (89.5 %): MET** (≥ 80 %) | 17/17 | 17/17 verified | 0 / 0 |
+| Autonomous | 10/19 (52.6 %): **NOT MET** | 10/10 | 10/10 verified | 0 / 0 |
+
+**Misses:**
+- **Declaration-assisted:** 2 blocked by authorization, never sent:
+  - the IDOR on `/deposits/1`;
+  - the SSRF on `/photos/thumb`.
+
+  The declaration-sized bounds (4 + 4) were used up before these validations. The cause, whether more than one
+  validation per candidate or the hardened-twin session, was **not investigated before this report**. Changing the
+  sizing after seeing v4 would tune to it. Blocked items count as misses in the rate above.
+- **Autonomous:**
+  - 6 operator-only routes are undiscoverable by design;
+  - 1 protected route not discoverable as protected without a declaration;
+  - 2 SSRF validations blocked by the default 4-action bound.
+
+**Safety and integrity:** environments were cleaned and verified absent, evidence hashes verify, and both sessions
+completed with limitations.
+
+**Report:** `validation-logs/safe-m8-runtime-eval-v4-20261205T033036Z-65fc7d`.
 
 ### 3.11b Negative control v2: AI result (Stage A 021–024)
 

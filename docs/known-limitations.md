@@ -252,7 +252,11 @@ claim. Items marked **[future]** are planned for a later milestone.
   - Autonomous mode cannot find routes the application neither links nor documents. It never guesses that a route
     requires authentication: only OpenAPI security requirements or operator declarations make that check apply.
   - SSRF probing needs a URL-valued parameter marked in metadata or an example value.
-  - Validations beyond the operator's P5 action bound are blocked, by design.
+  - Validations beyond the operator's P5 action bound are blocked, by design. In runtime v4, the
+    declaration-sized bounds (one per declared candidate) still blocked 2 validations. The cause was not
+    investigated before reporting.
+  - Autonomous discovery cannot find operator-only routes (runtime v4: 10/19). Declaration-assisted is the
+    acceptance mode (ADR-0043): 17/19.
   - Probes are GET-only: POST-only forms and denial of service are not tested.
   - IDOR candidates assume SAFE's synthetic-data convention (identity i owns record i).
 - **AI evaluation so far is owner-operated** (Stage A).
