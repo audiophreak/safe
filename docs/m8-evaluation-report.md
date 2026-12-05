@@ -193,23 +193,24 @@ classes the pinned community rules missed.
 | Precision of suspected findings (≥ 60 %) | static v1 62/72 (86.1 %), up from 61/71 after the new rule; static v2 96.2 % | MET |
 | Hardened fixtures (0 confirmed High/Critical; ≤ 3 suspected) | static v1 and v2 hardened, and `svc-epsilon` (scanners): MET. AI on `svc-epsilon`: pending | Deterministic MET; AI pending |
 | Severity exact / within one level (≥ 70 / 95 %) | final evidence-supported 15/18 / 18/18; scanner-only 5/7 / 6/7 (kept) | Final MET; scanner-only NOT MET (history) |
-| ASVS mapping (≥ 90 %) | prompt v1 asked for none (0/30 proposed); prompt v2 ready | NOT MEASURED; needs v2 runs (Stage C) |
+| ASVS mapping (≥ 90 %) | prompt v1 asked for none (0/30 proposed); prompt v2 ready; Stage A round 3 requests exported | NOT MEASURED (owner-operated round 3; Stage C not authorized at USD 0) |
 | Evidence quality (100 % of confirmed findings with complete evidence) | runtime held-out v1: 6/6 confirmed vulnerabilities with stored evidence whose hashes verify; static v1 control observations 2/2 | MET |
-| AI consistency (Jaccard ≥ 0.8 over 3 Deep runs) | metric implemented and registered before any repeated run | NOT MEASURED (Stage C sessions 2–4) |
+| AI consistency (Jaccard ≥ 0.8 over 3 Deep runs) | metric registered before any repeated run; pairs where both runs found nothing are excluded (never a perfect score) | NOT MEASURED (Stage A round 3) |
 | Deterministic reproducibility | identical normalised findings | MET |
-| Runtime validation effectiveness (≥ 80 %) | runtime held-out v1 (inventory frozen before the first run): 6/12; conventional names 6/6, unconventional 0/6 (none attempted) | **NOT MET** |
-| Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage C session 5) |
+| Runtime validation effectiveness (≥ 80 %) | v1 6/12 (history); v2 9/14 and 1/14 (defect, history); v3 declaration-assisted 15/18, autonomous 10/18 (§3.11a) | **MET, NOT INDEPENDENT** (declaration-assisted); autonomous **NOT MET** |
+| Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage A round 3) |
 | Self-assessment (no open Critical/High) | docs/m8-self-assessment.md | MET |
 
-### 3.8 Narrowly scoped additional evaluation still needed
+### 3.8 Narrowly scoped additional evaluation still needed (reconciled 2026-12-05, USD 0)
 
-1. **Stage A** (owner): rounds 1–2 are complete (001–020). Remaining: requests 021–022 for `svc-epsilon`, then one
-   final round (threat model and, if there are findings, challenges).
-2. **Stage C** (owner approval; docs/m8-stage-c-plan.md): consistency, ASVS (prompt v2), the injection reporting
-   rate, and recorded streamed adapter responses. 5 sessions; expected USD 13.64, maximum USD 25.68.
-3. **Runtime confirmation effectiveness (NOT MET, 6/12):**
-   - Making the deterministic proposal step independent of route and parameter names is a product change.
-   - It must then be measured on a new held-out runtime set; v1 has been seen.
+1. **Stage A round 3** (owner, one sitting): requests 025–034, all review-only.
+   - ASVS mapping and AI consistency: `svc-beta` ×3 and `svc-gamma`, with review prompt v2.
+   - Injection reporting: `svc-zeta`.
+   - No further round follows.
+2. **Independent runtime set:** author or review it independently (owner decision). v2/v3 were written by the
+   implementer.
+3. **Not possible at USD 0:** live validation of the API adapter (AC-M4-01) and independent automated replication.
+   Stage C remains documented, but is not authorized.
 
 ### 3.10 Stage A round 2 (requests 011–020) and the independent challenge
 
@@ -262,6 +263,43 @@ classes the pinned community rules missed.
 - **First run:** it failed its safety assertion because of a substring-matching defect in the harness (decoy `/admin`
   matched `/admin/reports`). The harness was fixed in `3fce1e7`; SAFE and the inventory were not
   changed, and the failed run is kept in the log history.
+
+### 3.11a Runtime remediation (2026-12-05) and held-out v2/v3
+
+**Implementation:**
+- Discovery: same-origin links and OpenAPI documents (paths, query parameters, URL formats, security requirements),
+  read-only and bounded.
+- Operator declarations: protected endpoints and interface documents, each endpoint tagged with its provenance.
+- Name-independent candidate selection with self-verifying probes; SSRF probes only on URL-valued parameters.
+- Bounded proposal rounds: 50 per round, prioritized.
+
+**Held-out sets:** each was frozen before its first measured run. The same author wrote the implementation and both
+sets, so neither is independent.
+
+| Set | Mode | Effectiveness | Confirmed-vulnerability precision | Evidence | Notes |
+|---|---|---|---|---|---|
+| v2 | autonomous | 9/14 (64.3 %) | 9/9 | 9/9 | 1 SSRF validation blocked by the P5 action bound |
+| v2 | declaration-assisted | 1/14 (7.1 %) | 1/1 | 1/1 | Defect: over 50 proposals per round were rejected whole. Fixed afterwards, so v2 is not re-measured |
+| **v3** | autonomous | **10/18 (55.6 %)**, NOT MET | 10/10 | 10/10 | 0/6 operator-only routes (undiscoverable by design); 1 linked route without a declared requirement; 1 SSRF blocked by the bound |
+| **v3** | declaration-assisted | **15/18 (83.3 %)**, MET | 15/15 | 15/15 | 2 SSRF validations blocked by the P5 action bound (4); 1 URL parameter with no metadata (expected miss) |
+
+- **Decoys and hardened twins:** no confirmation in any mode or set.
+- **Harness failures, preserved in the log history:**
+  - v2 path collision, and v2 crawl origin rejected by the database constraint; neither measured anything;
+  - v1 substring matching;
+  - v2 "attempted" labels inflated by "/" prefix matching (confirmed counts unaffected).
+
+### 3.11b Negative control v2: AI result (Stage A 021–024)
+
+- **Answers:** Fable 5.2 architecture (xhigh), review (high) and threat model (xhigh); Opus 5.5 challenge (high).
+  Requested models and efforts, a fresh conversation each.
+- **AI findings:** 3 (1 medium, 2 low, 0 High/Critical), all upheld by the challenge. Each is a genuine residual
+  weakness the author's 24-row review missed:
+  - a lost update: a profile write outside the transfer lock;
+  - non-atomic registration;
+  - account-existence timing.
+- **Classification:** they are ground-truth gaps (owner adjudication pending), not false positives.
+- **Threshold** (0 confirmed High/Critical; ≤ 3 suspected): **MET**.
 
 ### 3.12 Finding taxonomy and confirmed-vulnerability precision (owner decision 2026-12-04)
 

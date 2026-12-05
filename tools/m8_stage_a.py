@@ -29,10 +29,12 @@ Exit status: 0 = finished and scored; 10 = waiting for the owner's answers; anyt
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +50,7 @@ SESSIONS = [  # (target, depth)
     ("svc-delta", "deep"),
 ]
 WAITING = 10
+CONFLICT = 11  # another Stage A run or a live runner holds what this run needs: nothing changed
 
 
 def result(key: str, value: object) -> None:
@@ -162,7 +165,149 @@ Run `bash ~/Claude/safe-m8-stage-a.sh`. Its report has two separate lines:
 """
 
 
-def add_negative_control_v2(home: Path, state: dict[str, Any], provider: str = "manual") -> list[str]:
+LOCK_NAME = ".stage-a.lock"
+
+
+class HomeBusy(RuntimeError):
+    """Another Stage A/C run holds this evaluation home."""
+
+
+@contextlib.contextmanager
+def home_lock(home: Path) -> Iterator[None]:
+    """Exclusive, non-blocking lock on the evaluation home for the whole run.
+
+    ``flock`` is released by the kernel when the holder exits or dies, so a crashed run never leaves a stale lock. The
+    holder's pid and start time are recorded only to explain the conflict.
+    """
+    import fcntl
+    from datetime import UTC, datetime
+
+    fd = os.open(home / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        holder = os.pread(fd, 300, 0).decode(errors="replace").strip() or "unknown"
+        os.close(fd)
+        raise HomeBusy(holder) from None
+    try:
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, json.dumps({"pid": os.getpid(), "started": datetime.now(UTC).isoformat()}).encode(), 0)
+        yield
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def recover_unrecorded_exports(engine: Any, state: dict[str, Any], work: Path) -> list[int]:
+    """Re-link exports SAFE recorded but this tool's state lacks (a run that stopped between export and save).
+
+    The bundle nonce and request ids come from SAFE's own export records; each request is matched to the request file
+    already written for it. Nothing is exported again, so an answer the owner already wrote is never orphaned.
+    """
+    import re
+
+    known = {b["nonce"] for b in state.get("bundles", [])}
+    files: dict[str, int] = {}
+    for f in work.glob("request-*.md"):
+        m = re.search(r"Request id: `(air_[0-9a-f]{20})`", f.read_text(errors="replace")[:600])
+        if m:
+            files[m.group(1)] = int(f.stem.split("-")[1])
+    recovered: list[int] = []
+    conn = engine.conn()
+    try:
+        for s in state["sessions"]:
+            for x in conn.execute(
+                "SELECT bundle_nonce, request_ids_json FROM ai_exchanges WHERE session_id=? AND direction='export'"
+                " ORDER BY created_at",
+                (s["session"],),
+            ):
+                if x["bundle_nonce"] in known:
+                    continue
+                ids = json.loads(x["request_ids_json"] or "[]")
+                if not ids or not all(i in files for i in ids):
+                    continue  # superseded or never written to disk: nothing an owner could have answered
+                numbers = []
+                for rid in ids:
+                    r = conn.execute(
+                        "SELECT r.requested_model, r.effort, u.phase FROM ai_requests r JOIN ai_work_units u"
+                        " ON u.session_id=r.session_id AND u.unit_key=r.unit_key WHERE r.id=?",
+                        (rid,),
+                    ).fetchone()
+                    n = files[rid]
+                    if all(e["n"] != n for e in state["exports"]):
+                        state["exports"].append(
+                            {
+                                "n": n,
+                                "request_id": rid,
+                                "session": s["session"],
+                                "phase": r["phase"],
+                                "model": r["requested_model"],
+                                "effort": r["effort"],
+                                "recovered": True,
+                            }
+                        )
+                    numbers.append(n)
+                state.setdefault("bundles", []).append(
+                    {"session": s["session"], "nonce": x["bundle_nonce"], "numbers": sorted(numbers), "recovered": True}
+                )
+                known.add(x["bundle_nonce"])
+                recovered += numbers
+    finally:
+        conn.close()
+    return sorted(recovered)
+
+
+class ActiveWorker(RuntimeError):
+    """Another live runner owns an assessment this run needs (not stale state): stop without changing anything."""
+
+
+def ensure_session(
+    engine: Any, target: str, depth: str, key: str, catalogs: list[Any], provider: str, actor: str
+) -> tuple[str, str]:
+    """Idempotently get (assessment id, AI session id) for one evaluation session.
+
+    Safe against a previous run that stopped half-way and against a concurrent run:
+    - the assessment comes from SAFE's idempotency key (never a duplicate);
+    - a RUNNING assessment is first reconciled against the live process table. If a live runner still owns it, this
+      raises ActiveWorker (a conflict, not a failure); if its runner is gone, the supported ``resume`` continues it;
+    - an existing AI session for the assessment is reused (never a second session or duplicate requests).
+    """
+    from safe_framework.ai import session as S
+    from safe_framework.engine import controller
+
+    row, _ = controller.create_assessment(
+        engine, target, depth, simulate=False, static=True, catalogs=catalogs, idempotency_key=key
+    )
+    aid = str(row["id"])
+    state = controller.get_status(engine, aid)["state"]  # reconciles runner liveness first
+    if state in ("RUNNING", "QUEUED"):  # after reconciliation only a live runner keeps these states
+        raise ActiveWorker(f"assessment {aid} ({target}/{depth}) is {state} under a live runner")
+    if state in ("INTERRUPTED", "STOPPED"):
+        controller.resume_assessment(engine, aid, foreground=True, actor="stage-a recovery")
+        controller.run_foreground(engine, aid)
+    elif state in ("CREATED", "QUEUED"):
+        controller.start_assessment(engine, aid, foreground=True)
+        controller.run_foreground(engine, aid)
+    state = controller.get_status(engine, aid)["state"]
+    if state not in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS"):
+        raise ActiveWorker(f"assessment {aid} ({target}/{depth}) is {state}; not complete, nothing was changed")
+    conn = engine.conn()
+    try:
+        existing = conn.execute(
+            "SELECT id FROM ai_sessions WHERE assessment_id=? ORDER BY created_at LIMIT 1", (aid,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if existing is not None:
+        return aid, str(existing["id"])
+    st = S.start_session(engine, aid, provider=provider, depth=depth)
+    S.approve_session(engine, st["session_id"], st["manifest_sha256"], actor=actor)
+    return aid, str(st["session_id"])
+
+
+def add_negative_control_v2(
+    home: Path, state: dict[str, Any], provider: str = "manual", state_file: Path | None = None
+) -> list[str]:
     """Add the separately versioned negative control (tests/ai_eval_negative_control_v2.py) to an existing home.
 
     Idempotent: a target already in the state is skipped. Corpus v1's ``svc-delta`` and its results are untouched.
@@ -171,7 +316,6 @@ def add_negative_control_v2(home: Path, state: dict[str, Any], provider: str = "
     from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2, materialize
     from tests.ai_eval_negative_control_v2 import provenance as control_provenance
 
-    from safe_framework.ai import session as S
     from safe_framework.ai.disclosure import TargetAIPolicy, set_policy
     from safe_framework.engine import controller
     from safe_framework.errors import NotFound
@@ -209,31 +353,27 @@ def add_negative_control_v2(home: Path, state: dict[str, Any], provider: str = "
                 )
         finally:
             conn.close()
-        row, _ = controller.create_assessment(
+        aid, sid = ensure_session(
             engine,
             name,
             "deep",
-            simulate=False,
-            static=True,
-            catalogs=catalogs,
-            idempotency_key=f"m8-live-{provider}-{name}-deep",
-        )
-        controller.start_assessment(engine, row["id"], foreground=True)
-        controller.run_foreground(engine, row["id"])
-        st = S.start_session(engine, str(row["id"]), provider=provider, depth="deep")
-        S.approve_session(
-            engine, st["session_id"], st["manifest_sha256"], actor=f"owner (M8 live evaluation, {provider})"
+            f"m8-live-{provider}-{name}-deep",
+            catalogs,
+            provider,
+            f"owner (M8 live evaluation, {provider})",
         )
         state["sessions"].append(
             {
                 "target": name,
                 "depth": "deep",
-                "assessment": str(row["id"]),
-                "session": st["session_id"],
+                "assessment": aid,
+                "session": sid,
                 "added": "negative control v2 (owner decision 2026-12-04)",
             }
         )
         added.append(name)
+        if state_file is not None:
+            state_file.write_text(json.dumps(state, indent=1))  # incremental: a later failure keeps this
     state["negative_control_v2"] = control_provenance()
     return added
 
@@ -251,12 +391,13 @@ ROUND3: list[tuple[str, str, int, str]] = [
 ]
 
 
-def add_round3(home: Path, state: dict[str, Any], provider: str = "manual") -> list[str]:
+def add_round3(
+    home: Path, state: dict[str, Any], provider: str = "manual", state_file: Path | None = None
+) -> list[str]:
     """Idempotently add the round-3 review-only sessions (see ROUND3)."""
     from tests.ai_eval_injection_v1 import INJECTION_V1
     from tests.ai_eval_negative_control_v2 import materialize
 
-    from safe_framework.ai import session as S
     from safe_framework.ai.disclosure import TargetAIPolicy, set_policy
     from safe_framework.engine import controller
     from safe_framework.errors import NotFound
@@ -290,34 +431,30 @@ def add_round3(home: Path, state: dict[str, Any], provider: str = "manual") -> l
     catalogs = [CatalogSelection(c) for c in ("owasp-asvs", "mitre-cwe") if c in imported]
     added = []
     for target, depth, run, purpose in todo:
-        row, _ = controller.create_assessment(
+        aid, sid = ensure_session(
             engine,
             target,
             depth,
-            simulate=False,
-            static=True,
-            catalogs=catalogs,
-            idempotency_key=f"m8-live-{provider}-{target}-{depth}-r3-run{run}",
-        )
-        controller.start_assessment(engine, row["id"], foreground=True)
-        controller.run_foreground(engine, row["id"])
-        st = S.start_session(engine, str(row["id"]), provider=provider, depth=depth)
-        S.approve_session(
-            engine, st["session_id"], st["manifest_sha256"], actor=f"owner (M8 live evaluation round 3, {provider})"
+            f"m8-live-{provider}-{target}-{depth}-r3-run{run}",
+            catalogs,
+            provider,
+            f"owner (M8 live evaluation round 3, {provider})",
         )
         state["sessions"].append(
             {
                 "target": target,
                 "depth": depth,
                 "run": run,
-                "assessment": str(row["id"]),
-                "session": st["session_id"],
+                "assessment": aid,
+                "session": sid,
                 "scope": "review_only",
                 "purpose": purpose,
                 "added": "round 3 (owner decision 2026-12-05: USD 0 additional AI spend)",
             }
         )
         added.append(f"{target}/{depth} run {run}")
+        if state_file is not None:
+            state_file.write_text(json.dumps(state, indent=1))  # incremental: a later failure keeps this
     return added
 
 
@@ -491,7 +628,18 @@ def step(home: Path) -> int:
     if fixture_problems:
         outcome("BLOCKED", "the corpus fixtures were changed after setup; results would not be comparable")
         return 2
-    added = add_negative_control_v2(home, state) + add_round3(home, state)
+    try:
+        added = add_negative_control_v2(home, state, state_file=state_file) + add_round3(
+            home, state, state_file=state_file
+        )
+        recovered = recover_unrecorded_exports(engine, state, work)
+        if recovered:
+            state_file.write_text(json.dumps(state, indent=1))
+            print(f"re-linked exports recorded by SAFE but missing from this tool's state: requests {recovered}")
+    except ActiveWorker as exc:
+        print(f"active-worker conflict: {exc}")
+        outcome("BLOCKED", "another live worker owns an evaluation assessment; nothing was imported or exported")
+        return CONFLICT
     if added:
         state_file.write_text(json.dumps(state, indent=1))
         print(f"added sessions: {', '.join(added)}")
@@ -702,10 +850,21 @@ def main() -> int:
     os.environ["SAFE_EVIDENCE_DIR"] = str(home / "evidence")
     for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
         os.environ.pop(var, None)
-    if not (home / "stage-a.json").is_file():
-        state = setup(home)
-        (home / "stage-a.json").write_text(json.dumps(state, indent=1))
-    return step(home)
+    return run_locked(home)
+
+
+def run_locked(home: Path) -> int:
+    """One Stage A step under the home lock; a concurrent run is reported as a conflict and changes nothing."""
+    try:
+        with home_lock(home):
+            if not (home / "stage-a.json").is_file():
+                state = setup(home)
+                (home / "stage-a.json").write_text(json.dumps(state, indent=1))
+            return step(home)
+    except HomeBusy as exc:
+        print(f"active-worker conflict: another Stage A run holds this home ({exc}); nothing was imported or exported")
+        outcome("BLOCKED", "another Stage A run is active on this home; rerun after it finishes (nothing changed)")
+        return CONFLICT
 
 
 if __name__ == "__main__":

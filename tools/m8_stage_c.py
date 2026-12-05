@@ -35,7 +35,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.m8_stage_a import WAITING, outcome, result, setup  # noqa: E402
+from tools.m8_stage_a import CONFLICT, WAITING, HomeBusy, home_lock, outcome, result, setup  # noqa: E402
 
 #: (target, depth, run) in priority order; the first entry is the pilot.
 PLAN: list[tuple[str, str, int]] = [
@@ -159,7 +159,13 @@ def main() -> int:
     os.chmod(home, 0o700)
     for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN"):
         os.environ.pop(var, None)
-    return run(home)
+    try:
+        with home_lock(home):
+            return run(home)
+    except HomeBusy as exc:
+        print(f"active-worker conflict: another run holds this home ({exc}); nothing was sent")
+        outcome("BLOCKED", "another Stage C run is active on this home; nothing was sent")
+        return CONFLICT
 
 
 if __name__ == "__main__":

@@ -244,12 +244,19 @@ claim. Items marked **[future]** are planned for a later milestone.
   - Owner decision 2026-12-04: source-confirmed SAFE checks are confirmed *control observations*, not confirmed
     vulnerabilities (ADR-0041). The static sets therefore have no confirmed vulnerabilities, and the historical 0/2 is
     kept. Confirmed-vulnerability precision on the runtime held-out set is 6/6.
-- **Runtime confirmation effectiveness is NOT MET.**
-  - Held-out v1 scores 6/12. The deterministic proposal provider probes only conventionally named routes and
-    parameters (6/6), and never attempted the 6 unconventionally named weaknesses.
-  - The missing-authentication check asserts only an unauthenticated HTTP 200, so name-independent probing needs a
-    declared list of protected endpoints.
-  - That change must then be measured on a new held-out runtime set.
+- **Runtime confirmation effectiveness.**
+  - History: v1 6/12 (name-dependent provider); v2 autonomous 9/14, declaration-assisted 1/14 (proposal overflow
+    defect, since fixed).
+  - Held-out v3 (frozen before its run; written by the same author as the implementation, so not independent):
+    declaration-assisted **15/18**, autonomous **10/18**.
+  - Autonomous mode cannot find routes the application neither links nor documents. It never guesses that a route
+    requires authentication: only OpenAPI security requirements or operator declarations make that check apply.
+  - SSRF probing needs a URL-valued parameter marked in metadata or an example value.
+  - Validations beyond the operator's P5 action bound are blocked, by design.
+  - Probes are GET-only: POST-only forms and denial of service are not tested.
+  - IDOR candidates assume SAFE's synthetic-data convention (identity i owns record i).
+- **AI evaluation is owner-operated only** (binding USD 0). No independent automated replication, and the API adapter
+  is validated offline only (AC-M4-01). Stage B is disabled (ADR-0042).
 - **AI adapter:** the API adapter now streams (`messages.stream`). Its failure paths (refusal, truncation, mid-stream
   cancellation, HTTP errors) are validated offline only; live validation waits for the Stage C pilot.
 - **Console:** shows evidence classes but not yet the new finding categories. Reports and exports show both.

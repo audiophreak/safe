@@ -286,6 +286,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "discovery": {
+      "default": true,
+      "title": "Discovery",
+      "type": "boolean"
+    },
     "endpoints": {
       "default": [
         "/"
@@ -331,6 +336,18 @@
       "title": "Identities",
       "type": "array"
     },
+    "interface_documents": {
+      "default": [],
+      "items": {
+        "maxLength": 300,
+        "minLength": 1,
+        "pattern": "^/[\\x21-\\x7e]*$",
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Interface Documents",
+      "type": "array"
+    },
     "limits": {
       "$ref": "#/$defs/RuntimeLimits"
     },
@@ -363,6 +380,18 @@
         }
       ],
       "default": null
+    },
+    "protected_endpoints": {
+      "default": [],
+      "items": {
+        "maxLength": 300,
+        "minLength": 1,
+        "pattern": "^/(?:[A-Za-z0-9._~%-][A-Za-z0-9._~/%-]*)?(?:/\\*)?$",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Protected Endpoints",
+      "type": "array"
     },
     "request_timeout_seconds": {
       "default": 10.0,

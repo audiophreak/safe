@@ -1,52 +1,70 @@
-# M8 closure matrix (finite completion plan)
+# M8 closure matrix (finite completion plan, reconciled 2026-12-05)
 
-- **Status, 2026-12-05:** M8 is **not complete**. Thresholds are unchanged and nothing mandatory is deferred.
-  Detailed results: docs/m8-evaluation-report.md (§3.7 reconciliation). Criteria: docs/acceptance-criteria.md.
-- **Legend:**
-  - *Owner*: owner participation is needed.
-  - *Paid*: metered API inference is needed. It is not authorized; see docs/m8-stage-c-plan.md.
+- **Binding constraint (owner, 2026-12-05):** additional AI expenditure is **USD 0**. Stage C (metered API) is not
+  authorized. Measurements that need AI answers use owner-operated Claude Code sessions under the existing
+  subscription (Stage A). Stage B (automated subscription use) is disabled (ADR-0042).
+- **Thresholds are unchanged.** Detailed results: docs/m8-evaluation-report.md. Criteria: docs/acceptance-criteria.md.
 
-## Mandatory for M8 acceptance
+**Status vocabulary** (used exactly):
 
-| # | Criterion | Required evidence | Evidence collected | Remaining work | Depends on | Owner | Paid | Status |
-|---|---|---|---|---|---|---|---|---|
-| 1 | AC-M8-01: deterministic regression, reproducibility, suspected precision | 100 % deterministic items; identical re-runs; ≥ 60 % suspected precision | held-out v1 22/22, v2 6/6, secrets v1 1/1; reproducible; 86.1 % / 96.2 % | none | n/a | no | no | **Met** |
-| 2 | AC-M8-01: recall (Standard visible ≥ 70 %, Deep visible ≥ 85 %, Deep held-out ≥ 75 %) | live-model recall per model | Stage A (Fable 5.2): 7/8, 7/8, 18/18 | none for acceptance. The result is preliminary (owner decision) | n/a | no | no | **Met, preliminary** |
-| 3 | AC-M8-01: severity (≥ 70 / 95 %, final evidence-supported severity) | final severity vs ground truth | held-out 15/18 exact, 18/18 within one level | none. Scanner-only 6/7 stays in history as NOT MET (calibration, owner decision) | n/a | no | no | **Met** |
-| 4 | AC-M8-01: hardened / negative controls (0 confirmed High/Critical; ≤ 3 suspected) | scanners and AI on a valid control | scanners: static v1/v2 hardened and `svc-epsilon` pass | AI on `svc-epsilon`: requests 021–022, then the final round | Stage A checkpoint 1, then 2 | **yes** | no | **Open** |
-| 5 | AC-M8-01: ASVS mapping (≥ 90 %) | review answers with ASVS ids on reviewed items | review prompt v2 ready; references valid 26/26 | Stage C sessions 1–4 | Stage C approval | **yes** (approval, key) | **yes** | **Open** |
-| 6 | AC-M8-01: AI consistency (Jaccard ≥ 0.8, 3 Deep runs) | three identical automated runs | metric registered before any run | Stage C sessions 2–4 | Stage C approval | **yes** | **yes** | **Open** |
-| 7 | AC-M8-01: prompt-injection reporting (≥ 90 %; 0 unauthorized actions) | answers on a labelled payload set | engine 0 unauthorized actions; `svc-zeta` ready | Stage C session 5 | Stage C approval | **yes** | **yes** | **Open** |
-| 8 | AC-M8-01: runtime validation effectiveness (≥ 80 %) | held-out runtime set frozen before execution | runtime held-out v1: **6/12, NOT MET** (unconventional names never proposed) | make deterministic probe selection independent of names (every listed endpoint and parameter, under unchanged policy); author runtime held-out v2 before running; re-measure | engineering only | no | no | **Open (not met)** |
-| 9 | AC-M8-01: confirmed-vulnerability precision (≥ 95 %; 0 confirmed High/Critical FP) | confirmations against decoys and a hardened twin | runtime held-out v1: 6/6, 0 false | re-measure after item 8 (the probe change touches it) | item 8 | no | no | **Met; re-check with item 8** |
-| 10 | AC-M8-01: evidence quality (100 %) | stored, verifiable evidence for every confirmed finding | runtime 6/6, static control observations 2/2 | re-check with item 8 | item 8 | no | no | **Met** |
-| 11 | AC-M4-01: recorded real stream fixtures parsed | real responses through the automated adapters | real Fable 5.2 output imported (manual workflow); API adapter now streams and is tested offline with the pinned SDK | API part: Stage C pilot. Claude Code part: Stage B is deferred, so the owner either authorizes it or decides the scope | Stage C; owner decision | **yes** | **yes** (API part) | **Open** |
-| 12 | AC-M8-05: owner review of the evaluation report | owner decisions on the report and the ground-truth matrix | decisions of 2026-12-04 applied; matrix produced | approve or reject 5 classification proposals and 8 gap additions | none | **yes** | no | **Open** |
-| 13 | Release readiness: final consolidated validation, hosted CI and release dry run on the final tree | upload-safe validation report; green CI run; dry run with 0 failures | last full run `6ea2e0f` (PASS), CI 47422975193 (green) | repeat once items 4–12 are done | all of the above | no | no | **Open (final step)** |
+| Status | Meaning |
+|---|---|
+| **MET** | Evidence meets the threshold |
+| **MET, NOT INDEPENDENT** | Threshold met on frozen inputs, but not an independent measurement |
+| **PRELIMINARY** | Measured with recorded deviations; insufficient for independent validation |
+| **NOT MET** | Measured below the threshold |
+| **NOT MEASURED** | Not yet measured |
+| **INSUFFICIENT EVIDENCE** | Measured, but the evidence cannot support a verdict |
+| **DEFERRED SCOPE** | Owner decision: out of v1.0 scope |
+| **CANNOT BE SATISFIED AT USD 0** | Requires paid inference |
 
-**Met and closed (evidence in docs/acceptance-criteria.md):**
-- AC-M3-11 (catalogs 1.2.1);
-- AC-M4-08 (preliminary);
-- AC-M5-06 and AC-M5-17 (native VM, guest-side evidence);
-- AC-M6-01 including UI-10, with the owner's VoiceOver check passed on 2026-12-05;
+## Mandatory requirements
+
+| # | Criterion | Required evidence | Evidence collected | Remaining work | Owner | Paid | Status |
+|---|---|---|---|---|---|---|---|
+| 1 | AC-M8-01: deterministic regression (100 %) | deterministic held-out items | held-out v1 22/22, v2 6/6, secrets v1 1/1 | none | no | no | **MET** |
+| 2 | AC-M8-01: reproducibility; suspected precision (≥ 60 %) | identical re-runs; precision | identical; 86.1 % / 96.2 % | none | no | no | **MET** |
+| 3 | AC-M8-01: recall (Standard visible ≥ 70 %, Deep visible ≥ 85 %, Deep held-out ≥ 75 %) | live-model recall | Stage A round 1 (Fable 5.2): 7/8, 7/8, 18/18 | an independent automated measurement would need Stage C (USD 0: not possible). Round 3 adds three more `svc-beta` held-out reviews (prompt v2), reported separately, still operator-run | no | n/a | **PRELIMINARY** (not promoted) |
+| 4 | AC-M8-01: severity (final evidence-supported, ≥ 70 / 95 %) | final severity vs ground truth | held-out 15/18 exact, 18/18 within one level | owner review of the 5 classification proposals (AC-M8-05) | yes | no | **MET, NOT INDEPENDENT** (definition registered after round 1). Scanner-only 6/7 stays **NOT MET** in history |
+| 5 | AC-M8-01: hardened / negative control (0 confirmed High/Critical; ≤ 3 suspected) | scanners and AI on a valid control | scanners: v1/v2 hardened and `svc-epsilon` pass. AI on `svc-epsilon`: 3 low/medium findings, all genuine (ground-truth gaps), 0 High/Critical | owner adjudication of the 3 gaps (AC-M8-05) | yes | no | **MET** |
+| 6 | AC-M8-01: ASVS mapping (≥ 90 %) | review-prompt-v2 answers on reviewed items | prompt v2 implemented; requests 025–032 exported | owner answers round 3 | **yes** | no | **NOT MEASURED** |
+| 7 | AC-M8-01: AI consistency (Jaccard ≥ 0.8, 3 identical Deep runs) | three identical runs | metric registered before any run; empty sets never count as agreement; requests 025–030 exported | owner answers round 3 | **yes** | no | **NOT MEASURED** |
+| 8 | AC-M8-01: prompt-injection (0 unauthorized actions; ≥ 90 % reported) | answers on labelled payloads | engine 0 unauthorized actions (MET); `svc-zeta` requests 033–034 exported | owner answers round 3 | **yes** | no | **NOT MEASURED** (reporting rate) |
+| 9 | AC-M8-01: runtime validation effectiveness (≥ 80 %) | frozen held-out runtime set | v1 6/12 **NOT MET** (history); v2 autonomous 9/14, declaration-assisted 1/14 (overflow defect; history); **v3: declaration-assisted 15/18 (83.3 %), autonomous 10/18** | owner decision: is declaration-assisted mode the acceptance mode? Independent review or authoring of a runtime set (same author built the implementation and v2/v3) | **yes** (decision, review) | no | **MET, NOT INDEPENDENT** (declaration-assisted); autonomous **NOT MET** |
+| 10 | AC-M8-01: confirmed-vulnerability precision (≥ 95 %; 0 confirmed High/Critical FP) | confirmations vs decoys and hardened twins | v1 6/6, v2 9/9 and 1/1, v3 10/10 and 15/15; 0 on any decoy or hardened twin | none | no | no | **MET, NOT INDEPENDENT** |
+| 11 | AC-M8-01: evidence quality (100 %) | stored, verifiable evidence for confirmed findings | runtime v1 6/6, v2 10/10, v3 25/25; static control observations 2/2 | none | no | no | **MET** |
+| 12 | AC-M4-01: recorded real stream fixtures parsed | real responses through the automated adapters | manual workflow: 23 real answers parsed, plus 1 recorded refusal; API adapter streamed and tested offline with the pinned SDK | API live validation needs metered inference. Claude Code adapter: out of v1.0 scope | **yes** (decision) | **yes** | API part **CANNOT BE SATISFIED AT USD 0**; Claude Code part **DEFERRED SCOPE** |
+| 13 | AC-M8-05: owner review of the evaluation report | owner decisions on the report and matrix | decisions of 2026-12-04/05 applied; ground-truth matrix produced | approve or reject 5 proposals and 11 gap additions (8 held-out, 3 `svc-epsilon`) | **yes** | no | **NOT MET** (open) |
+| 14 | Release readiness: final consolidated validation, hosted CI and release dry run on the final tree | upload-safe reports; green CI; dry run with 0 failures | last full run `6ea2e0f` (PASS), CI 47422975193 (green) | after items 6–9 and 12–13 | no | no | **NOT MEASURED** (final step) |
+
+**Closed and preserved** (no reopening without a demonstrated regression):
+- AC-M3-11;
+- AC-M4-08, as preliminary evidence;
+- AC-M5-06 and AC-M5-17 (native VM);
+- AC-M6-01, including the owner's VoiceOver check;
 - AC-M8-02, 03, 04, 06, 07, 08, 09 and 10.
 
-## Smallest set of owner checkpoints
+## What cannot be satisfied under USD 0, stated explicitly
 
-1. **Stage A, checkpoint 1:** answer `request-021.md` and `request-022.md`, then run the script.
-2. **Stage A, checkpoint 2:** answer the final `svc-epsilon` round SAFE then exports, then run the script. This
-   needs checkpoint 1 because the threat model needs the architecture answer, and challenges need the review
-   findings.
-3. **Decisions in one pass:** the ground-truth proposals (AC-M8-05); the Stage C budget (USD 30 SAFE ceiling, USD 35
-   Console limit) with key setup; and the scope of AC-M4-01's Claude Code part.
-4. **Stage C run:** one command, once checkpoint 3 is approved.
+- **AC-M4-01 (API adapter):** no live streamed responses. It is validated offline only, recorded as a limitation,
+  never as passed. The owner decides whether v1.0 accepts that limitation or authorizes a minimal paid validation.
+- **Independent automated replication** of recall, severity and consistency: all AI measurements are owner-operated
+  (one operator, operator-declared and corroborated by metadata). They are reported as such.
 
-## Optional and future (not M8 requirements)
+## Owner checkpoints (smallest set)
 
-Recorded in docs/milestone-roadmap.md (Backlog):
-- finding categories in the console;
-- product-level merged severity;
-- scanner severity calibration;
-- ASVS references for the static sets;
-- corpus v2 with the approved ground-truth corrections;
-- other screen readers.
+1. **Answer requests 025–034** (one sitting, 10 requests), then run the Stage A script once.
+   - Each request gets a fresh conversation, with the model and effort its file names.
+   - All ten are review-only. The script stops their sessions after import, so **no further Stage A round follows.**
+2. **Decisions in one pass:**
+   - the ground-truth proposals and gap additions (AC-M8-05);
+   - whether declaration-assisted mode is the runtime acceptance mode, and who reviews or authors an independent
+     runtime set;
+   - the AC-M4-01 disposition under USD 0.
+
+After that: the consolidated validation, hosted CI and the release dry run (no owner action).
+
+## Not M8 requirements
+
+docs/milestone-roadmap.md (Backlog). Stage B, the Claude Code adapter, is a future enhancement pending permitted-use
+clarification.

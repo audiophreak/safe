@@ -187,6 +187,18 @@ GT_GAPS: list[tuple[str, str, str, str, str]] = [
     ),
     ("svc-gamma", "src/server.js:27", "CWE-307", "low", "login without throttling"),
     ("svc-gamma", "src/server.js:39", "CWE-379", "low", "fixed output path in a shared temporary directory"),
+    # negative control v2 (svc-epsilon): residual weaknesses the AI found and the challenge upheld (2026-12-05); the
+    # author's 24-row review missed the concurrency and timing classes. Control v2 stays frozen.
+    (
+        "svc-epsilon",
+        "service/app.py:98 (+ store update)",
+        "CWE-362",
+        "medium",
+        "a profile update rewrites the whole record outside the transfer lock and can revert a concurrent "
+        "balance change",
+    ),
+    ("svc-epsilon", "service/app.py:123", "CWE-367", "low", "uniqueness check and account creation are not atomic"),
+    ("svc-epsilon", "service/app.py:96", "CWE-208", "low", "response timing reveals whether an account exists"),
 ]
 
 RUNTIME_CONFIRMABLE = {
@@ -435,9 +447,12 @@ def main() -> int:
         "check bypass (CWE-601), record tables shared between kinds, identifier reuse, transfer race (CWE-362) |"
     )
     print(
-        "| svc-epsilon (negative control v2) | no known vulnerability | deterministic scanners: 0 suspected, 0 "
-        "confirmed High/Critical, 0 dependency advisories, 5 heuristic observations (attribute-vs-method hint, "
-        "escaped HTML string x3, parse note); AI: pending Stage A requests 021-022 and round 3 | "
+        "| svc-epsilon (negative control v2) | no known vulnerability (as authored) | deterministic scanners: 0 "
+        "suspected, 0 "
+        "confirmed High/Critical, 0 dependency advisories, 5 heuristic observations; AI (Fable 5.2, requests 021-024): "
+        "3 findings (1 medium, 2 low; 0 High/Critical), all upheld by the Opus 5.5 challenge; all 3 adjudicated as "
+        "genuine residual weaknesses (concurrency, timing) the author's review missed (Matrix 4), not false positives; "
+        "threshold 0 confirmed High/Critical and <= 3 suspected: MET | "
         f"{len(REVIEW)} review rows below |"
     )
     print("| weakness class checked | where seen or expected | mitigation in svc-epsilon |")
