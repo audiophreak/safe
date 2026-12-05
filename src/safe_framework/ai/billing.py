@@ -238,7 +238,7 @@ def _authorize_included(
         return deny(f"the included-credit authorization has lapsed (valid {INCLUDED_AUTHORIZATION_VALID_DAYS} days)")
     if now >= parse_instant(ic.included_credits_expire_at):
         return deny("the verified included credits have expired; re-verify the new balance")
-    used = spent_included(conn, since=ic.consumption_authorized_at)
+    used = spent_included(conn, since=ic.ceiling_window or ic.consumption_authorized_at)  # cumulative (Stage D)
     used_since_verified = spent_included(conn, since=ic.verified_at)
     remaining = min(
         ic.consumption_ceiling_usd - used,

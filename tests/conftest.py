@@ -192,3 +192,14 @@ def live_owned(engine: Engine, aid: str) -> list[int]:
         if alive:
             out.append(ident.pid)
     return out
+
+
+@pytest.fixture
+def stage_c_current_prompts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run Stage C machinery (reused by Stage D) with the current prompt versions. The real Stage C manifest stays
+    frozen at the prompts it was authorized with and refuses to run with later ones (ADR-0046)."""
+    from tools import m8_stage_c
+
+    from safe_framework.ai.prompts import PROMPTS
+
+    monkeypatch.setattr(m8_stage_c, "STAGE_C_PROMPTS", {ph: p.ref for ph, p in PROMPTS.items()})

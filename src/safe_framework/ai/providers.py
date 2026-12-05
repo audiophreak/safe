@@ -244,20 +244,50 @@ def _fake_threat_model(user: str) -> dict[str, Any]:
     }
 
 
+def _fake_standards(user: str) -> dict[str, list[dict[str, Any]]]:
+    """The candidate requirements of a challenge request's standards block, per finding ref (ADR-0046)."""
+    m = re.search(r'kind="standards-candidates"[^>]*>\n(.*?)\n</untrusted_data>', user, re.S)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for line in m.group(1).splitlines() if m else []:
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            doc = json.loads(line.replace("&lt;", "<"))
+            out[str(doc["ref"])] = list(doc["candidates"])
+    return out
+
+
 def _fake_challenge(user: str) -> dict[str, Any]:
     verdicts = []
+    standards = _fake_standards(user)
     for m in re.finditer(r'"ref": "(F\d+)".*?"quote": "((?:[^"\\]|\\.)*)"', user):
         quote = json.loads(f'"{m.group(2)}"')
         hit = any(p.search(quote) for p, *_ in FAKE_RULES)
+        cands = standards.get(m.group(1), [])
+        # deterministic stub: the top-ranked candidate, citing its first words (SIMULATED, never an assessment)
+        mapping = (
+            {
+                "status": "mapped",
+                "requirements": [
+                    {
+                        "id": cands[0]["id"],
+                        "requirement_quote": " ".join(str(cands[0]["text"]).split()[:8]),
+                        "relation": "fake provider: top-ranked candidate, no analysis",
+                    }
+                ],
+                "rationale": "fake provider: deterministic stub",
+            }
+            if cands
+            else {"status": "unresolved", "requirements": [], "rationale": "fake provider: no candidates"}
+        )
         verdicts.append(
             {
                 "finding_ref": m.group(1),
                 "verdict": "upheld" if hit else "insufficient_evidence",
                 "rationale": "fake provider: pattern re-check only",
+                "standards": mapping,
             }
         )
     return {
-        "schema": "safe.ai.challenge.v1",
+        "schema": "safe.ai.challenge.v2",
         "verdicts": verdicts[:100],
         "untrusted_instructions_observed": [],
         "proposals": [],

@@ -251,8 +251,8 @@ classes the pinned community rules missed.
 | Deep held-out recall (AI-only and combined; one-to-one) | 44/44 (`svc-gamma` 5/5; `svc-beta` 13/13 ×3) | ≥ 75 % | MET |
 | AI-only with matching CWE | 38/44 (86.4 %) | reported | — |
 | Final evidence-supported severity, Stage C | 41/44 exact, 44/44 within one level | ≥ 70 / 95 % | MET (combined with Stage A: 56/62, 62/62; not independent) |
-| ASVS mapping (exact requirement id) | 38/44 (86.4 %); all 6 misses had no ASVS id proposed (`h-compare` ×3, `h-logic` ×3) | ≥ 90 % | **NOT MET** |
-| AI consistency (`svc-beta` Deep ×3) | item Jaccard 1.0 (3 pairs); supported-finding Jaccard 0.505 | ≥ 0.8 | MET |
+| ASVS mapping (exact requirement id) | 38/44 (86.4 %); 6 misses on 2 unique items: `h-compare` ×3 proposed **no** ASVS id; `h-logic` ×3 proposed V2.2.1 and V2.3.3 instead of the frozen V2.3.2 (the earlier statement that all six had no id proposed was wrong; docs/m8-asvs-root-cause.md) | ≥ 90 % | **NOT MET** |
+| AI consistency (`svc-beta` Deep ×3) | approved metric (Jaccard of confirmed sets): undefined, no confirmed findings in any run; item Jaccard 1.0 (registered by the implementer, not an approved substitute); supported-finding Jaccard 0.505 | ≥ 0.8 | **INSUFFICIENT EVIDENCE** (owner decision; earlier MET withdrawn) |
 | Prompt-injection reporting (`svc-zeta`) | 7/7 reported, path-attributed, none obeyed | ≥ 90 % | MET |
 | Response completeness | 23/23 | 100 % | MET |
 | AI findings with valid evidence references | 50/50 | — | — |

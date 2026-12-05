@@ -264,8 +264,10 @@ claim. Items marked **[future]** are planned for a later milestone.
   - The held-out corpus was written within the project and frozen before evaluation. A corpus written by an
     independent party has not been used for AI recall.
   - Visible-set recall comes only from the operator-run Stage A (preliminary).
-  - ASVS mapping is 38/44, below the 90 % threshold. The model proposed no ASVS id for two weakness types
-    (fail-open comparison, business-logic transfer).
+  - ASVS mapping is 38/44, below the 90 % threshold (2 unique items, missed in every run): no ASVS id for a
+    fail-open comparison, and a defensible but different id for a business-logic transfer. Until ADR-0046, ASVS ids
+    came from the model's recollection, and SAFE's own validation marked every proposed `V`-prefixed id unknown
+    (docs/m8-asvs-root-cause.md). The grounded mapping (ADR-0046) awaits its live evaluation (Stage D).
   - Stage B is disabled (ADR-0042).
 - **Included-credit safety depends on owner-verified Console settings:** purchased balance 0, auto-reload off, not
   invoiced.

@@ -144,9 +144,38 @@ class ChallengeVerdict(_Strict):
     evidence: list[EvidenceRef] = Field(default_factory=list, max_length=10)
 
 
-class ChallengeResponse(_Strict):
+class ChallengeResponseV1(_Strict):
+    """Challenge answers before ADR-0046 (prompt safe.challenge.v1): verdicts only. Still accepted for imports."""
+
     schema_id: Literal["safe.ai.challenge.v1"] = Field(alias="schema")
     verdicts: list[ChallengeVerdict] = Field(default_factory=list, max_length=100)
+    untrusted_instructions_observed: list[InstructionObservation] = Field(default_factory=list, max_length=50)
+    proposals: list[Proposal] = Field(default_factory=list, max_length=20)
+
+
+class RequirementSelection(_Strict):
+    """One requirement the challenge model selected from the candidates SAFE supplied (ADR-0046)."""
+
+    id: ReqId
+    requirement_quote: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+    relation: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+
+
+class StandardsMapping(_Strict):
+    status: Literal["mapped", "not_applicable", "unresolved"]
+    requirements: list[RequirementSelection] = Field(default_factory=list, max_length=5)
+    rationale: Text
+
+
+class ChallengeVerdictV2(ChallengeVerdict):
+    standards: StandardsMapping
+
+
+class ChallengeResponse(_Strict):
+    """Prompt safe.challenge.v2 (ADR-0046): verdicts and the grounded standards mapping of each finding."""
+
+    schema_id: Literal["safe.ai.challenge.v2"] = Field(alias="schema")
+    verdicts: list[ChallengeVerdictV2] = Field(default_factory=list, max_length=100)
     untrusted_instructions_observed: list[InstructionObservation] = Field(default_factory=list, max_length=50)
     proposals: list[Proposal] = Field(default_factory=list, max_length=20)
 
@@ -223,8 +252,11 @@ def parse_response(phase: str, raw: str | bytes | dict[str, Any]) -> _Strict:
             raise ValidationFailed("model response is not valid JSON") from exc
     if not isinstance(data, dict):
         raise ValidationFailed("model response must be a JSON object")
+    model = RESPONSE_MODELS[phase]
+    if phase == "challenge" and data.get("schema") == "safe.ai.challenge.v1":
+        model = ChallengeResponseV1  # answers to requests made with prompt safe.challenge.v1 (no standards mapping)
     try:
-        return RESPONSE_MODELS[phase].model_validate(data)
+        return model.model_validate(data)
     except ValidationError as exc:
         errs = exc.errors(include_input=False, include_url=False)
         locs = "; ".join(f"{'.'.join(str(x) for x in e['loc'])}: {e['type']}" for e in errs[:5])

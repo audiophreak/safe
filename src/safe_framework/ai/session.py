@@ -32,7 +32,7 @@ import stat
 import threading
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, NoReturn
@@ -63,6 +63,7 @@ from safe_framework.ai.providers import (
 )
 from safe_framework.ai.schemas import (
     ChallengeResponse,
+    ChallengeResponseV1,
     ManualResult,
     ReviewResponse,
     output_schema,
@@ -87,7 +88,9 @@ from safe_framework.fsutil import ensure_private_dir, read_contained, write_cont
 from safe_framework.policy.billing import verify_effective_model
 from safe_framework.redaction import redact, redact_text
 from safe_framework.schemas.common import canonical_json
+from safe_framework.standards import mapping
 from safe_framework.standards import store as std_store
+from safe_framework.standards.models import NormalizedCatalog
 from safe_framework.store import repo
 from safe_framework.store.db import columns, write_tx
 from safe_framework.supervision import identity
@@ -616,6 +619,38 @@ class BuiltRequest:
     allowed: dict[str, Chunk]
     scanner_ids: set[str]
     transmitted: dict[str, Any]
+    #: challenge (ADR-0046): per finding ref, the candidate requirements sent with their authoritative text
+    standards: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+
+
+def pinned_catalogs(conn: sqlite3.Connection, engine: Engine, assessment_id: str) -> list[NormalizedCatalog]:
+    """The assessment's pinned standards catalogs, verified against their pinned hashes; empty when none."""
+    with contextlib.suppress(SafeError):
+        return std_store.load_pinned(std_store.CatalogStore(engine.layout.state_dir), conn, assessment_id)
+    return []
+
+
+def _mapping_catalogs(
+    catalogs: Sequence[NormalizedCatalog],
+) -> tuple[NormalizedCatalog | None, NormalizedCatalog | None]:
+    """(the requirements catalog used for grounded mapping, the CWE catalog): the first pinned official requirements
+    catalog whose items carry text, by catalog id."""
+    reqs = sorted(
+        (c for c in catalogs if c.kind == "requirements" and not c.synthetic and any(i.text for i in c.items)),
+        key=lambda c: c.catalog_id,
+    )
+    cwe = next((c for c in catalogs if c.catalog_id == "mitre-cwe"), None)
+    return (reqs[0] if reqs else None), cwe
+
+
+_INDEX: dict[str, mapping.RequirementIndex] = {}
+
+
+def _requirement_index(catalog: NormalizedCatalog) -> mapping.RequirementIndex:
+    key = f"{catalog.catalog_id}\x1f{catalog.version}\x1f{catalog.original_sha256}"
+    if key not in _INDEX:
+        _INDEX[key] = mapping.RequirementIndex(catalog)
+    return _INDEX[key]
 
 
 def _cut(c: Chunk, lo: int, hi: int) -> Chunk:
@@ -623,7 +658,13 @@ def _cut(c: Chunk, lo: int, hi: int) -> Chunk:
     return Chunk(c.chunk_id, c.path, lo, c.lines[lo - c.start_line : hi - c.start_line + 1], c.redactions)
 
 
-def build_request(conn: sqlite3.Connection, sid: str, unit: sqlite3.Row, ctx: Context) -> BuiltRequest:
+def build_request(
+    conn: sqlite3.Connection,
+    sid: str,
+    unit: sqlite3.Row,
+    ctx: Context,
+    catalogs: Sequence[NormalizedCatalog] = (),
+) -> BuiltRequest:
     inp = json.loads(unit["input_json"])
     phase = unit["phase"]
     if phase in ("architecture", "ai_review"):
@@ -698,12 +739,41 @@ def build_request(conn: sqlite3.Connection, sid: str, unit: sqlite3.Row, ctx: Co
             allowed[c.chunk_id] = cut
     cand = "\n".join(redact_text(x, max_len=20_000).replace("<", "&lt;") for x in lines)
     parts = [INTRO, f'<untrusted_data chunk_id="candidates" kind="candidate-findings">\n{cand}\n</untrusted_data>']
+    standards: dict[str, list[dict[str, Any]]] = {}
+    req_cat, cwe_cat = _mapping_catalogs(catalogs)
+    if req_cat is not None and prompt_for("challenge").version >= 2:
+        index = _requirement_index(req_cat)
+        for ref, fid in refs.items():
+            f = conn.execute("SELECT * FROM ai_findings WHERE id=?", (fid,)).fetchone()
+            obs = json.loads(f["observations_json"])
+            query = mapping.finding_query(
+                title=f["title"],
+                description=obs[0]["description"] if obs else "",
+                category=f["category"] or "",
+                cwes=json.loads(f["cwe_claimed_json"]) or json.loads(f["cwe_json"]),
+                cwe_catalog=cwe_cat,
+            )
+            proposed = json.loads(f["requirements_json"]).get("proposed") or []
+            standards[ref] = [c.public() | {"source": c.source} for c in mapping.candidates(index, query, proposed)]
+        block = "\n".join(
+            json.dumps({"ref": ref, "candidates": [{k: v for k, v in c.items() if k != "source"} for c in cs]})
+            for ref, cs in standards.items()
+        ).replace("<", "&lt;")
+        parts.append(
+            f'<untrusted_data chunk_id="standards" kind="standards-candidates" '
+            f'catalog="{req_cat.catalog_id} {req_cat.version}">\n{block}\n</untrusted_data>'
+        )
     parts += [c.render() for c in allowed.values()]
     return BuiltRequest(
         "\n\n".join(parts),
         allowed,
         set(),
-        {"chunks": [c.meta() for c in allowed.values()], "candidate_refs": sorted(refs)},
+        {
+            "chunks": [c.meta() for c in allowed.values()],
+            "candidate_refs": sorted(refs),
+            "standards_candidates": {ref: [c["id"] for c in cs] for ref, cs in standards.items()},
+        },
+        standards,
     )
 
 
@@ -773,11 +843,8 @@ def _commit_result(
             level="warning",
         )
     if unit["phase"] == "ai_review":
-        cwe = None
-        cats = []
-        with contextlib.suppress(SafeError):
-            cats = std_store.load_pinned(std_store.CatalogStore(engine.layout.state_dir), conn, aid)
-            cwe = next((c for c in cats if c.catalog_id == "mitre-cwe"), None)
+        cats = pinned_catalogs(conn, engine, aid)
+        cwe = next((c for c in cats if c.catalog_id == "mitre-cwe"), None)
         assert isinstance(response, ReviewResponse)  # noqa: S101
         stats = persist_review(
             conn,
@@ -795,7 +862,7 @@ def _commit_result(
             simulated=bool(row["simulated"]),
         )
     elif unit["phase"] == "challenge":
-        assert isinstance(response, ChallengeResponse)  # noqa: S101
+        assert isinstance(response, (ChallengeResponse, ChallengeResponseV1))  # noqa: S101
         reviewers = {
             r["requested_model"]
             for r in conn.execute(
@@ -811,6 +878,8 @@ def _commit_result(
             response=response,
             refs=json.loads(unit["input_json"])["refs"],
             allowed=built.allowed,
+            standards=built.standards,
+            requirements_catalog=_mapping_catalogs(pinned_catalogs(conn, engine, aid))[0],
         )
     result = redact(response.model_dump(mode="json", by_alias=True))
     body = canonical_json(result)
@@ -1025,7 +1094,7 @@ def _execute_unit(
     r = routes[unit["phase"]]
     spec = get_model(r["model"])
     prompt = prompt_for(unit["phase"])
-    built = build_request(conn, sid, unit, ctx)
+    built = build_request(conn, sid, unit, ctx, pinned_catalogs(conn, engine, aid))
     schema = output_schema(unit["phase"])
     max_out = min(ai.budget.max_output_tokens_per_request, spec.max_output_tokens)
     workdir = engine.layout.assessment_dir(aid) / "ai" / "provider-work"
@@ -1620,7 +1689,7 @@ def export_bundle(engine: Engine, sid: str, *, actor: str = "cli") -> dict[str, 
             r = routes[u["phase"]]
             spec = get_model(r["model"])
             prompt = prompt_for(u["phase"])
-            built = build_request(conn, sid, u, ctx)
+            built = build_request(conn, sid, u, ctx, pinned_catalogs(conn, engine, row["assessment_id"]))
             schema = output_schema(u["phase"])
             max_out = min(ai.budget.max_output_tokens_per_request, spec.max_output_tokens)
             est_in = estimate_tokens(prompt.text) + estimate_tokens(built.user) + estimate_tokens(json.dumps(schema))
@@ -1911,7 +1980,7 @@ def import_result_bytes(engine: Engine, sid: str, data: bytes, *, actor: str = "
                 continue
             if resp.response is None:  # pragma: no cover - excluded by ManualResponse validation
                 continue
-            built = build_request(conn, sid, unit, ctx)
+            built = build_request(conn, sid, unit, ctx, pinned_catalogs(conn, engine, row["assessment_id"]))
             raw = canonical_json(resp.response).encode()
             eid = _store_evidence(
                 conn,

@@ -156,6 +156,20 @@ def test_ceiling_reserves_the_upper_bound_and_counts_only_included_usage() -> No
     assert _auth(ai, old).allowed
 
 
+def test_a_later_authorization_keeps_the_ceiling_cumulative() -> None:
+    """Stage D: an authorization for a new manifest keeps the window of the first one, so earlier consumption still
+    counts against the same ceiling (no reset by re-authorizing)."""
+    first = _iso(-timedelta(hours=5))
+    conn = _conn([("included_credits", "succeeded", "38.90", _iso(-timedelta(hours=4)))])  # before the new one
+    later = _cfg(_ic(consumption_authorized_at=_iso(), ceiling_window_start=first))
+    a = _auth(later, conn)
+    assert not a.allowed and "remaining included-credit ceiling" in a.reason  # 40 - 38.90 = 1.10 < 1.52
+    no_window = _cfg(_ic(consumption_authorized_at=_iso()))  # the Stage C record: window = its authorization
+    assert _auth(no_window, conn).allowed
+    with pytest.raises(ValidationFailed, match="cannot start after"):
+        _cfg(_ic(consumption_authorized_at=first, ceiling_window_start=_iso()))
+
+
 def test_balance_and_workspace_limit_bound_the_ceiling_too() -> None:
     conn = _conn([("included_credits", "succeeded", "44.00", _iso())])
     ai = _cfg(_ic(consumption_ceiling_usd="100", workspace_spend_limit_usd="45"))
@@ -190,6 +204,7 @@ def test_manifest_is_bounded_and_hash_bound() -> None:
     assert manifest_sha256() == manifest_sha256() and len(manifest_sha256()) == 64
 
 
+@pytest.mark.usefixtures("stage_c_current_prompts")
 def test_stage_c_blockers_without_authorization() -> None:
     from tools.m8_stage_c import blockers, manifest_sha256
 
@@ -200,6 +215,16 @@ def test_stage_c_blockers_without_authorization() -> None:
     assert any("different manifest" in b for b in blockers(other, key_present=True))
     plain = parse_config({}).ai
     assert len(blockers(plain, key_present=None)) >= 3
+
+
+def test_closed_stage_c_refuses_later_prompt_versions() -> None:
+    """Stage C stays frozen at the prompts it was authorized with; with challenge v2 current it never runs."""
+    from tools.m8_stage_c import STAGE_C_PROMPTS, blockers, manifest, manifest_sha256
+
+    assert STAGE_C_PROMPTS["challenge"] == "safe.challenge.v1"
+    assert manifest()["prompts"]["challenge"]["ref"] == "safe.challenge.v1"
+    ai = _cfg(_ic(manifest_sha256=manifest_sha256()), budget={"max_output_tokens_per_request": 32_000})
+    assert any("differ from the manifest's prompts" in b for b in blockers(ai, key_present=True))
 
 
 def test_v8_migration_keeps_every_request_and_accepts_the_new_class() -> None:

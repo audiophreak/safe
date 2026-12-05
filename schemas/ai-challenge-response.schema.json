@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "ChallengeVerdict": {
+    "ChallengeVerdictV2": {
       "additionalProperties": false,
       "properties": {
         "evidence": {
@@ -22,6 +22,9 @@
           "title": "Rationale",
           "type": "string"
         },
+        "standards": {
+          "$ref": "#/$defs/StandardsMapping"
+        },
         "verdict": {
           "enum": [
             "upheld",
@@ -35,9 +38,10 @@
       "required": [
         "finding_ref",
         "verdict",
-        "rationale"
+        "rationale",
+        "standards"
       ],
-      "title": "ChallengeVerdict",
+      "title": "ChallengeVerdictV2",
       "type": "object"
     },
     "EvidenceRef": {
@@ -149,11 +153,76 @@
       ],
       "title": "Proposal",
       "type": "object"
+    },
+    "RequirementSelection": {
+      "additionalProperties": false,
+      "description": "One requirement the challenge model selected from the candidates SAFE supplied (ADR-0046).",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "relation": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Relation",
+          "type": "string"
+        },
+        "requirement_quote": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Requirement Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "requirement_quote",
+        "relation"
+      ],
+      "title": "RequirementSelection",
+      "type": "object"
+    },
+    "StandardsMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "rationale": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/RequirementSelection"
+          },
+          "maxItems": 5,
+          "title": "Requirements",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "mapped",
+            "not_applicable",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "rationale"
+      ],
+      "title": "StandardsMapping",
+      "type": "object"
     }
   },
   "$id": "https://schemas.safe-assessment-framework.invalid/v1/ai-challenge-response.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "description": "Prompt safe.challenge.v2 (ADR-0046): verdicts and the grounded standards mapping of each finding.",
   "properties": {
     "proposals": {
       "items": {
@@ -164,7 +233,7 @@
       "type": "array"
     },
     "schema": {
-      "const": "safe.ai.challenge.v1",
+      "const": "safe.ai.challenge.v2",
       "title": "Schema",
       "type": "string"
     },
@@ -178,7 +247,7 @@
     },
     "verdicts": {
       "items": {
-        "$ref": "#/$defs/ChallengeVerdict"
+        "$ref": "#/$defs/ChallengeVerdictV2"
       },
       "maxItems": 100,
       "title": "Verdicts",

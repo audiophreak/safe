@@ -583,6 +583,7 @@ def test_recovery_keeps_cumulative_accounting_against_the_authorized_ceiling() -
     assert pilot_recovery_blockers(_ledger_db([earlier, REJECTED, REJECTED]), dict(STATE), IC) == []
 
 
+@pytest.mark.usefixtures("stage_c_current_prompts")
 def test_pilot_rejection_blocks_then_bounded_recovery_resumes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -715,6 +716,7 @@ def test_schema_probe_rejection_blocks_and_other_errors_are_inconclusive(
     assert out["ok"] and out["probes"]["ai_review@claude-fable-5-2"]["result"] == "inconclusive"
 
 
+@pytest.mark.usefixtures("stage_c_current_prompts")
 def test_stage_c_stops_on_a_probe_rejection_before_any_inference(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -152,8 +152,16 @@ class IncludedCredits(_Strict):
     consumption_authorized_at: str | None = None
     #: the bounded evaluation manifest the authorization covers (sha256 of its canonical JSON); empty = none
     manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    #: start of the cumulative accounting window of ``consumption_ceiling_usd`` (M8 Stage D): the time of the first
+    #: authorization under this ceiling. A later authorization for another manifest keeps it, so the ceiling stays
+    #: cumulative; empty = the window starts at ``consumption_authorized_at`` (Stage C records)
+    ceiling_window_start: str | None = None
 
-    @field_validator("included_credits_expire_at", "verified_at", "consumption_authorized_at")
+    @property
+    def ceiling_window(self) -> str | None:
+        return self.ceiling_window_start or self.consumption_authorized_at
+
+    @field_validator("included_credits_expire_at", "verified_at", "consumption_authorized_at", "ceiling_window_start")
     @classmethod
     def _iso(cls, v: str | None) -> str | None:
         if v is not None:
@@ -174,6 +182,12 @@ class IncludedCredits(_Strict):
             self.consumption_authorized_by and self.consumption_authorized_at and self.manifest_sha256
         ):
             raise ValueError("consumption authorization requires who, when and the manifest it covers")
+        if (
+            self.ceiling_window_start
+            and self.consumption_authorized_at
+            and parse_instant(self.ceiling_window_start) > parse_instant(self.consumption_authorized_at)
+        ):
+            raise ValueError("the cumulative ceiling window cannot start after the authorization it covers")
         return self
 
 

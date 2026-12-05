@@ -165,6 +165,7 @@ def test_scoring_excludes_fake_and_scores_manual_imports(
     assert summ["threshold"] is None  # thresholds apply to Deep held-out / visible sets, not Standard held-out
 
 
+@pytest.mark.usefixtures("stage_c_current_prompts")
 def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Stage C mechanics with an SDK-shaped fake client (no network): with the default configuration nothing is
     sent; with the owner's included-credit verification and typed authorization the corpus sessions run and are
@@ -195,6 +196,15 @@ def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypa
     assert m8_credit_setup.authorize(home, read=lambda _p: "AUTHORIZE 40.00 wrong") == 10  # not typed exactly
     phrase = f"AUTHORIZE 40.00 {m8_stage_c.manifest_sha256()[:12]}"
     assert m8_credit_setup.authorize(home, read=lambda _p: phrase) == 0
+    first = yaml.safe_load((home / "state" / "config.yaml").read_text())["ai"]["billing"]["anthropic_api"]
+    window = first["included_credits"]["ceiling_window_start"]
+    assert window == first["included_credits"]["consumption_authorized_at"]
+    # a re-verification and a later authorization never restart the cumulative window (Stage D)
+    answers = iter(["SAFE eval", "100", "2099-01-31", "0", "no", "no", "45"])
+    assert m8_credit_setup.verify(home, read=lambda _p: next(answers)) == 0
+    assert m8_credit_setup.authorize(home, read=lambda _p: phrase) == 0
+    again = yaml.safe_load((home / "state" / "config.yaml").read_text())["ai"]["billing"]["anthropic_api"]
+    assert again["included_credits"]["ceiling_window_start"] == window
     cfg_path = home / "state" / "config.yaml"
     cfg = yaml.safe_load(cfg_path.read_text())
     cfg["ai"]["anthropic_api"] = {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"}

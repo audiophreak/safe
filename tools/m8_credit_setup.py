@@ -3,6 +3,7 @@
 
     uv run python tools/m8_credit_setup.py --home DIR verify      # interactive: what the Console Billing page shows
     uv run python tools/m8_credit_setup.py --home DIR authorize   # interactive: the owner types the authorization
+    uv run python tools/m8_credit_setup.py --home DIR authorize --stage d   # the same, for the Stage D manifest
     uv run python tools/m8_credit_setup.py --home DIR revoke      # withdraw the authorization (sends nothing)
     uv run python tools/m8_credit_setup.py --home DIR show        # print the recorded, non-secret configuration
 
@@ -21,6 +22,7 @@ Provider terms this encodes (reviewed 2026-12-05, docs/m8-stage-c-plan.md):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import sys
 from datetime import UTC, datetime
@@ -32,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools.m8_stage_a import outcome, result  # noqa: E402
-from tools.m8_stage_c import LIMITS, manifest, manifest_sha256  # noqa: E402
+from tools.m8_stage_c import LIMITS, manifest_sha256  # noqa: E402
 
 ACTOR = "owner (interactive terminal, tools/m8_credit_setup.py)"
 
@@ -122,6 +124,9 @@ def verify(home: Path, read: Any = input) -> int:
     ceiling = min(Decimal(LIMITS["proposed_ceiling_usd"]), balance)
     cfg_path = _paths(home)
     doc = _load(cfg_path)
+    prev = ((doc.get("ai", {}).get("billing", {}).get("anthropic_api") or {}).get("included_credits")) or {}
+    # a re-verification never restarts the cumulative ceiling (Stage D): the window of the first authorization stays
+    window = prev.get("ceiling_window_start") or prev.get("consumption_authorized_at")
     ai = doc.setdefault("ai", {})
     ai["enabled_providers"] = sorted(set(ai.get("enabled_providers", ["fake", "manual"])) | {"anthropic_api"})
     budget = ai.setdefault("budget", {})
@@ -149,6 +154,7 @@ def verify(home: Path, read: Any = input) -> int:
             "verified_at": _now(),
             "consumption_ceiling_usd": str(ceiling),
             "consumption_authorized": False,
+            **({"ceiling_window_start": window} if window else {}),
         },
     }
     _save(cfg_path, doc)
@@ -160,7 +166,26 @@ def verify(home: Path, read: Any = input) -> int:
     return 0
 
 
-def authorize(home: Path, read: Any = input) -> int:
+def _stage(name: str) -> Any:
+    """The evaluation stage whose manifest is authorized: Stage C (tools/m8_stage_c.py) or Stage D
+    (tools/m8_stage_d.py, the bounded ASVS remediation evaluation)."""
+    import importlib
+
+    return importlib.import_module({"c": "tools.m8_stage_c", "d": "tools.m8_stage_d"}[name])
+
+
+def _spent_since(home: Path, since: str) -> Decimal:
+    from safe_framework.ai.billing import spent_included
+    from safe_framework.engine import controller
+
+    conn = controller.open_engine().conn()
+    try:
+        return spent_included(conn, since=since)
+    finally:
+        conn.close()
+
+
+def authorize(home: Path, read: Any = input, stage: str = "c") -> int:
     cfg_path = _paths(home)
     doc = _load(cfg_path)
     rec = doc.get("ai", {}).get("billing", {}).get("anthropic_api", {})
@@ -168,18 +193,32 @@ def authorize(home: Path, read: Any = input) -> int:
     if not ic:
         outcome("BLOCKED", "run 'verify' first; nothing was authorized")
         return 10
-    digest = manifest_sha256()
-    m = manifest()
+    st = _stage(stage)
+    digest = st.manifest_sha256()
+    m = st.manifest()
+    limits = st.LIMITS
+    # cumulative accounting (Stage D): a later authorization under the same ceiling keeps the original window start,
+    # so everything consumed since the first authorization still counts against the ceiling
+    window = ic.get("ceiling_window_start") or ic.get("consumption_authorized_at")
+    used = _spent_since(home, window) if window else Decimal(0)
+    ceiling = Decimal(str(ic["consumption_ceiling_usd"]))
+    left = ceiling - used
     print(
         "Authorization to CONSUME INCLUDED API CREDITS (not additional expenditure, which stays USD 0):\n"
         f"  manifest {m['version']} sha256 {digest}\n"
-        f"  sessions: {len(m['sessions'])} (pilot first); expected {LIMITS['expected_requests']} requests, "
-        f"at most {LIMITS['max_requests']}\n"
-        f"  expected about USD {LIMITS['expected_usd']}, worst case USD {LIMITS['worst_case_usd']} "
+        f"  sessions: {len(m['sessions'])} (pilot first); expected {limits['expected_requests']} requests, "
+        f"at most {limits['max_requests']}\n"
+        f"  expected about USD {limits['expected_usd']}, worst case USD {limits['worst_case_usd']} "
         "of included credits\n"
-        f"  SAFE ceiling USD {ic['consumption_ceiling_usd']}; no retries; valid 7 days; never renewed automatically\n"
-        f"To authorize, type exactly:  AUTHORIZE {ic['consumption_ceiling_usd']} {digest[:12]}"
+        f"  SAFE ceiling USD {ceiling}, cumulative"
+        + (f" since {window}: USD {used:.2f} already recorded, USD {left:.2f} left" if window else "")
+        + "\n  no retries; valid 7 days; never renewed automatically"
     )
+    if Decimal(limits["worst_case_usd"]) > left:
+        result("included_credit_authorization", f"refused: worst case exceeds the USD {left:.2f} left")
+        outcome("BLOCKED", "the manifest's worst case does not fit the remaining cumulative ceiling; nothing changed")
+        return 10
+    print(f"To authorize, type exactly:  AUTHORIZE {ic['consumption_ceiling_usd']} {digest[:12]}")
     typed = _ask("Authorization:", read)
     if typed != f"AUTHORIZE {ic['consumption_ceiling_usd']} {digest[:12]}":
         outcome("BLOCKED", "the authorization was not typed exactly; nothing was authorized")
@@ -192,11 +231,13 @@ def authorize(home: Path, read: Any = input) -> int:
             "consumption_authorized_by": ACTOR,
             "consumption_authorized_at": now,
             "manifest_sha256": digest,
+            "ceiling_window_start": window or now,
         }
     )
     _save(cfg_path, doc)
-    result("included_credit_authorization", f"recorded {now}; ceiling USD {ic['consumption_ceiling_usd']}")
-    outcome("COMPLETE", "included-credit consumption authorized for this manifest only")
+    result("included_credit_authorization", f"recorded {now}; ceiling USD {ceiling} cumulative since {window or now}")
+    result("included_credit_remaining_usd", f"{left:.2f}")
+    outcome("COMPLETE", f"included-credit consumption authorized for manifest {m['version']} only")
     return 0
 
 
@@ -217,7 +258,9 @@ def show(home: Path) -> int:
     rec = _load(cfg_path).get("ai", {}).get("billing", {}).get("anthropic_api", {})
     for k, v in (rec.get("included_credits") or {}).items():
         result(k, v)
-    result("manifest_sha256_current", manifest_sha256())
+    result("manifest_sha256_stage_c", manifest_sha256())
+    with contextlib.suppress(ImportError):
+        result("manifest_sha256_stage_d", _stage("d").manifest_sha256())
     return 0
 
 
@@ -225,11 +268,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--home", required=True, type=Path)
     ap.add_argument("action", choices=("verify", "authorize", "revoke", "show"))
+    ap.add_argument("--stage", choices=("c", "d"), default="c", help="manifest to authorize (default: Stage C)")
     args = ap.parse_args()
     home = args.home.expanduser().resolve()
     home.mkdir(parents=True, exist_ok=True)
     os.chmod(home, 0o700)
-    return {"verify": verify, "authorize": authorize, "revoke": revoke, "show": show}[args.action](home)
+    if args.action == "authorize":
+        return authorize(home, stage=args.stage)
+    return {"verify": verify, "revoke": revoke, "show": show}[args.action](home)
 
 
 if __name__ == "__main__":

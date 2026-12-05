@@ -14,6 +14,35 @@ registry. The project's two-week release-age buffer (`exclude-newer`) applies to
 | #5, #9 (medium) | `opentelemetry-api` 1.37.0 | Semgrep pin set | Quadratic or unbounded parsing of `traceparent` and `tracestate` | No. Metrics and tracing are off (`--metrics=off`, `SEMGREP_SEND_METRICS=off`), there is no network, and no trace headers are parsed from input | Semgrep 1.188.0 allows `~=1.45.2` (fixed). It was released 2026-12-02, so it becomes eligible on **2026-12-16** | Upgrade the scanner pin to Semgrep ≥ 1.188.0 once eligible, after a scanner regression run |
 | #11 (medium) | `wcmatch` 8.5.2 | Semgrep pin set | Polynomial-time ReDoS when untrusted names are matched against multi-star patterns | **Partly.** Target file paths are untrusted names, and Semgrep matches them against its own include and exclude patterns. Target `.semgrepignore` files are ignored (`--x-ignore-semgrepignore-files`). The impact is availability only, bounded by the per-file timeout (30 s) and the scanner job's wall-clock limit inside the sandbox | No. Semgrep pins `wcmatch~=8.3`; the fix is 11.2 | Accepted residual risk (bounded slowdown of one scan); recheck at each scanner update |
 
+## Owner disposition (2026-12-05) and tracking
+
+The owner accepted this reachability analysis **provisionally, subject to the evidence below**. No alert is dismissed,
+and the two-week release-age buffer stays. Backlog issues: cross-spawn upgrade
+([#1](https://github.com/audiophreak/safe/issues/1)), Semgrep ≥ 1.188.0 upgrade
+([#2](https://github.com/audiophreak/safe/issues/2)), upstream fixes for minimatch and mcp
+([#3](https://github.com/audiophreak/safe/issues/3)), wcmatch residual risk and review trigger
+([#4](https://github.com/audiophreak/safe/issues/4)).
+
+### Coverage: shipped product and build/release pipeline (verified 2026-12-05)
+
+| Package | Shipped product | Build and release pipeline |
+|---|---|---|
+| `cross-spawn` | Not shipped: the console is a static export with no Node code | Runs during console lint and build only on macOS (local) and on ubuntu-latest/macos-latest (hosted CI). There is no Windows runner, so the Windows-only flaw cannot trigger |
+| `minimatch` | Not shipped | ESLint and the shadcn CLI (ts-morph) match only the repository's own globs. Hosted CI starts only manually or on milestone tags, with no pull-request trigger, so no outside contribution runs in it |
+| `mcp`, `opentelemetry-api` | Installed only into the SAFE-managed scanner environment (`safe tools install semgrep`). SAFE runs only `semgrep scan`, with metrics off, inside a sandbox without network | Not present: hosted CI installs only gitleaks and syft |
+| `wcmatch` | As above. Partly reachable, availability only (see below) | Not present |
+
+### wcmatch: enforced bound and review trigger
+
+The bound is enforced in code (`safe_framework/scanners/adapters.py`, `scanners/execution.py`):
+- Semgrep runs with `--timeout 30` (per file and rule), `--max-target-bytes 2000000` and
+  `--x-ignore-semgrepignore-files`, so targets cannot supply patterns.
+- The scanner job is limited to 1,200 s wall clock and 900 s CPU, then terminated and recorded as TIMEOUT (coverage
+  incomplete, never PASS).
+
+The worst case is a slower scan of one target. **Review triggers:** every Semgrep pin update; an upstream release
+that relaxes `wcmatch~=8.3`; any scan TIMEOUT caused by path matching; at the latest 2027-01-05 (issue #4).
+
 ## Notes
 
 - No alert affects SAFE's own Python dependencies (`uv.lock`) or the shipped console bundle.

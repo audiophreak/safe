@@ -32,10 +32,24 @@ import sqlite3
 from typing import Any
 
 from safe_framework.ai.context import Chunk
-from safe_framework.ai.schemas import ChallengeResponse, EvidenceRef, ProposedFinding, ReviewResponse
+from safe_framework.ai.schemas import (
+    ChallengeResponse,
+    ChallengeResponseV1,
+    EvidenceRef,
+    ProposedFinding,
+    ReviewResponse,
+)
 from safe_framework.redaction import redact_text
 from safe_framework.scanners.findings import validate_cwes
 from safe_framework.schemas.common import canonical_json
+from safe_framework.standards import mapping
+from safe_framework.standards.mapping import (
+    MAPPED,
+    NOT_APPLICABLE,
+    UNRESOLVED,
+    UNSUPPORTED,
+    validate_selection,
+)
 from safe_framework.standards.models import NormalizedCatalog
 from safe_framework.timeutil import now_iso
 
@@ -85,13 +99,14 @@ def _requirements(reqs: list[str], catalogs: list[NormalizedCatalog]) -> dict[st
         return {"proposed": [], "validated": [], "status": "none"}
     if not catalogs:
         return {"proposed": reqs, "validated": [], "status": "unvalidated (no standards catalog pinned)"}
-    known = {i.id for c in catalogs for i in c.items}
-    ok = [r for r in reqs if r in known]
+    # identifiers are compared in each catalog's canonical form (ASVS: "V1.2.3" and "1.2.3" are the same id); before
+    # ADR-0046 they were compared verbatim, so every "V"-prefixed ASVS id was recorded as unknown
+    ok = [r for r in reqs if any(mapping.canonical_id(c, r) is not None for c in catalogs)]
     return {
         "proposed": reqs,
         "validated": ok,
         "status": "validated against pinned catalogs",
-        "unknown": [r for r in reqs if r not in known],
+        "unknown": [r for r in reqs if r not in ok],
     }
 
 
@@ -220,11 +235,14 @@ def persist_challenge(
     unit_key: str,
     model: str,
     reviewer_models: set[str],
-    response: ChallengeResponse,
+    response: ChallengeResponse | ChallengeResponseV1,
     refs: dict[str, str],
     allowed: dict[str, Chunk],
+    standards: dict[str, list[dict[str, Any]]] | None = None,
+    requirements_catalog: NormalizedCatalog | None = None,
 ) -> dict[str, int]:
     stats = {"upheld": 0, "disputed": 0, "insufficient_evidence": 0, "ignored": 0}
+    mapped_stats = {f"mapping_{k}": 0 for k in (MAPPED, NOT_APPLICABLE, UNRESOLVED, UNSUPPORTED)}
     now = now_iso()
     for v in response.verdicts:
         fid = refs.get(v.finding_ref)
@@ -255,12 +273,34 @@ def persist_challenge(
             if v.verdict == "disputed" and corroborated
             else None,
         }
+        requirements = json.loads(row["requirements_json"])
+        sm = getattr(v, "standards", None)
+        if sm is not None:
+            offered = (standards or {}).get(v.finding_ref, [])
+            decision = validate_selection(
+                sm.status, [r.model_dump() for r in sm.requirements], offered, requirements_catalog
+            )
+            requirements["grounded"] = {
+                **decision,
+                "catalog": (
+                    f"{requirements_catalog.catalog_id} {requirements_catalog.version}"
+                    if requirements_catalog is not None
+                    else None
+                ),
+                "answered_status": sm.status,
+                "rationale": redact_text(sm.rationale, max_len=4000),
+                "candidates": [{"id": c["id"], "source": c.get("source", "retrieval")} for c in offered],
+                "model": model,
+                "unit_key": unit_key,
+                "method": "ADR-0046 grounded mapping: pinned-catalog candidates, model selection, SAFE validation",
+            }
+            mapped_stats[f"mapping_{decision['status']}"] += 1
         conn.execute(
-            "UPDATE ai_findings SET status=?, challenge_json=?, updated_at=? WHERE id=?",
-            (status, canonical_json(challenge), now, fid),
+            "UPDATE ai_findings SET status=?, challenge_json=?, requirements_json=?, updated_at=? WHERE id=?",
+            (status, canonical_json(challenge), canonical_json(requirements), now, fid),
         )
         stats[v.verdict] += 1
-    return stats
+    return {**stats, **mapped_stats} if any(mapped_stats.values()) else stats
 
 
 def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str, Any]]:

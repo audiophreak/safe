@@ -68,6 +68,14 @@ LIMITS: dict[str, Any] = {
     "proposed_workspace_spend_limit_usd": "45.00",
 }
 MANIFEST_VERSION = "m8-stage-c-manifest-v2"
+#: the prompt versions the Stage C authorization covered (2026-12-05). Frozen: later prompt versions (ADR-0046) belong
+#: to later manifests, and Stage C refuses to run while the current prompts differ from these.
+STAGE_C_PROMPTS = {
+    "ai_review": "safe.ai_review.v2",
+    "architecture": "safe.architecture.v1",
+    "challenge": "safe.challenge.v1",
+    "threat_model": "safe.threat_model.v1",
+}
 
 
 def manifest() -> dict[str, Any]:
@@ -76,7 +84,7 @@ def manifest() -> dict[str, Any]:
     from tests.ai_eval_corpus import provenance as corpus_provenance
     from tests.ai_eval_injection_v1 import provenance as injection_provenance
 
-    from safe_framework.ai.prompts import PROMPTS
+    from safe_framework.ai.prompts import PROMPT_HISTORY
     from safe_framework.config import DEFAULT_ROUTES
 
     corpus = corpus_provenance()
@@ -88,7 +96,9 @@ def manifest() -> dict[str, Any]:
         "routes": {
             role: {"model": route.model, "effort": route.effort} for role, route in sorted(DEFAULT_ROUTES.items())
         },
-        "prompts": {phase: {"ref": p.ref, "sha256": p.sha256} for phase, p in sorted(PROMPTS.items())},
+        "prompts": {
+            phase: {"ref": ref, "sha256": PROMPT_HISTORY[ref].sha256} for phase, ref in sorted(STAGE_C_PROMPTS.items())
+        },
         "frozen_inputs": {
             "corpus": corpus["corpus"],
             "corpus_content_sha256": corpus["content_sha256"],
@@ -111,13 +121,27 @@ def manifest_sha256() -> str:
     return hashlib.sha256(json.dumps(manifest(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def blockers(cfg: Any, *, key_present: bool | None) -> list[str]:
+def blockers(
+    cfg: Any,
+    *,
+    key_present: bool | None,
+    stage_manifest: Any = None,
+    limits: dict[str, Any] | None = None,
+    prompts: dict[str, str] | None = None,
+) -> list[str]:
     """Every reason nothing may be sent (empty = the included-credit configuration is complete and authorized).
-    Offline: reads configuration and, when given, whether the Keychain item exists; never the key itself."""
+    Offline: reads configuration and, when given, whether the Keychain item exists; never the key itself.
+    Stage C's manifest, limits and prompts by default; Stage D passes its own."""
     from datetime import UTC, datetime, timedelta
 
     from safe_framework.ai.billing import INCLUDED_AUTHORIZATION_VALID_DAYS
+    from safe_framework.ai.prompts import PROMPTS
     from safe_framework.config import INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS, parse_instant
+
+    manifest_fn = stage_manifest or manifest
+    LIMITS = limits or globals()["LIMITS"]
+    stage_prompts = prompts or STAGE_C_PROMPTS
+    digest = hashlib.sha256(json.dumps(manifest_fn(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     billing = cfg.billing.get("anthropic_api")
     ic = billing.included_credits if billing is not None else None
@@ -135,8 +159,12 @@ def blockers(cfg: Any, *, key_present: bool | None) -> list[str]:
         ),
         (ic is not None, "no owner Console billing verification is recorded"),
         (
+            {ph: p.ref for ph, p in PROMPTS.items()} == stage_prompts,
+            "the current prompts differ from the manifest's prompts (a closed stage never runs with later prompts)",
+        ),
+        (
             {str(k): {"model": v.model, "effort": v.effort} for k, v in sorted(cfg.routes.items())}
-            == manifest()["routes"],
+            == manifest_fn()["routes"],
             "configured model routes differ from the manifest (no silent substitution)",
         ),
     ]
@@ -149,7 +177,7 @@ def blockers(cfg: Any, *, key_present: bool | None) -> list[str]:
             ),
             (now < parse_instant(ic.included_credits_expire_at), "the verified included credits have expired"),
             (ic.consumption_authorized, "consumption of included credits is not authorized by the owner"),
-            (ic.manifest_sha256 == manifest_sha256(), "the authorization covers a different manifest (sha256)"),
+            (ic.manifest_sha256 == digest, "the authorization covers a different manifest (sha256)"),
             (
                 ic.consumption_ceiling_usd >= Decimal(LIMITS["worst_case_usd"])
                 or ic.consumption_ceiling_usd >= Decimal("5"),
@@ -290,7 +318,7 @@ def pilot_recovery_blockers(conn: Any, state: dict[str, Any], ic: Any) -> list[s
     if ic is None or not ic.consumption_authorized_at:
         stop.append("no included-credit authorization is recorded")
     else:
-        used = spent_included(conn, since=ic.consumption_authorized_at)
+        used = spent_included(conn, since=getattr(ic, "ceiling_window", None) or ic.consumption_authorized_at)
         left = ic.consumption_ceiling_usd - used
         if left < Decimal(LIMITS["worst_case_usd"]):
             stop.append(
