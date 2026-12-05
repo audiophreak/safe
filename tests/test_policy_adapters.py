@@ -34,15 +34,22 @@ from safe_framework.policy.manifest import ensure_current, load_manifest_file, p
 from safe_framework.policy.resources import QuotaExceeded, QuotaTracker, below_reserve, disk_preflight, require_disk
 from safe_framework.supervision.spawn import BoundedReader
 
-NOW = datetime.now(UTC)
+NOW = datetime.now(UTC)  # collection time: only for parametrized values that are relative to each other
+
+
+def now() -> datetime:
+    """The current time at the call. Manifests that must be current (or expired) are built from it, not from the
+    import-time ``NOW``: the full suite runs for more than an hour, longer than the manifests' validity window."""
+    return datetime.now(UTC)
 
 
 def manifest(**over: Any) -> dict[str, Any]:
+    t = now()
     base = {
         "scope": "synthetic fixture",
         "authorized_by": "owner",
-        "authorized_at": (NOW - timedelta(hours=1)),
-        "valid_until": NOW + timedelta(hours=1),
+        "authorized_at": (t - timedelta(hours=1)),
+        "valid_until": t + timedelta(hours=1),
         "dynamic_testing": True,
         "targets": [{"name": "local", "base_url": "http://127.0.0.1:8080"}],
     }
@@ -72,10 +79,11 @@ def test_manifest_invalid(over: dict[str, Any]) -> None:
 
 
 def test_manifest_expiry_enforced() -> None:
-    m = parse_manifest(manifest(authorized_at=NOW - timedelta(hours=3), valid_until=NOW - timedelta(hours=1)))
+    t = now()
+    m = parse_manifest(manifest(authorized_at=t - timedelta(hours=3), valid_until=t - timedelta(hours=1)))
     with pytest.raises(AuthorizationDenied, match="expired"):
         ensure_current(m)
-    future = parse_manifest(manifest(authorized_at=NOW + timedelta(hours=1), valid_until=NOW + timedelta(hours=2)))
+    future = parse_manifest(manifest(authorized_at=t + timedelta(hours=1), valid_until=t + timedelta(hours=2)))
     with pytest.raises(AuthorizationDenied, match="not yet"):
         ensure_current(future)
 
@@ -282,7 +290,8 @@ def test_runtime_adapter_requires_manifest() -> None:
     m = parse_manifest(manifest())
     with pytest.raises(AdapterError):
         SimulatedRuntimeAdapter(m).execute(ctx(FakeHost()), RuntimeAction(target_name="other", action="GET /"))
-    expired = parse_manifest(manifest(authorized_at=NOW - timedelta(hours=3), valid_until=NOW - timedelta(hours=1)))
+    t = now()
+    expired = parse_manifest(manifest(authorized_at=t - timedelta(hours=3), valid_until=t - timedelta(hours=1)))
     with pytest.raises(AdapterError):
         SimulatedRuntimeAdapter(expired).execute(ctx(FakeHost()), action)
     res = SimulatedRuntimeAdapter(m).execute(ctx(FakeHost()), action)
