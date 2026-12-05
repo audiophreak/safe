@@ -54,7 +54,7 @@ def _same_place(location: str | None, path: str) -> bool:
 
 def _run(engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variant: str, mode: str) -> dict[str, Any]:
     name = f"rt2{variant[:4]}{mode[:4]}"
-    t = make_target(engine, tmp_path, name, files=target_files(variant, tmp_path / name))
+    t = make_target(engine, tmp_path, name, files=target_files(variant, tmp_path / f"src-{name}"))
     aid = static_assessment(engine, t, monkeypatch, tmp_path)
     spec = runtime_spec(name=name, **MODES[mode])
     st = D.start_session(engine, aid, spec=spec, manifest=manifest(ceiling="P5", p5=True), policy=PolicyLevel.P5)
