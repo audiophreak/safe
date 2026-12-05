@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,29 @@ import pytest
 from safe_framework.engine import controller
 
 
+def _content(p: Path) -> bytes:
+    """A work file's content for comparison. Each step refreshes ``observed-metadata.json`` with the time of the
+    observation (one-second resolution); everything else in it must stay identical."""
+    if p.name != "observed-metadata.json":
+        return p.read_bytes()
+    doc = json.loads(p.read_text())
+    doc.pop("observed_at")
+    return json.dumps(doc, sort_keys=True).encode()
+
+
 def _digest(d: Path) -> dict[str, str]:
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(d.glob("*")) if p.is_file()}
+    return {p.name: hashlib.sha256(_content(p)).hexdigest() for p in sorted(d.glob("*")) if p.is_file()}
+
+
+class _Later:
+    """A clock one year ahead for ``m8_claude_metadata``: a step's observation time always differs from the
+    previous step's, as it does whenever the two steps fall in different seconds (hosted CI, 2026-12-05)."""
+
+    @staticmethod
+    def now(tz: Any = None) -> Any:
+        from datetime import UTC, datetime, timedelta
+
+        return datetime.now(tz or UTC) + timedelta(days=365)
 
 
 def _counts(home: Path) -> dict[str, int]:
@@ -132,7 +154,7 @@ def test_a_live_runner_is_reported_as_conflict_not_forced(home: Path, monkeypatc
 
 
 def test_suspended_round_three_is_preserved_and_needs_no_owner_action(
-    home: Path, capsys: pytest.CaptureFixture[str]
+    home: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tools import m8_stage_a
 
@@ -142,6 +164,7 @@ def test_suspended_round_three_is_preserved_and_needs_no_owner_action(
     pick["scope"] = "review_only"  # as round 3's sessions are
     (home / "stage-a.json").write_text(json.dumps(state))
     before_files, before_db = _digest(home / "work"), _counts(home)
+    monkeypatch.setattr(sys.modules["m8_claude_metadata"], "datetime", _Later)
     capsys.readouterr()
     m8_stage_a.run_locked(home)
     out = capsys.readouterr().out
@@ -151,3 +174,5 @@ def test_suspended_round_three_is_preserved_and_needs_no_owner_action(
         assert f"request-{n:03d}.md: not answered" not in out  # not listed as owner action
     assert f"requests_suspended={len(numbers)}" in out
     assert _digest(home / "work") == before_files and _counts(home) == before_db  # nothing deleted or re-exported
+    observed = json.loads((home / "work" / "observed-metadata.json").read_text())
+    assert observed["observed_at"].startswith(str(_Later.now().year))  # refreshed by this step, the rest identical
