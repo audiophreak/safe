@@ -68,6 +68,7 @@ from safe_framework.ai.schemas import (
     output_schema,
     parse_response,
 )
+from safe_framework.ai.wire import SchemaIncompatible, wire_sha256
 from safe_framework.config import MODEL_ID_PATTERN, AIConfig, SafeConfig
 from safe_framework.engine.controller import Engine
 from safe_framework.engine.snapshot import verify_snapshot
@@ -854,7 +855,7 @@ def _finish_request(
     charged: Decimal | None = None,
     response_evidence: str | None = None,
 ) -> None:
-    sets: dict[str, Any] = {"state": state, "reason": (reason or "")[:500] or None, "finished_at": now_iso()}
+    sets: dict[str, Any] = {"state": state, "reason": (reason or "")[:1000] or None, "finished_at": now_iso()}
     if reply is not None:
         sets["effective_models_json"] = json.dumps(reply.effective_models)
         sets["provider_input_tokens"] = reply.usage.input_tokens
@@ -1027,10 +1028,17 @@ def _execute_unit(
     built = build_request(conn, sid, unit, ctx)
     schema = output_schema(unit["phase"])
     max_out = min(ai.budget.max_output_tokens_per_request, spec.max_output_tokens)
-    est_in = estimate_tokens(prompt.text) + estimate_tokens(built.user) + estimate_tokens(json.dumps(schema))
     workdir = engine.layout.assessment_dir(aid) / "ai" / "provider-work"
     ensure_private_dir(workdir)
     provider = build_provider(r["provider"], ai, workdir=workdir, responder=responder, client_factory=client_factory)
+    try:
+        # provider wire schema (ADR-0045): derived at the adapter boundary, audited, recorded; never validates
+        wire = provider.wire_schema(schema)
+    except SchemaIncompatible as exc:
+        _set_unit(conn, sid, unit["unit_key"], "FAILED", exc.message)  # no request recorded, nothing sent
+        return UnitOutcome("continue")
+    sent_schema = wire if wire is not None else schema
+    est_in = estimate_tokens(prompt.text) + estimate_tokens(built.user) + estimate_tokens(json.dumps(sent_schema))
     current: dict[str, str] = {}
 
     def record_process(process: dict[str, Any]) -> None:
@@ -1070,6 +1078,8 @@ def _execute_unit(
             "output_schema": schema,
             "max_output_tokens": max_out,
         }
+        if wire is not None:
+            payload["provider_wire_schema"] = {"sha256": wire_sha256(wire), "schema": wire}
         payload_bytes = canonical_json(payload).encode()
         req_sha = hashlib.sha256(payload_bytes).hexdigest()
         base = (

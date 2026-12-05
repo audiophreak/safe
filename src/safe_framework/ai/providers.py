@@ -39,6 +39,7 @@ from typing import Any, Literal
 
 from safe_framework.adapters.base import CancelToken
 from safe_framework.ai.context import INJECTION
+from safe_framework.ai.wire import SchemaIncompatible, anthropic_wire_schema
 from safe_framework.config import AIConfig
 from safe_framework.redaction import redact_text
 from safe_framework.supervision import identity
@@ -92,6 +93,12 @@ class Provider(ABC):
 
     @abstractmethod
     def status(self) -> dict[str, Any]: ...
+
+    def wire_schema(self, canonical: dict[str, Any]) -> dict[str, Any] | None:
+        """The output schema this provider is sent instead of the canonical one (None: the canonical schema itself).
+        Raises :class:`safe_framework.ai.wire.SchemaIncompatible` when the provider would reject it (nothing is sent).
+        Responses are always validated against the canonical schema, never against this one."""
+        return None
 
     def invoke(self, req: ProviderRequest, cancel: CancelToken) -> ProviderReply:  # pragma: no cover - abstract-ish
         raise NotImplementedError
@@ -604,6 +611,9 @@ API_BASE_URL = "https://api.anthropic.com"
 KeyReader = Callable[[], "str | None"]
 
 
+PROVIDER_ERROR_MAX_CHARS = 1000
+
+
 def _default_client_factory(api_key: str, timeout: float) -> Any:
     import anthropic  # optional extra `api` (pinned); never a mandatory SAFE dependency
 
@@ -694,6 +704,26 @@ def verify_models(ai: AIConfig, model_ids: list[str], client_factory: ClientFact
     return {"ok": ok, "reason": "all models available" if ok else "a model is not available", "models": found}
 
 
+def provider_error_detail(exc: BaseException) -> str:
+    """A complete, sanitized provider error: class, HTTP status, error type, the provider's message and its request id.
+
+    The SDK attaches the decoded error body; its message names the rejected parameter (for example
+    ``output_config.format.schema: For 'array' type, property 'maxItems' is not supported``). Prompts, target data
+    and the API key are never part of it; the text is still redacted and bounded."""
+    name = type(exc).__name__
+    code = getattr(exc, "status_code", None)
+    body = getattr(exc, "body", None)
+    err = body.get("error") if isinstance(body, dict) else None
+    if isinstance(err, dict) and isinstance(err.get("message"), str):
+        rid = getattr(exc, "request_id", None) or (body.get("request_id") if isinstance(body, dict) else None)
+        text = f"{name}: HTTP {code} {err.get('type', 'error')}: {err['message']}"
+        if isinstance(rid, str) and re.fullmatch(r"req_[A-Za-z0-9]{8,64}", rid):
+            text += f" (provider request id {rid})"
+    else:
+        text = f"{name}: {exc}"
+    return redact_text(text)[:PROVIDER_ERROR_MAX_CHARS]
+
+
 class AnthropicApiProvider(Provider):
     provider_id = "anthropic_api"
 
@@ -745,12 +775,19 @@ class AnthropicApiProvider(Provider):
             ),
         }
 
+    def wire_schema(self, canonical: dict[str, Any]) -> dict[str, Any] | None:
+        return anthropic_wire_schema(canonical)
+
     def invoke(self, req: ProviderRequest, cancel: CancelToken) -> ProviderReply:
         st = self.status()
         if not st["available"]:
             return ProviderReply("unavailable", detail=st["reason"])
         if cancel.cancelled:
             return ProviderReply("cancelled", detail=cancel.reason)
+        try:
+            wire = anthropic_wire_schema(req.output_schema)  # deterministic: the schema the session recorded
+        except SchemaIncompatible as exc:
+            return ProviderReply("permanent_error", detail=exc.message)  # nothing was sent
         factory = self.client_factory or _default_client_factory
         api_key = self._read_key()
         if api_key is None:
@@ -770,7 +807,7 @@ class AnthropicApiProvider(Provider):
                 max_tokens=req.max_output_tokens,
                 system=req.system,
                 messages=[{"role": "user", "content": req.user}],
-                output_config={"effort": req.effort, "format": {"type": "json_schema", "schema": req.output_schema}},
+                output_config={"effort": req.effort, "format": {"type": "json_schema", "schema": wire}},
                 # never: fallbacks / server-side fallback betas (no silent model substitution)
             ) as stream:
                 for _event in stream:
@@ -797,7 +834,7 @@ class AnthropicApiProvider(Provider):
                 status = "timeout" if name == "APITimeoutError" else "transient_error"
             else:
                 status = "permanent_error"
-            return ProviderReply(status, detail=redact_text(f"{name}: {exc}")[:500])
+            return ProviderReply(status, detail=provider_error_detail(exc))
         effective = [str(getattr(resp, "model", "") or "")] if getattr(resp, "model", None) else []
         u = getattr(resp, "usage", None)
         usage = ProviderUsage(

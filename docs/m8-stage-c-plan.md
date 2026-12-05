@@ -97,6 +97,17 @@ SDK and a mock transport: refusal, `max_tokens`, mid-stream cancellation, and HT
 - any pilot answer cut off at the output limit;
 - projected cost (pilot cost × 5 sessions × 1.5) above the SAFE ceiling.
 
+**First live pilot, 2026-12-05 (commit 8d25e5a): rejected before inference.**
+- **What happened:** the provider refused both pilot requests with HTTP 400 `invalid_request_error`, because the
+  structured-output schema contained `maxItems` and `minimum`/`maximum`. The gate stopped everything else.
+- **Fix (ADR-0045):** SAFE now sends an audited wire schema derived by the SDK's `transform_schema` and still
+  validates every answer against the canonical schema. The fix does not change the manifest sha256.
+- **Recovery:** `--recover-pilot` (`bash ~/Claude/safe-m8-stage-c.sh --recover-pilot`) replaces the pilot once,
+  under the same authorization and only when every recovery condition holds. The failed session stays in the record
+  and is scored as PENDING.
+- **Charges:** the rejected requests stay charged at their reservation, USD 2.61, against the USD 40 ceiling. The
+  remaining USD 37.39 covers the manifest's worst case of USD 37.06.
+
 ## Budget exhaustion and provider behaviour
 
 | Event | SAFE behaviour |

@@ -46,5 +46,6 @@
 | [ADR-0042](0042-v1-automated-inference-scope.md) | SAFE v1.0 automated inference scope (official API only, manual workflow retained, Stage B deferred); AC-M4-01 scope decision | Accepted for M8 |
 | [ADR-0043](0043-runtime-assessment-methodology.md) | Runtime methodology: declaration-assisted primary, autonomous reported separately, declaration-sized P5 authorization | Accepted for M8 |
 | [ADR-0044](0044-included-api-credits.md) | Consuming subscription-included API credits without additional expenditure (billing class, verification, bounded authorization) | Accepted for M8 |
+| [ADR-0045](0045-provider-wire-schemas.md) | Provider wire schemas for structured output (canonical validation kept) and bounded pilot recovery | Accepted for M8 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.

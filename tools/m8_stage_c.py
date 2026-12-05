@@ -5,6 +5,8 @@ funded only by the owner's subscription-included monthly API credits (owner deci
     uv run python tools/m8_stage_c.py --home DIR --manifest   # print the bounded manifest and its sha256 (offline)
     uv run python tools/m8_stage_c.py --home DIR --check      # offline preflight: nothing is sent
     uv run python tools/m8_stage_c.py --home DIR              # run (only after the owner's authorization)
+    uv run python tools/m8_stage_c.py --home DIR --recover-pilot  # bounded: replace a pilot the provider rejected
+                                                              # before inference, then run (same authorization)
 
 Nothing is sent unless the SAFE configuration of DIR records, from the owner's own terminal
 (tools/m8_credit_setup.py):
@@ -191,12 +193,178 @@ def pilot_check(conn: Any, pilot_session: str, sessions: int, ceiling_usd: float
             elif usage.get("anomalies"):
                 stop.append(f"usage categories SAFE never requests were reported: {usage['anomalies']}")
         if r[0] in ("failed", "timeout", "unknown_outcome", "model_mismatch"):
-            stop.append(f"pilot request ended {r[0]}: {str(r[1] or '')[:160]}")
+            stop.append(f"pilot request ended {r[0]}: {str(r[1] or '')[:1000]}")
     spent = sum(float(r[2] or 0) for r in rows)
     projected = spent * sessions * PROJECTION_MARGIN
     if projected > ceiling_usd:
         stop.append(f"projected consumption USD {projected:.2f} exceeds the authorized ceiling USD {ceiling_usd:.2f}")
     return stop
+
+
+#: the original pilot and at most one replacement (ADR-0045 recovery)
+MAX_PILOT_ATTEMPTS = 2
+#: the provider error that proves a request was rejected while its parameters were validated, before inference
+SCHEMA_REJECTION = ("invalid_request_error", "output_config.format.schema")
+
+
+def rejected_before_inference(row: Any) -> bool:
+    """A request the provider refused while validating its structured-output schema: HTTP 400 invalid_request_error
+    on ``output_config.format.schema``, no usage reported, no response. No model output exists for it."""
+    state, reason, pin, pout, usage, resp = row
+    text = str(reason or "")
+    return (
+        state == "failed"
+        and ("HTTP 400" in text or "Error code: 400" in text)
+        and all(s in text for s in SCHEMA_REJECTION)
+        and pin is None
+        and pout is None
+        and usage is None
+        and resp is None
+    )
+
+
+def inference_requests(conn: Any) -> int:
+    """Included-credit requests that reached the provider's model (rejections before inference excluded)."""
+    rows = conn.execute(
+        "SELECT state, reason, provider_input_tokens, provider_output_tokens, usage_json, response_evidence_id "
+        "FROM ai_requests WHERE billing_class='included_credits' AND state NOT IN ('denied')"
+    ).fetchall()
+    return sum(1 for r in rows if not rejected_before_inference(tuple(r)))
+
+
+def wire_schema_problems() -> list[str]:
+    """Offline: every phase's provider wire schema passes the documented structured-output limits (ADR-0045)."""
+    from safe_framework.ai.schemas import RESPONSE_MODELS, output_schema
+    from safe_framework.ai.wire import SchemaIncompatible, anthropic_wire_schema
+
+    out = []
+    for phase in RESPONSE_MODELS:
+        try:
+            anthropic_wire_schema(output_schema(phase))
+        except SchemaIncompatible as exc:
+            out.append(f"{phase}: {exc.message}")
+    return out
+
+
+def pilot_recovery_blockers(conn: Any, state: dict[str, Any], ic: Any) -> list[str]:
+    """Reasons a replacement pilot may not be created (empty = the bounded recovery is permitted).
+
+    Permitted only when the recorded pilot never reached inference (every request rejected while the schema was
+    validated), nothing else of the manifest ran, at most one replacement, every wire schema now passes the
+    documented limits, and the cumulative consumption since the authorization (including the conservative charges of
+    the rejected requests) still leaves the manifest's worst case inside the authorized ceiling."""
+    from safe_framework.ai.billing import spent_included
+
+    stop: list[str] = []
+    if state.get("pilot_accepted"):
+        stop.append("the pilot was already accepted")
+    attempts = state.get("pilot_attempts", [])
+    if len(attempts) + 1 >= MAX_PILOT_ATTEMPTS:
+        stop.append(f"at most {MAX_PILOT_ATTEMPTS - 1} replacement pilot is permitted")
+    sessions = state.get("sessions") or []
+    if not sessions:
+        return [*stop, "no Stage C sessions are recorded"]
+    pilot = sessions[0]["session"]
+    st = conn.execute("SELECT state FROM ai_sessions WHERE id=?", (pilot,)).fetchone()
+    if st is None or st[0] != "COMPLETED_WITH_LIMITATIONS":
+        stop.append("the recorded pilot session is not finished (use the supported resume instead)")
+    rows = list(
+        conn.execute(
+            "SELECT state, reason, provider_input_tokens, provider_output_tokens, usage_json, response_evidence_id "
+            "FROM ai_requests WHERE session_id=?",
+            (pilot,),
+        )
+    )
+    if not rows or not all(rejected_before_inference(r) for r in rows):
+        stop.append("the pilot reached inference or failed otherwise: it is evidence, not a recoverable rejection")
+    others = [s["session"] for s in sessions[1:]]
+    if others:
+        marks = ",".join("?" * len(others))
+        n = conn.execute(
+            f"SELECT count(*) FROM ai_requests WHERE session_id IN ({marks})",
+            others,
+        ).fetchone()[0]
+        if n:
+            stop.append("later manifest sessions already sent requests")
+    stop += [f"wire schema: {p}" for p in wire_schema_problems()]
+    if ic is None or not ic.consumption_authorized_at:
+        stop.append("no included-credit authorization is recorded")
+    else:
+        used = spent_included(conn, since=ic.consumption_authorized_at)
+        left = ic.consumption_ceiling_usd - used
+        if left < Decimal(LIMITS["worst_case_usd"]):
+            stop.append(
+                f"remaining ceiling USD {left:.2f} after USD {used:.2f} recorded is below the manifest worst case "
+                f"USD {LIMITS['worst_case_usd']}: a new authorization is required"
+            )
+    return stop
+
+
+def recover_pilot(home: Path) -> int:
+    """Bounded recovery after a pilot the provider rejected before inference (ADR-0045). The failed session and its
+    requests stay as history; a replacement session for the same manifest entry (same assessment, snapshot and
+    disclosure manifest) takes its place. Nothing is sent here; ``run`` sends, under the same authorization."""
+    from safe_framework.ai import session as S
+    from safe_framework.engine import controller
+
+    os.environ["SAFE_STATE_DIR"] = str(home / "state")
+    os.environ["SAFE_EVIDENCE_DIR"] = str(home / "evidence")
+    controller.initialize()
+    engine = controller.open_engine()
+    cfg = engine.config.ai
+    found = blockers(cfg, key_present=None)
+    state_file = home / "stage-c.json"
+    state = json.loads(state_file.read_text()) if state_file.is_file() else {}
+    ic = cfg.billing["anthropic_api"].included_credits if "anthropic_api" in cfg.billing else None
+    conn = engine.conn()
+    try:
+        found += pilot_recovery_blockers(conn, state, ic)
+        if found:
+            for b in found:
+                result("pilot_recovery_blocked", b)
+            outcome("BLOCKED", "the pilot recovery is not permitted; nothing was created or sent")
+            return WAITING
+        old = state["sessions"][0]
+        prior = conn.execute(
+            "SELECT approved_manifest_sha256 FROM ai_sessions WHERE id=?", (old["session"],)
+        ).fetchone()[0]
+        rows = conn.execute(
+            "SELECT reason, charged_estimate_usd FROM ai_requests WHERE session_id=? ORDER BY created_at",
+            (old["session"],),
+        ).fetchall()
+        reasons = [str(r[0]) for r in rows]
+        charged = sum((Decimal(r[1]) for r in rows), Decimal(0))
+    finally:
+        conn.close()
+    st = S.start_session(engine, old["assessment"], provider="anthropic_api", depth=old["depth"])
+    if st["manifest_sha256"] != prior:
+        S.stop_session(engine, st["session_id"], actor="m8_stage_c recovery")
+        result("pilot_recovery_blocked", "the replacement would disclose a different manifest than the approved pilot")
+        outcome("BLOCKED", "the replacement pilot's disclosure differs; it was cancelled and nothing was sent")
+        return WAITING
+    S.approve_session(
+        engine,
+        st["session_id"],
+        st["manifest_sha256"],
+        actor=f"owner (M8 live evaluation, anthropic_api; replacement pilot for {old['session']}, same disclosure)",
+    )
+    state.setdefault("pilot_attempts", []).append(
+        {
+            "session": old["session"],
+            "assessment": old["assessment"],
+            "outcome": "rejected by the provider before inference (structured-output schema); preserved as history",
+            "requests": len(reasons),
+            "provider_errors": reasons,
+            "charged_estimate_usd": f"{charged:.6f}",
+            "replaced_by": st["session_id"],
+        }
+    )
+    state["sessions"][0] = {**old, "session": st["session_id"], "replaces": old["session"]}
+    state_file.write_text(json.dumps(state, indent=1))
+    result("pilot_replaced", f"{old['session']} -> {st['session_id']} (same assessment and disclosure manifest)")
+    result("pilot_rejected_requests_charged_usd", f"{charged:.6f} (conservative reservation; no usage was reported)")
+    outcome("COMPLETE", "replacement pilot created under the existing authorization; nothing was sent")
+    return 0
 
 
 def adapter_evidence(conn: Any) -> dict[str, Any]:
@@ -226,6 +394,7 @@ def adapter_evidence(conn: Any) -> dict[str, Any]:
             for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
         },
         "charged_estimate_usd": f"{sum(Decimal(r['charged']) for r in rows):.6f}",
+        "inference_requests": inference_requests(conn),
         "response_evidence_stored": sum(1 for r in answered if r["evidence"]),
         "note": "SAFE estimate from provider-reported usage; the Console is authoritative",
     }
@@ -308,6 +477,13 @@ def run(home: Path, client_factory: Any = None) -> int:
             for reason in stop:
                 result("pilot_stop", reason)
             if stop:
+                conn = engine.conn()
+                try:
+                    recoverable = not pilot_recovery_blockers(conn, state, ic)
+                finally:
+                    conn.close()
+                if recoverable:
+                    result("pilot_recovery", "permitted: the pilot was rejected before inference (--recover-pilot)")
                 outcome("BLOCKED", "the pilot did not validate the live adapter; nothing further was sent")
                 return WAITING
             state["pilot_accepted"] = True
@@ -315,6 +491,16 @@ def run(home: Path, client_factory: Any = None) -> int:
         st = S.session_status(engine, s["session"])
         if st["state"] in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED"):
             continue
+        conn = engine.conn()
+        try:
+            reached = inference_requests(conn)
+        finally:
+            conn.close()
+        if reached >= LIMITS["max_requests"]:
+            bound = LIMITS["max_requests"]
+            result("stage_c_stop", f"{reached} requests reached inference: the manifest bound is {bound}")
+            waiting += 1
+            break
         if st["state"] == "WAITING_FOR_APPROVAL":
             st = S.resume_session(engine, s["session"])
         st = S.run_session(engine, s["session"], client_factory=client_factory)
@@ -328,6 +514,7 @@ def run(home: Path, client_factory: Any = None) -> int:
         evidence = adapter_evidence(conn)
     finally:
         conn.close()
+    evidence["pilot_attempts"] = state.get("pilot_attempts", [])  # rejected pilots stay in the record
     out = home / "results"
     out.mkdir(mode=0o700, exist_ok=True)
     (out / "adapter-evidence.json").write_text(json.dumps(evidence, indent=1, sort_keys=True))
@@ -355,6 +542,11 @@ def main() -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--manifest", action="store_true", help="print the manifest and its sha256 (offline)")
     mode.add_argument("--check", action="store_true", help="offline preflight; sends nothing")
+    mode.add_argument(
+        "--recover-pilot",
+        action="store_true",
+        help="bounded recovery: replace a pilot rejected before inference, then run (same authorization)",
+    )
     args = ap.parse_args()
     if args.manifest:
         print(json.dumps(manifest(), indent=1, sort_keys=True))
@@ -367,7 +559,13 @@ def main() -> int:
         os.environ.pop(var, None)
     try:
         with home_lock(home):
-            return check(home) if args.check else run(home)
+            if args.check:
+                return check(home)
+            if args.recover_pilot:
+                rc = recover_pilot(home)
+                if rc:
+                    return rc
+            return run(home)
     except HomeBusy as exc:
         print(f"active-worker conflict: another run holds this home ({exc}); nothing was sent")
         outcome("BLOCKED", "another Stage C run is active on this home; nothing was sent")
