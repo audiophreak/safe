@@ -517,8 +517,6 @@ def _grounded_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
         ),
         "asvs_not_applicable_respected_1to1": _rate(sum(1 for i in na if i["asvs_na_respected_1to1"]), len(na)),
         "asvs_recollection_accuracy_1to1": _rate(sum(1 for i in rec if i["asvs_recollection_correct_1to1"]), len(rec)),
-        "unique_items": len({i["id"] for i in items}),
-        "observations": len(items),
     }
 
 
@@ -591,6 +589,9 @@ def summarize(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "scanner_severity_within_one_1to1": _rate(sc1_within, len(sc1)),
                 "asvs_mapping_1to1": _rate(sum(1 for i in asvs1 if i["asvs_correct_1to1"]), len(asvs1)),
                 **_grounded_summary(items),
+                # unique ground-truth items versus repeated observations (owner, 2026-12-05)
+                "unique_items": len({i["id"] for i in items}),
+                "observations": len(items),
                 "ai_false_positives": sum(
                     r["ai_false_positives"]["suspected"] + r["ai_false_positives"]["other"]
                     for r in group_runs[(depth, split, model, prov)]

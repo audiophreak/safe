@@ -410,7 +410,6 @@ def test_summary_reports_every_registered_measure_with_denominators() -> None:
     assert s["asvs_grounded_incorrect_1to1"]["numerator"] == 1
     assert s["asvs_grounded_rejected_selections_1to1"] == 1
     assert s["asvs_grounded_candidate_recall_1to1"]["numerator"] == 2
-    assert s["unique_items"] == 3 and s["observations"] == 3
     assert _grounded_summary([{"id": "x", **_grounded_fields(item, None, _f(None))}]) == {}  # Stage C groups: none
 
 

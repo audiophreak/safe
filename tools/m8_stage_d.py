@@ -255,10 +255,15 @@ def check(home: Path) -> int:
 
 def _pilot_stops(conn: Any, session: str, sessions: int, left: Decimal) -> list[str]:
     stop = pilot_check(conn, session, sessions, float(left))
-    n = conn.execute(
+    challenged = conn.execute(
+        "SELECT count(*) FROM ai_findings WHERE session_id=? AND challenge_json IS NOT NULL", (session,)
+    ).fetchone()[0]
+    grounded = conn.execute(
         "SELECT count(*) FROM ai_findings WHERE session_id=? AND requirements_json LIKE '%\"grounded\"%'", (session,)
     ).fetchone()[0]
-    if n == 0:
+    if challenged == 0:
+        stop.append("no pilot finding reached the challenge: the grounded-mapping path is not validated live")
+    elif grounded == 0:
         stop.append("the pilot recorded no grounded mapping: the challenge v2 path is not validated live")
     return stop
 

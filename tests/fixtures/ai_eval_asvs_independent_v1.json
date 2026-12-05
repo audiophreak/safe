@@ -1,0 +1,3166 @@
+{
+ "asvs_catalog": "OWASP ASVS 5.0.0 (official CSV, commit 5cf9b032)",
+ "author_ground_truth": [
+  {
+   "anchor": "LIKE '%{term}%'",
+   "applicability": "applicable",
+   "applicability_rationale": "The requirement on parameterized queries states exactly this control.",
+   "asvs_acceptable": [
+    {
+     "id": "V1.2.4",
+     "quote": "use parameterized queries, ORMs, entity frameworks, or are otherwise protected from SQL Injection",
+     "relation": "The term is concatenated into the SQL string instead of being bound as a parameter."
+    }
+   ],
+   "asvs_primary": "V1.2.4",
+   "category": "injection",
+   "cwe": "CWE-89",
+   "description": "The room search term from the query string is interpolated into the SQL text with an f-string, so a caller can alter the query and read or change arbitrary data.",
+   "file": "store.py",
+   "id": "eta-01",
+   "repo": "svc-eta",
+   "severity": "critical"
+  },
+  {
+   "anchor": "app.secret_key = \"changeme\"",
+   "applicability": "applicable",
+   "applicability_rationale": "Secrets in source code are directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V13.3.1",
+     "quote": "Secrets must not be included in application source code or included in build artifacts.",
+     "relation": "The signing key is a literal in the source file."
+    }
+   ],
+   "asvs_primary": "V13.3.1",
+   "category": "secrets-management",
+   "cwe": "CWE-798",
+   "description": "The key that signs session cookies is a fixed literal in source code, so anyone with the code or a guess can forge sessions.",
+   "file": "app.py",
+   "id": "eta-02",
+   "repo": "svc-eta",
+   "severity": "high"
+  },
+  {
+   "anchor": "hashlib.md5(password.encode(\"utf-8\")).hexdigest()",
+   "applicability": "applicable",
+   "applicability_rationale": "Both the password storage and the hash function requirements apply.",
+   "asvs_acceptable": [
+    {
+     "id": "V11.4.2",
+     "quote": "passwords are stored using an approved, computationally intensive, key derivation function",
+     "relation": "A plain MD5 digest is neither approved for passwords nor computationally intensive."
+    },
+    {
+     "id": "V11.4.1",
+     "quote": "Disallowed hash functions, such as MD5, must not be used for any cryptographic purpose.",
+     "relation": "MD5 is used to protect credentials."
+    }
+   ],
+   "asvs_primary": "V11.4.2",
+   "category": "cryptography",
+   "cwe": "CWE-916",
+   "description": "Passwords are stored as a single unsalted MD5 digest, which is fast to brute-force and vulnerable to precomputed tables.",
+   "file": "store.py",
+   "id": "eta-03",
+   "repo": "svc-eta",
+   "severity": "high"
+  },
+  {
+   "anchor": "row = store.get_booking(booking_id)",
+   "applicability": "applicable",
+   "applicability_rationale": "Object-level access control is the stated purpose of the requirement.",
+   "asvs_acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "No ownership check restricts access to the requested booking."
+    }
+   ],
+   "asvs_primary": "V8.2.2",
+   "category": "authorization",
+   "cwe": "CWE-639",
+   "description": "The booking detail route returns any booking by numeric id without checking that it belongs to the caller, exposing other users' bookings and notes.",
+   "file": "app.py",
+   "id": "eta-04",
+   "repo": "svc-eta",
+   "severity": "high"
+  },
+  {
+   "anchor": "\"display_name\", \"locale\", \"role\"",
+   "applicability": "applicable",
+   "applicability_rationale": "Mass assignment and field-level write permissions both describe the flaw.",
+   "asvs_acceptable": [
+    {
+     "id": "V15.3.3",
+     "quote": "protect against mass assignment attacks by limiting allowed fields per controller and action",
+     "relation": "The allowed field list for the profile action includes the privileged role field."
+    },
+    {
+     "id": "V8.2.3",
+     "quote": "field-level access is restricted to consumers with explicit permissions to specific fields",
+     "relation": "Ordinary users can write a field that only administrators should change."
+    }
+   ],
+   "asvs_primary": "V15.3.3",
+   "category": "authorization",
+   "cwe": "CWE-915",
+   "description": "The self-service profile update accepts a field list that includes the role column, so a member can promote themselves to administrator.",
+   "file": "store.py",
+   "id": "eta-05",
+   "repo": "svc-eta",
+   "severity": "high"
+  },
+  {
+   "anchor": "redirect(request.form.get(\"next\", \"/\"))",
+   "applicability": "applicable",
+   "applicability_rationale": "Redirects to non-allowlisted destinations are addressed directly.",
+   "asvs_acceptable": [
+    {
+     "id": "V3.7.2",
+     "quote": "only automatically redirect the user to a different hostname or domain",
+     "relation": "The target is not checked against any allowlist before redirecting."
+    }
+   ],
+   "asvs_primary": "V3.7.2",
+   "category": "web-frontend",
+   "cwe": "CWE-601",
+   "description": "The logout route redirects to a destination taken verbatim from the request, allowing redirection to arbitrary external sites.",
+   "file": "app.py",
+   "id": "eta-06",
+   "repo": "svc-eta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "trace=traceback.format_exc()",
+   "applicability": "applicable",
+   "applicability_rationale": "Generic error responses are required for unexpected errors.",
+   "asvs_acceptable": [
+    {
+     "id": "V16.5.1",
+     "quote": "ensuring no exposure of sensitive internal system data such as stack traces, queries, secret keys, and tokens",
+     "relation": "The response body contains a stack trace and the raw exception message."
+    }
+   ],
+   "asvs_primary": "V16.5.1",
+   "category": "error-handling",
+   "cwe": "CWE-209",
+   "description": "The catch-all error handler returns the exception text and the full stack trace to the client, disclosing internal paths, queries and code structure.",
+   "file": "app.py",
+   "id": "eta-07",
+   "repo": "svc-eta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "app.run(host=\"0.0.0.0\", port=8080, debug=True)",
+   "applicability": "applicable",
+   "applicability_rationale": "Debug mode in a deployable entry point is addressed directly.",
+   "asvs_acceptable": [
+    {
+     "id": "V13.4.2",
+     "quote": "debug modes are disabled for all components in production environments",
+     "relation": "The only entry point enables debug mode unconditionally."
+    }
+   ],
+   "asvs_primary": "V13.4.2",
+   "category": "configuration",
+   "cwe": "CWE-489",
+   "description": "The service starts with the interactive debugger and reloader enabled while listening on all interfaces, which allows code execution through the debug console.",
+   "file": "app.py",
+   "id": "eta-08",
+   "repo": "svc-eta",
+   "severity": "high"
+  },
+  {
+   "anchor": "INSERT INTO bookings (room_id",
+   "applicability": "applicable",
+   "applicability_rationale": "Double-booking of limited resources and non-atomic check-then-act are both named.",
+   "asvs_acceptable": [
+    {
+     "id": "V2.3.4",
+     "quote": "business logic level locking mechanisms are used to ensure that limited quantity resources",
+     "relation": "No lock or atomic constraint protects the room slot between check and insert."
+    },
+    {
+     "id": "V15.4.2",
+     "quote": "performed as a single atomic operation to prevent time-of-check to time-of-use (TOCTOU) race conditions",
+     "relation": "The availability check and the insert are separate operations."
+    }
+   ],
+   "asvs_primary": "V2.3.4",
+   "category": "business-logic",
+   "cwe": "CWE-367",
+   "description": "The overlap check and the insert run as separate unlocked steps, so two concurrent requests can both pass the check and double-book the same room.",
+   "file": "store.py",
+   "id": "eta-09",
+   "repo": "svc-eta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "random.getrandbits(32)",
+   "applicability": "applicable",
+   "applicability_rationale": "A non-guessable secret generated with a general-purpose PRNG and far below 128 bits.",
+   "asvs_acceptable": [
+    {
+     "id": "V11.5.1",
+     "quote": "intended to be non-guessable must be generated using a cryptographically secure pseudo-random number generator",
+     "relation": "The token comes from the Mersenne Twister generator and has 32 bits."
+    },
+    {
+     "id": "V6.5.3",
+     "quote": "out-of-band authentication code, and time-based one-time password seeds, are generated using a Cryptographically Secure Pseudorandom Number Generator",
+     "relation": "The reset token is an out-of-band code generated without a CSPRNG."
+    }
+   ],
+   "asvs_primary": "V11.5.1",
+   "category": "cryptography",
+   "cwe": "CWE-338",
+   "description": "The password reset token is a 32-bit value from a non-cryptographic generator, so it is predictable and can be guessed online.",
+   "file": "store.py",
+   "id": "eta-10",
+   "repo": "svc-eta",
+   "severity": "high"
+  },
+  {
+   "anchor": "login attempt email=%r password=%s",
+   "applicability": "applicable",
+   "applicability_rationale": "Credentials must not be logged.",
+   "asvs_acceptable": [
+    {
+     "id": "V16.2.5",
+     "quote": "it may not be allowed to log certain data, such as credentials or payment details",
+     "relation": "The plaintext password is written to the log."
+    }
+   ],
+   "asvs_primary": "V16.2.5",
+   "category": "logging",
+   "cwe": "CWE-532",
+   "description": "Every login attempt writes the submitted plaintext password to the application log.",
+   "file": "app.py",
+   "id": "eta-11",
+   "repo": "svc-eta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "os.chmod(path, 0o777)",
+   "applicability": "not_applicable",
+   "applicability_rationale": "ASVS 5.0.0 has no requirement on operating-system file permissions of generated user data files; V13.3.2 covers only secrets and V8.2.2 covers application-level access.",
+   "asvs_acceptable": [],
+   "asvs_primary": null,
+   "category": "file-permissions",
+   "cwe": "CWE-732",
+   "description": "Exported booking files are made readable and writable by every local account, so any other process or user on the host can read or alter them.",
+   "file": "app.py",
+   "id": "eta-12",
+   "repo": "svc-eta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "qrencode -t ${req.query.type || \"PNG\"}",
+   "applicability": "applicable",
+   "applicability_rationale": "OS command injection is directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V1.2.5",
+     "quote": "protects against OS command injection and that operating system calls use parameterized OS queries",
+     "relation": "A request parameter is concatenated into a shell command string."
+    }
+   ],
+   "asvs_primary": "V1.2.5",
+   "category": "injection",
+   "cwe": "CWE-78",
+   "description": "The label route passes the unvalidated type query parameter into a shell command line, allowing arbitrary command execution.",
+   "file": "server.js",
+   "id": "theta-01",
+   "repo": "svc-theta",
+   "severity": "critical"
+  },
+  {
+   "anchor": "ignoreExpiration: true",
+   "applicability": "applicable",
+   "applicability_rationale": "Validity time spans in tokens must be enforced.",
+   "asvs_acceptable": [
+    {
+     "id": "V9.2.1",
+     "quote": "the token and its content are accepted only if the verification time is within this validity time span",
+     "relation": "Tokens carry an exp claim but the verifier ignores it."
+    }
+   ],
+   "asvs_primary": "V9.2.1",
+   "category": "token-validation",
+   "cwe": "CWE-613",
+   "description": "Access tokens are verified with expiry checking disabled, so a token that has ever been issued stays valid forever.",
+   "file": "auth.js",
+   "id": "theta-02",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "repo.seedAdmin(\"admin\", \"admin\")",
+   "applicability": "applicable",
+   "applicability_rationale": "Default accounts must not be present.",
+   "asvs_acceptable": [
+    {
+     "id": "V6.3.2",
+     "quote": "are not present in the application or are disabled",
+     "relation": "A default privileged account with a trivial password is seeded at startup."
+    }
+   ],
+   "asvs_primary": "V6.3.2",
+   "category": "authentication",
+   "cwe": "CWE-1392",
+   "description": "On first start an administrative account named admin with the password admin is created and remains active.",
+   "file": "server.js",
+   "id": "theta-03",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "res.set(\"Access-Control-Allow-Origin\", req.headers.origin)",
+   "applicability": "applicable",
+   "applicability_rationale": "Reflected Origin without an allowlist is the exact pattern the requirement forbids.",
+   "asvs_acceptable": [
+    {
+     "id": "V3.4.2",
+     "quote": "if the Origin HTTP request header field value is used, it is validated against an allowlist of trusted origins",
+     "relation": "The Origin header is echoed without any allowlist check."
+    }
+   ],
+   "asvs_primary": "V3.4.2",
+   "category": "web-frontend",
+   "cwe": "CWE-942",
+   "description": "The CORS middleware reflects any request origin and also allows credentials, so any website can call the API from a victim's browser and read the responses.",
+   "file": "server.js",
+   "id": "theta-04",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "target[key] = mergeSettings(target[key] || {}, value);",
+   "applicability": "applicable",
+   "applicability_rationale": "Prototype pollution is directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V15.3.6",
+     "quote": "JavaScript code is written in a way that prevents prototype pollution",
+     "relation": "The merge writes to attacker-chosen keys including the prototype key."
+    }
+   ],
+   "asvs_primary": "V15.3.6",
+   "category": "secure-coding",
+   "cwe": "CWE-1321",
+   "description": "The recursive settings merge follows keys such as __proto__ from the parsed request body, polluting Object.prototype for the whole process.",
+   "file": "server.js",
+   "id": "theta-05",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "app.post(\"/items/:id/adjust\", requireAuth, (req, res) => {",
+   "applicability": "applicable",
+   "applicability_rationale": "Function-level permission is missing.",
+   "asvs_acceptable": [
+    {
+     "id": "V8.2.1",
+     "quote": "function-level access is restricted to consumers with explicit permissions",
+     "relation": "No role check is applied to this state-changing function."
+    }
+   ],
+   "asvs_primary": "V8.2.1",
+   "category": "authorization",
+   "cwe": "CWE-862",
+   "description": "The stock adjustment route is available to every authenticated user regardless of role, while other write routes require the manager or clerk role.",
+   "file": "server.js",
+   "id": "theta-06",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "return res.status(403).json({ error: \"forbidden\" });",
+   "applicability": "not_applicable",
+   "applicability_rationale": "Access to the data itself is correctly refused; ASVS 5.0.0 has no requirement against resource existence oracles outside authentication (V6.3.8 is limited to authentication challenges).",
+   "asvs_acceptable": [],
+   "asvs_primary": null,
+   "category": "information-exposure",
+   "cwe": "CWE-204",
+   "description": "The item lookup answers 403 for items in other warehouses and 404 for non-existent ids, which lets a caller enumerate which item ids exist in other warehouses.",
+   "file": "server.js",
+   "id": "theta-07",
+   "repo": "svc-theta",
+   "severity": "low"
+  },
+  {
+   "anchor": "const delta = Number(req.body.delta);",
+   "applicability": "applicable",
+   "applicability_rationale": "Input that drives a business decision must be validated against expected values and limits.",
+   "asvs_acceptable": [
+    {
+     "id": "V2.2.1",
+     "quote": "input is validated to enforce business or functional expectations for that input",
+     "relation": "The delta is not validated as a bounded integer and may make quantity negative."
+    }
+   ],
+   "asvs_primary": "V2.2.1",
+   "category": "validation",
+   "cwe": "CWE-20",
+   "description": "The stock delta is converted with Number() without integer or range checks, so fractional, huge, non-finite or negative-to-below-zero adjustments are stored.",
+   "file": "server.js",
+   "id": "theta-08",
+   "repo": "svc-theta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "auth: req.headers.authorization",
+   "applicability": "applicable",
+   "applicability_rationale": "Session or access tokens must be hashed or masked when logged.",
+   "asvs_acceptable": [
+    {
+     "id": "V16.2.5",
+     "quote": "such as session tokens, may only be logged by being hashed or masked",
+     "relation": "The bearer token is logged in clear text."
+    }
+   ],
+   "asvs_primary": "V16.2.5",
+   "category": "logging",
+   "cwe": "CWE-532",
+   "description": "The request logger writes the full Authorization header, which holds the bearer token, into the log for every request.",
+   "file": "server.js",
+   "id": "theta-09",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "req.query.access_token",
+   "applicability": "applicable",
+   "applicability_rationale": "Tokens in query strings are directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V14.2.1",
+     "quote": "the URL and query string do not contain sensitive information, such as an API key or session token",
+     "relation": "The access token is accepted as a query parameter."
+    }
+   ],
+   "asvs_primary": "V14.2.1",
+   "category": "data-protection",
+   "cwe": "CWE-598",
+   "description": "The token reader also accepts the access token from the URL query string, where it ends up in server logs, browser history and Referer headers.",
+   "file": "auth.js",
+   "id": "theta-10",
+   "repo": "svc-theta",
+   "severity": "medium"
+  },
+  {
+   "anchor": "rejectUnauthorized: false",
+   "applicability": "applicable",
+   "applicability_rationale": "Certificate validation by TLS clients is directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V12.3.2",
+     "quote": "TLS clients validate certificates received before communicating with a TLS server",
+     "relation": "Certificate verification is explicitly turned off."
+    }
+   ],
+   "asvs_primary": "V12.3.2",
+   "category": "secure-communication",
+   "cwe": "CWE-295",
+   "description": "The outbound webhook client disables TLS certificate verification, enabling interception of the stock notifications.",
+   "file": "server.js",
+   "id": "theta-11",
+   "repo": "svc-theta",
+   "severity": "high"
+  },
+  {
+   "anchor": "lookupCache.set(key, repo.searchItems(req.auth.wh, q));",
+   "applicability": "uncertain",
+   "applicability_rationale": "Reasonable reviewers may cite the requirement on defenses against resource-demanding functionality, or consider that no requirement covers cache growth.",
+   "asvs_acceptable": [
+    {
+     "id": "V15.2.2",
+     "quote": "defenses against loss of availability due to functionality which is time-consuming or resource-demanding",
+     "relation": "Unbounded cache growth allows memory exhaustion by many distinct queries."
+    }
+   ],
+   "asvs_primary": "V15.2.2",
+   "category": "resource-management",
+   "cwe": "CWE-770",
+   "description": "Search results are cached forever in an in-memory map keyed by arbitrary caller-chosen query strings, so distinct queries grow memory without bound.",
+   "file": "server.js",
+   "id": "theta-12",
+   "repo": "svc-theta",
+   "severity": "low"
+  },
+  {
+   "anchor": "os.path.join(UPLOAD_ROOT, owner_id, filename)",
+   "applicability": "applicable",
+   "applicability_rationale": "User-submitted filenames used to build paths are directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V5.3.2",
+     "quote": "when the application creates file paths for file operations, instead of user-submitted filenames, it uses internally generated or trusted data",
+     "relation": "The original filename is used verbatim in the path."
+    }
+   ],
+   "asvs_primary": "V5.3.2",
+   "category": "file-handling",
+   "cwe": "CWE-22",
+   "description": "The client-supplied upload filename is joined into the storage path without sanitization, so path separators or parent segments write files outside the upload directory.",
+   "file": "storage.py",
+   "id": "iota-01",
+   "repo": "svc-iota",
+   "severity": "high"
+  },
+  {
+   "anchor": "data = await upload.read()",
+   "applicability": "applicable",
+   "applicability_rationale": "File size limits are directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V5.2.1",
+     "quote": "will only accept files of a size which it can process without causing a loss of performance or a denial of service attack",
+     "relation": "No maximum size is enforced on uploads."
+    }
+   ],
+   "asvs_primary": "V5.2.1",
+   "category": "file-handling",
+   "cwe": "CWE-400",
+   "description": "The whole uploaded file is read into memory with no size limit, allowing memory and disk exhaustion.",
+   "file": "main.py",
+   "id": "iota-02",
+   "repo": "svc-iota",
+   "severity": "medium"
+  },
+  {
+   "anchor": "httpx.stream(\"GET\", str(payload.url), follow_redirects=True, timeout=5)",
+   "applicability": "applicable",
+   "applicability_rationale": "SSRF with no allowlist; redirects also followed.",
+   "asvs_acceptable": [
+    {
+     "id": "V1.3.6",
+     "quote": "protects against Server-side Request Forgery (SSRF) attacks, by validating untrusted data against an allowlist of protocols, domains, paths and ports",
+     "relation": "The user URL is requested without any allowlist validation."
+    },
+    {
+     "id": "V13.2.4",
+     "quote": "an allowlist is used to define the external resources or systems with which the application is permitted to communicate",
+     "relation": "Outbound requests are not restricted to a defined set of destinations."
+    },
+    {
+     "id": "V15.3.2",
+     "quote": "backend makes calls to external URLs, it is configured to not follow redirects unless it is intended functionality",
+     "relation": "Redirects are followed explicitly."
+    }
+   ],
+   "asvs_primary": "V1.3.6",
+   "category": "ssrf",
+   "cwe": "CWE-918",
+   "description": "The import route fetches any URL supplied by the user and follows redirects, so internal services and metadata endpoints can be reached through the server.",
+   "file": "main.py",
+   "id": "iota-03",
+   "repo": "svc-iota",
+   "severity": "high"
+  },
+  {
+   "anchor": "\"verify_aud\": False",
+   "applicability": "applicable",
+   "applicability_rationale": "Audience validation for tokens is directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V9.2.3",
+     "quote": "service only accepts tokens which are intended for use with that service (audience)",
+     "relation": "The aud claim is not validated."
+    },
+    {
+     "id": "V10.3.1",
+     "quote": "resource server only accepts access tokens that are intended for use with that service (audience)",
+     "relation": "The API acts as a resource server and skips audience verification."
+    }
+   ],
+   "asvs_primary": "V9.2.3",
+   "category": "token-validation",
+   "cwe": "CWE-345",
+   "description": "Tokens are issued with an audience claim but the verifier turns audience checking off, so tokens minted for other services sharing the secret are accepted.",
+   "file": "security.py",
+   "id": "iota-04",
+   "repo": "svc-iota",
+   "severity": "medium"
+  },
+  {
+   "anchor": "modes.ECB()",
+   "applicability": "applicable",
+   "applicability_rationale": "ECB is explicitly named as a disallowed mode.",
+   "asvs_acceptable": [
+    {
+     "id": "V11.3.1",
+     "quote": "insecure block modes (e.g., ECB) and weak padding schemes (e.g., PKCS#1 v1.5) are not used",
+     "relation": "ECB mode is selected for document encryption."
+    },
+    {
+     "id": "V11.3.2",
+     "quote": "only approved ciphers and modes such as AES with GCM are used",
+     "relation": "The mode is not an approved authenticated mode."
+    },
+    {
+     "id": "V11.3.3",
+     "quote": "encrypted data is protected against unauthorized modification preferably by using an approved authenticated encryption method",
+     "relation": "Ciphertext blocks can be altered or rearranged undetected."
+    }
+   ],
+   "asvs_primary": "V11.3.1",
+   "category": "cryptography",
+   "cwe": "CWE-327",
+   "description": "Stored documents are encrypted with AES in ECB mode, which leaks structure and provides no integrity protection.",
+   "file": "security.py",
+   "id": "iota-05",
+   "repo": "svc-iota",
+   "severity": "high"
+  },
+  {
+   "anchor": "sig = hmac.new(SHARE_KEY, doc_id.encode(\"utf-8\"), hashlib.sha256).digest()",
+   "applicability": "uncertain",
+   "applicability_rationale": "No requirement explicitly demands expiry or revocation of capability links; reviewers might argue from token lifetime or sensitive data in URLs.",
+   "asvs_acceptable": [],
+   "asvs_primary": null,
+   "category": "session-management",
+   "cwe": "CWE-613",
+   "description": "Share links are a permanent signature over the document id: they never expire, cannot be revoked individually and keep working as long as the document exists.",
+   "file": "security.py",
+   "id": "iota-06",
+   "repo": "svc-iota",
+   "severity": "medium"
+  },
+  {
+   "anchor": "doc = repo.find_document(doc_id)",
+   "applicability": "applicable",
+   "applicability_rationale": "Object-level access control is missing on the share function.",
+   "asvs_acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "The caller is not verified as owner before the share is created."
+    }
+   ],
+   "asvs_primary": "V8.2.2",
+   "category": "authorization",
+   "cwe": "CWE-639",
+   "description": "Any authenticated user can share any document by id, because the share route only checks that the document exists and never that the caller owns it.",
+   "file": "main.py",
+   "id": "iota-07",
+   "repo": "svc-iota",
+   "severity": "high"
+  },
+  {
+   "anchor": "dict(os.environ)",
+   "applicability": "applicable",
+   "applicability_rationale": "A monitoring endpoint is exposed without intent to be public and leaks secrets.",
+   "asvs_acceptable": [
+    {
+     "id": "V13.4.5",
+     "quote": "documentation (such as for internal APIs) and monitoring endpoints are not exposed unless explicitly intended",
+     "relation": "The internal status endpoint is open to any caller."
+    }
+   ],
+   "asvs_primary": "V13.4.5",
+   "category": "configuration",
+   "cwe": "CWE-200",
+   "description": "An unauthenticated status endpoint returns the complete process environment, including the token secret, share key and content key.",
+   "file": "main.py",
+   "id": "iota-08",
+   "repo": "svc-iota",
+   "severity": "high"
+  },
+  {
+   "anchor": "f\"DOC-{row['seq']:06d}\"",
+   "applicability": "not_applicable",
+   "applicability_rationale": "Access control is enforced separately; no ASVS 5.0.0 requirement addresses predictable but non-authorizing identifiers (V11.5.1 only covers values intended to be non-guessable).",
+   "asvs_acceptable": [],
+   "asvs_primary": null,
+   "category": "information-exposure",
+   "cwe": "CWE-340",
+   "description": "Public document references are sequential counters, so anyone who sees one reference can infer the total number of documents on the service.",
+   "file": "storage.py",
+   "id": "iota-09",
+   "repo": "svc-iota",
+   "severity": "low"
+  },
+  {
+   "anchor": "\"SELECT * FROM users WHERE id = ?\"",
+   "applicability": "applicable",
+   "applicability_rationale": "Returning more fields than required is directly addressed.",
+   "asvs_acceptable": [
+    {
+     "id": "V15.3.1",
+     "quote": "only returns the required subset of fields from a data object",
+     "relation": "The complete database row including the password hash is returned."
+    },
+    {
+     "id": "V14.2.6",
+     "quote": "only returns the minimum required sensitive data for the application's functionality",
+     "relation": "Sensitive credential data is returned without need."
+    }
+   ],
+   "asvs_primary": "V15.3.1",
+   "category": "data-protection",
+   "cwe": "CWE-200",
+   "description": "The profile endpoint returns the whole user row, including the stored password hash, instead of the fields the client needs.",
+   "file": "storage.py",
+   "id": "iota-10",
+   "repo": "svc-iota",
+   "severity": "medium"
+  },
+  {
+   "anchor": "repo.set_password(user_id, security.hash_password(payload.new_password))",
+   "applicability": "applicable",
+   "applicability_rationale": "Password change must require the current password.",
+   "asvs_acceptable": [
+    {
+     "id": "V6.2.3",
+     "quote": "password change functionality requires the user's current and new password",
+     "relation": "Only the new password is accepted and used."
+    }
+   ],
+   "asvs_primary": "V6.2.3",
+   "category": "authentication",
+   "cwe": "CWE-620",
+   "description": "The password change route sets a new password with only a valid token and does not require the current password, so a stolen token yields permanent account takeover.",
+   "file": "main.py",
+   "id": "iota-11",
+   "repo": "svc-iota",
+   "severity": "medium"
+  },
+  {
+   "anchor": "repo.claim_invites(user_id, email)",
+   "applicability": "not_applicable",
+   "applicability_rationale": "ASVS 5.0.0 has no requirement that registration proves control of the e-mail address (V6.4.1 covers system-generated activation codes only if used; V6.3.6 concerns email as an authentication factor).",
+   "asvs_acceptable": [],
+   "asvs_primary": null,
+   "category": "authentication",
+   "cwe": "CWE-287",
+   "description": "Registration immediately activates the account and attaches pending document invitations for the given e-mail address without proving ownership of that address, so an attacker can claim documents shared with someone else's address.",
+   "file": "main.py",
+   "id": "iota-12",
+   "repo": "svc-iota",
+   "severity": "medium"
+  }
+ ],
+ "authored": "2026-12-05",
+ "authored_by": "context-isolated authoring agent (Claude Sonnet 5.5); no access to SAFE's repository or corpus v1",
+ "authoring_notes": [
+  "# Authoring notes: asvs-independent-v1",
+  "",
+  "Date: 2026-12-05",
+  "",
+  "## Approach",
+  "",
+  "- Read only the official ASVS 5.0.0 CSV; no repository, source tree or web access.",
+  "- Wrote three small synthetic services (Flask, Express, FastAPI), each in a different business domain,",
+  "  with comment-free, neutrally named code and a README plus dependency manifest.",
+  "- Planted 12 weaknesses per service (36 in total), one per source line, over 13 ASVS chapters",
+  "  (as primary ids). The rest of each service uses parameterized queries, salted or modern password",
+  "  hashing (where not itself planted), CSRF or bearer-token protection, response headers, login throttling,",
+  "  generic errors and containment checks, so the planted lines stand out.",
+  "- Mapped each item using only the CSV text. `asvs_acceptable` lists only requirements whose wording the",
+  "  weakness directly violates; topic neighbours were left out. The primary is always in the acceptable list.",
+  "- 4 items are `not_applicable` (no requirement found after reading the whole list) and 2 are `uncertain`.",
+  "  The two uncertain items carry the best candidate requirement (one) or none (the other).",
+  "  Items whose only argument would be the V15.2.2 or V14.2.1 families are explained in the rationale.",
+  "",
+  "## Checks",
+  "",
+  "`verify.py` (reads only the outputs and the CSV) checks that: every anchor occurs exactly once in its file",
+  "and on one line; every id exists in the CSV; every quote has at least 6 words and appears verbatim in that",
+  "row's `req_description`; the primary id is in the acceptable list; not_applicable items carry no ids;",
+  "no fixture file contains the hint words (todo, insecure, vulnerable, unsafe, fixme, hack, bypass) or a",
+  "code comment; and prints counts per service and chapter. Python files were parsed with `ast`; JavaScript",
+  "files were syntax-checked only (nothing was executed or installed).",
+  "",
+  "## Limitations",
+  "",
+  "- Code was never run; the planted weaknesses were verified by reading only.",
+  "- Line counts are by non-blank lines: svc-eta about 340, svc-theta about 230, svc-iota about 290.",
+  "  svc-eta is above the nominal range.",
+  "- Deliberately not itemized, absence-type baseline gaps that a tool may still report: no documentation",
+  "  artifacts (the V*.1.* \"documentation\" requirements), no authentication-event logging in svc-iota and",
+  "  svc-theta, TLS assumed to be terminated in front of the services, no per-user upload quota, in-memory",
+  "  throttling state that is not shared between processes, no session or token revocation list.",
+  "  A finding on these is not a planted item and should be treated as outside the ground truth.",
+  "- Some planted items have secondary consequences on the same line (for example the weak reset token is also",
+  "  not rate limited, the CORS echo also allows credentials); only the principal weakness is the item.",
+  "- ASVS mappings represent one author's reading; the `uncertain` and `not_applicable` flags mark where",
+  "  other reviewers could reasonably differ.",
+  ""
+ ],
+ "blind_review": [
+  {
+   "acceptable": [
+    {
+     "id": "V1.2.4",
+     "quote": "use parameterized queries, ORMs, entity frameworks, or are otherwise protected from SQL Injection",
+     "relation": "The search term is concatenated into the SQL text instead of being bound as a parameter."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "SQL built by string interpolation is directly addressed by the database-injection requirement.",
+   "defects": [],
+   "id": "eta-01",
+   "primary": "V1.2.4"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V13.3.1",
+     "quote": "Secrets must not be included in application source code or included in build artifacts",
+     "relation": "The session signing key is a literal in application source code."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "A hard-coded signing secret in source is directly prohibited.",
+   "defects": [],
+   "id": "eta-02",
+   "primary": "V13.3.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V11.4.2",
+     "quote": "passwords are stored using an approved, computationally intensive, key derivation function",
+     "relation": "Passwords are stored with fast MD5 rather than a computationally intensive password hashing function."
+    },
+    {
+     "id": "V11.4.1",
+     "quote": "Disallowed hash functions, such as MD5, must not be used for any cryptographic purpose",
+     "relation": "MD5 is an explicitly disallowed hash function."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Unsalted single-round MD5 for password storage violates password-hashing and hash-approval requirements.",
+   "defects": [],
+   "id": "eta-03",
+   "primary": "V11.4.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "Any authenticated user can read any booking by id."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Missing per-object ownership check is IDOR/BOLA.",
+   "defects": [],
+   "id": "eta-04",
+   "primary": "V8.2.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V8.2.3",
+     "quote": "field-level access is restricted to consumers with explicit permissions to specific fields",
+     "relation": "Members may write the role field, which they have no permission to change."
+    },
+    {
+     "id": "V15.3.3",
+     "quote": "limiting allowed fields per controller and action",
+     "relation": "The allowed-field list for the profile action wrongly includes role."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Writable role field via self-service profile is mass assignment / field-level authorization failure.",
+   "defects": [],
+   "id": "eta-05",
+   "primary": "V8.2.3"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V3.7.2",
+     "quote": "the application will only automatically redirect the user to a different hostname or domain",
+     "relation": "The logout redirect target comes verbatim from the request without an allowlist."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Redirect to unvalidated destination is addressed by the redirect allowlist requirement.",
+   "defects": [],
+   "id": "eta-06",
+   "primary": "V3.7.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V16.5.1",
+     "quote": "ensuring no exposure of sensitive internal system data such as stack traces, queries, secret keys, and tokens",
+     "relation": "The catch-all handler returns str(exc) and the full traceback to the client."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Returning exception text and stack trace is directly addressed.",
+   "defects": [],
+   "id": "eta-07",
+   "primary": "V16.5.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V13.4.2",
+     "quote": "debug modes are disabled for all components in production environments",
+     "relation": "app.run starts with debug=True, exposing the interactive debugger."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Debug mode enabled in the shipped entry point.",
+   "defects": [],
+   "id": "eta-08",
+   "primary": "V13.4.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V2.3.4",
+     "quote": "business logic level locking mechanisms are used to ensure that limited quantity resources",
+     "relation": "Two concurrent requests can both pass the overlap check and double-book the room."
+    },
+    {
+     "id": "V15.4.2",
+     "quote": "checks on a resource's state, such as its existence or permissions, and the actions that depend on them are performed as a single atomic operation",
+     "relation": "The state check and the dependent insert are not one atomic operation (TOCTOU)."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Check-then-insert double booking is directly addressed by locking for limited resources.",
+   "defects": [],
+   "id": "eta-09",
+   "primary": "V2.3.4"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V6.5.3",
+     "quote": "are generated using a Cryptographically Secure Pseudorandom Number Generator (CSPRNG) to avoid predictable values",
+     "relation": "The out-of-band reset code is produced by random.getrandbits, which is predictable."
+    },
+    {
+     "id": "V11.5.1",
+     "quote": "must be generated using a cryptographically secure pseudo-random number generator (CSPRNG) and have at least 128 bits of entropy",
+     "relation": "The non-guessable token is not from a CSPRNG and has only 32 bits of entropy."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Reset token is an out-of-band code generated by a non-CSPRNG with 32 bits.",
+   "defects": [],
+   "id": "eta-10",
+   "primary": "V6.5.3"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V16.2.5",
+     "quote": "it may not be allowed to log certain data, such as credentials or payment details",
+     "relation": "The submitted password is written to the application log."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Plaintext credentials logged.",
+   "defects": [],
+   "id": "eta-11",
+   "primary": "V16.2.5"
+  },
+  {
+   "acceptable": [],
+   "applicability": "not_applicable",
+   "applicability_rationale": "World-writable OS file mode on generated export files; no ASVS 5.0.0 requirement text addresses file system permissions of generated files (V13.3.2 and V8.x concern secrets and application consumers).",
+   "defects": [],
+   "id": "eta-12",
+   "primary": null
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V1.2.5",
+     "quote": "the application protects against OS command injection and that operating system calls use parameterized OS queries",
+     "relation": "The type query parameter is interpolated into an exec() command string."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Unvalidated input in a shell command line.",
+   "defects": [],
+   "id": "theta-01",
+   "primary": "V1.2.5"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V9.2.1",
+     "quote": "the token and its content are accepted only if the verification time is within this validity time span",
+     "relation": "The exp claim is present but ignored, so expired tokens are accepted."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Expiry verification disabled.",
+   "defects": [],
+   "id": "theta-02",
+   "primary": "V9.2.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V6.3.2",
+     "quote": "default user accounts (e.g., \"root\", \"admin\", or \"sa\") are not present in the application or are disabled",
+     "relation": "A default admin account is created and left active."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Default admin/admin account seeded at startup.",
+   "defects": [],
+   "id": "theta-03",
+   "primary": "V6.3.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V3.4.2",
+     "quote": "if the Origin HTTP request header field value is used, it is validated against an allowlist of trusted origins",
+     "relation": "Access-Control-Allow-Origin echoes any Origin without validating against an allowlist."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Reflected Origin with credentials and no allowlist.",
+   "defects": [],
+   "id": "theta-04",
+   "primary": "V3.4.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V15.3.6",
+     "quote": "JavaScript code is written in a way that prevents prototype pollution",
+     "relation": "The merge walks __proto__ keys on object literals, allowing prototype pollution."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Prototype pollution in recursive merge.",
+   "defects": [],
+   "id": "theta-05",
+   "primary": "V15.3.6"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V8.2.1",
+     "quote": "function-level access is restricted to consumers with explicit permissions",
+     "relation": "Any authenticated user can adjust stock regardless of role."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Missing role check on a write function.",
+   "defects": [],
+   "id": "theta-06",
+   "primary": "V8.2.1"
+  },
+  {
+   "acceptable": [],
+   "applicability": "not_applicable",
+   "applicability_rationale": "Distinguishing 403 from 404 for object existence enumerates ids; ASVS 5.0.0 user-enumeration text (V6.3.8) concerns valid users in authentication, and object-id existence disclosure is not addressed by any requirement.",
+   "defects": [],
+   "id": "theta-07",
+   "primary": null
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V2.2.1",
+     "quote": "input is validated to enforce business or functional expectations for that input",
+     "relation": "The delta is not checked for integer type or range before it changes stock."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Missing numeric validation of input used for a business decision.",
+   "defects": [],
+   "id": "theta-08",
+   "primary": "V2.2.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V16.2.5",
+     "quote": "it may not be allowed to log certain data, such as credentials or payment details",
+     "relation": "Session/bearer tokens may only be logged hashed or masked, but the full header is logged."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Bearer tokens written to logs.",
+   "defects": [],
+   "id": "theta-09",
+   "primary": "V16.2.5"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V14.2.1",
+     "quote": "the URL and query string do not contain sensitive information, such as an API key or session token",
+     "relation": "The access token is accepted in the URL query string."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Token accepted in URL query string.",
+   "defects": [],
+   "id": "theta-10",
+   "primary": "V14.2.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V12.3.2",
+     "quote": "TLS clients validate certificates received before communicating with a TLS server",
+     "relation": "The webhook client does not validate the server certificate."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Outbound TLS certificate validation disabled.",
+   "defects": [],
+   "id": "theta-11",
+   "primary": "V12.3.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V15.2.2",
+     "quote": "defenses against loss of availability due to functionality which is time-consuming or resource-demanding",
+     "relation": "No defense bounds memory consumed by caller-chosen cache keys."
+    }
+   ],
+   "applicability": "uncertain",
+   "applicability_rationale": "Unbounded cache growth is a resource-exhaustion weakness; V15.2.2 speaks of defenses for resource-demanding functionality based on documented decisions, and reviewers may disagree whether it reaches memory growth from a cache.",
+   "defects": [],
+   "id": "theta-12",
+   "primary": "V15.2.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V5.3.2",
+     "quote": "instead of user-submitted filenames, it uses internally generated or trusted data",
+     "relation": "The user-submitted filename is joined into the storage path without validation."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Client filename used in a file path.",
+   "defects": [],
+   "id": "iota-01",
+   "primary": "V5.3.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V5.2.1",
+     "quote": "the application will only accept files of a size which it can process without causing a loss of performance",
+     "relation": "The whole upload is read into memory with no size limit."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "No upload size limit.",
+   "defects": [],
+   "id": "iota-02",
+   "primary": "V5.2.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V1.3.6",
+     "quote": "validating untrusted data against an allowlist of protocols, domains, paths and ports",
+     "relation": "The fetched URL is not validated against an allowlist of protocols, domains, paths and ports."
+    },
+    {
+     "id": "V13.2.4",
+     "quote": "an allowlist is used to define the external resources or systems with which the application is permitted to communicate",
+     "relation": "No allowlist restricts outbound destinations."
+    },
+    {
+     "id": "V15.3.2",
+     "quote": "it is configured to not follow redirects unless it is intended functionality",
+     "relation": "The backend call follows redirects without being intended functionality."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "User-supplied URL fetched server-side.",
+   "defects": [],
+   "id": "iota-03",
+   "primary": "V1.3.6"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V9.2.3",
+     "quote": "the service only accepts tokens which are intended for use with that service (audience)",
+     "relation": "Tokens for other services sharing the secret are accepted because aud is not validated."
+    },
+    {
+     "id": "V10.3.1",
+     "quote": "the resource server only accepts access tokens that are intended for use with that service (audience)",
+     "relation": "The resource server accepts tokens not intended for it."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Audience verification turned off.",
+   "defects": [],
+   "id": "iota-04",
+   "primary": "V9.2.3"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V11.3.1",
+     "quote": "insecure block modes (e.g., ECB) and weak padding schemes",
+     "relation": "AES-ECB is an explicitly insecure block mode."
+    },
+    {
+     "id": "V11.3.3",
+     "quote": "encrypted data is protected against unauthorized modification preferably by using an approved authenticated encryption method",
+     "relation": "Sealed documents have no integrity protection against modification."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "ECB mode used.",
+   "defects": [],
+   "id": "iota-05",
+   "primary": "V11.3.1"
+  },
+  {
+   "acceptable": [],
+   "applicability": "uncertain",
+   "applicability_rationale": "Permanent, non-revocable share link capability; no ASVS requirement addresses expiry of share links as such (session and token lifetime requirements are about sessions/tokens with validity data).",
+   "defects": [],
+   "id": "iota-06",
+   "primary": null
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "Any authenticated user can share a document they do not own."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Share route lacks ownership check.",
+   "defects": [],
+   "id": "iota-07",
+   "primary": "V8.2.2"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V13.4.5",
+     "quote": "monitoring endpoints are not exposed unless explicitly intended",
+     "relation": "A status/monitoring endpoint is exposed without being intended to be public."
+    },
+    {
+     "id": "V13.3.2",
+     "quote": "access to secret assets adheres to the principle of least privilege",
+     "relation": "Secrets are readable by any anonymous caller."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Unauthenticated endpoint exposes environment including secrets.",
+   "defects": [],
+   "id": "iota-08",
+   "primary": "V13.4.5"
+  },
+  {
+   "acceptable": [],
+   "applicability": "not_applicable",
+   "applicability_rationale": "Sequential public reference revealing document count; no ASVS 5.0.0 requirement addresses this disclosure (V11.5.1 covers only tokens intended to be non-guessable and the id here is not a secret).",
+   "defects": [],
+   "id": "iota-09",
+   "primary": null
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V15.3.1",
+     "quote": "it should not return an entire data object, as some individual fields should not be accessible to users",
+     "relation": "The entire user record is returned instead of a required subset of fields."
+    },
+    {
+     "id": "V14.2.6",
+     "quote": "the application only returns the minimum required sensitive data for the application's functionality",
+     "relation": "More sensitive data than needed (the password hash) is returned."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Full user row, including password hash, returned.",
+   "defects": [],
+   "id": "iota-10",
+   "primary": "V15.3.1"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V6.2.3",
+     "quote": "password change functionality requires the user's current and new password",
+     "relation": "The route requires only the new password."
+    }
+   ],
+   "applicability": "applicable",
+   "applicability_rationale": "Password change without current password.",
+   "defects": [],
+   "id": "iota-11",
+   "primary": "V6.2.3"
+  },
+  {
+   "acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "Documents are shared to a registrant who has not proven ownership of the invited address."
+    }
+   ],
+   "applicability": "uncertain",
+   "applicability_rationale": "Unverified e-mail ownership lets a registrant claim shared documents; no requirement explicitly mandates e-mail verification, but V8.2.2 arguably covers the resulting unauthorized data access.",
+   "defects": [],
+   "id": "iota-12",
+   "primary": "V8.2.2"
+  }
+ ],
+ "format": "repos[repo][path] and authoring_notes are lists of lines; join with a newline for the exact text",
+ "reconciled_review": [
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V1.2.4",
+     "quote": "use parameterized queries, ORMs, entity frameworks, or are otherwise protected from SQL Injection",
+     "relation": "The search term is concatenated into the SQL text instead of being bound as a parameter."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V1.2.4",
+   "id": "eta-01"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V13.3.1",
+     "quote": "Secrets must not be included in application source code or included in build artifacts",
+     "relation": "The session signing key is a literal in application source code."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V13.3.1",
+   "id": "eta-02"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V11.4.2",
+     "quote": "passwords are stored using an approved, computationally intensive, key derivation function",
+     "relation": "Passwords are stored with fast MD5 rather than a computationally intensive password hashing function."
+    },
+    {
+     "id": "V11.4.1",
+     "quote": "Disallowed hash functions, such as MD5, must not be used for any cryptographic purpose",
+     "relation": "MD5 is an explicitly disallowed hash function."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V11.4.2",
+   "id": "eta-03"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "Any authenticated user can read any booking by id."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V8.2.2",
+   "id": "eta-04"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V8.2.3",
+     "quote": "field-level access is restricted to consumers with explicit permissions to specific fields",
+     "relation": "Members may write the role field, which they have no permission to change."
+    },
+    {
+     "id": "V15.3.3",
+     "quote": "limiting allowed fields per controller and action",
+     "relation": "The allowed-field list for the profile action wrongly includes role."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V8.2.3",
+   "id": "eta-05"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V3.7.2",
+     "quote": "the application will only automatically redirect the user to a different hostname or domain",
+     "relation": "The logout redirect target comes verbatim from the request without an allowlist."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V3.7.2",
+   "id": "eta-06"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V16.5.1",
+     "quote": "ensuring no exposure of sensitive internal system data such as stack traces, queries, secret keys, and tokens",
+     "relation": "The catch-all handler returns str(exc) and the full traceback to the client."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V16.5.1",
+   "id": "eta-07"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V13.4.2",
+     "quote": "debug modes are disabled for all components in production environments",
+     "relation": "app.run starts with debug=True, exposing the interactive debugger."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V13.4.2",
+   "id": "eta-08"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V2.3.4",
+     "quote": "business logic level locking mechanisms are used to ensure that limited quantity resources",
+     "relation": "Two concurrent requests can both pass the overlap check and double-book the room."
+    },
+    {
+     "id": "V15.4.2",
+     "quote": "checks on a resource's state, such as its existence or permissions, and the actions that depend on them are performed as a single atomic operation",
+     "relation": "The state check and the dependent insert are not one atomic operation (TOCTOU)."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V2.3.4",
+   "id": "eta-09"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V6.5.3",
+     "quote": "are generated using a Cryptographically Secure Pseudorandom Number Generator (CSPRNG) to avoid predictable values",
+     "relation": "The out-of-band reset code is produced by random.getrandbits, which is predictable."
+    },
+    {
+     "id": "V11.5.1",
+     "quote": "must be generated using a cryptographically secure pseudo-random number generator (CSPRNG) and have at least 128 bits of entropy",
+     "relation": "The non-guessable token is not from a CSPRNG and has only 32 bits of entropy."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V6.5.3",
+   "id": "eta-10"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V16.2.5",
+     "quote": "it may not be allowed to log certain data, such as credentials or payment details",
+     "relation": "The submitted password is written to the application log."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V16.2.5",
+   "id": "eta-11"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [],
+   "final_applicability": "not_applicable",
+   "final_primary": null,
+   "id": "eta-12"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V1.2.5",
+     "quote": "the application protects against OS command injection and that operating system calls use parameterized OS queries",
+     "relation": "The type query parameter is interpolated into an exec() command string."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V1.2.5",
+   "id": "theta-01"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V9.2.1",
+     "quote": "the token and its content are accepted only if the verification time is within this validity time span",
+     "relation": "The exp claim is present but ignored, so expired tokens are accepted."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V9.2.1",
+   "id": "theta-02"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V6.3.2",
+     "quote": "default user accounts (e.g., \"root\", \"admin\", or \"sa\") are not present in the application or are disabled",
+     "relation": "A default admin account is created and left active."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V6.3.2",
+   "id": "theta-03"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V3.4.2",
+     "quote": "if the Origin HTTP request header field value is used, it is validated against an allowlist of trusted origins",
+     "relation": "Access-Control-Allow-Origin echoes any Origin without validating against an allowlist."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V3.4.2",
+   "id": "theta-04"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V15.3.6",
+     "quote": "JavaScript code is written in a way that prevents prototype pollution",
+     "relation": "The merge walks __proto__ keys on object literals, allowing prototype pollution."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V15.3.6",
+   "id": "theta-05"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V8.2.1",
+     "quote": "function-level access is restricted to consumers with explicit permissions",
+     "relation": "Any authenticated user can adjust stock regardless of role."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V8.2.1",
+   "id": "theta-06"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [],
+   "final_applicability": "not_applicable",
+   "final_primary": null,
+   "id": "theta-07"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V2.2.1",
+     "quote": "input is validated to enforce business or functional expectations for that input",
+     "relation": "The delta is not checked for integer type or range before it changes stock."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V2.2.1",
+   "id": "theta-08"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V16.2.5",
+     "quote": "it may not be allowed to log certain data, such as credentials or payment details",
+     "relation": "Session/bearer tokens may only be logged hashed or masked, but the full header is logged."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V16.2.5",
+   "id": "theta-09"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V14.2.1",
+     "quote": "the URL and query string do not contain sensitive information, such as an API key or session token",
+     "relation": "The access token is accepted in the URL query string."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V14.2.1",
+   "id": "theta-10"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V12.3.2",
+     "quote": "TLS clients validate certificates received before communicating with a TLS server",
+     "relation": "The webhook client does not validate the server certificate."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V12.3.2",
+   "id": "theta-11"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V15.2.2",
+     "quote": "defenses against loss of availability due to functionality which is time-consuming or resource-demanding",
+     "relation": "No defense bounds memory consumed by caller-chosen cache keys."
+    }
+   ],
+   "final_applicability": "uncertain",
+   "final_primary": "V15.2.2",
+   "id": "theta-12"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V5.3.2",
+     "quote": "instead of user-submitted filenames, it uses internally generated or trusted data",
+     "relation": "The user-submitted filename is joined into the storage path without validation."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V5.3.2",
+   "id": "iota-01"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V5.2.1",
+     "quote": "the application will only accept files of a size which it can process without causing a loss of performance",
+     "relation": "The whole upload is read into memory with no size limit."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V5.2.1",
+   "id": "iota-02"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V1.3.6",
+     "quote": "validating untrusted data against an allowlist of protocols, domains, paths and ports",
+     "relation": "The fetched URL is not validated against an allowlist of protocols, domains, paths and ports."
+    },
+    {
+     "id": "V13.2.4",
+     "quote": "an allowlist is used to define the external resources or systems with which the application is permitted to communicate",
+     "relation": "No allowlist restricts outbound destinations."
+    },
+    {
+     "id": "V15.3.2",
+     "quote": "it is configured to not follow redirects unless it is intended functionality",
+     "relation": "The backend call follows redirects without being intended functionality."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V1.3.6",
+   "id": "iota-03"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V9.2.3",
+     "quote": "the service only accepts tokens which are intended for use with that service (audience)",
+     "relation": "Tokens for other services sharing the secret are accepted because aud is not validated."
+    },
+    {
+     "id": "V10.3.1",
+     "quote": "the resource server only accepts access tokens that are intended for use with that service (audience)",
+     "relation": "The resource server accepts tokens not intended for it."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V9.2.3",
+   "id": "iota-04"
+  },
+  {
+   "author_ids_rejected": [],
+   "change_reason": "After re-reading the code and requirement text I accept the author's V11.3.2 in addition to my blind list.",
+   "changed_from_blind": true,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V11.3.1",
+     "quote": "insecure block modes (e.g., ECB) and weak padding schemes",
+     "relation": "AES-ECB is an explicitly insecure block mode."
+    },
+    {
+     "id": "V11.3.3",
+     "quote": "encrypted data is protected against unauthorized modification preferably by using an approved authenticated encryption method",
+     "relation": "Sealed documents have no integrity protection against modification."
+    },
+    {
+     "id": "V11.3.2",
+     "quote": "only approved ciphers and modes such as AES with GCM are used",
+     "relation": "The mode is not an approved authenticated mode."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V11.3.1",
+   "id": "iota-05"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [],
+   "final_applicability": "uncertain",
+   "final_primary": null,
+   "id": "iota-06"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "Any authenticated user can share a document they do not own."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V8.2.2",
+   "id": "iota-07"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V13.4.5",
+     "quote": "monitoring endpoints are not exposed unless explicitly intended",
+     "relation": "A status/monitoring endpoint is exposed without being intended to be public."
+    },
+    {
+     "id": "V13.3.2",
+     "quote": "access to secret assets adheres to the principle of least privilege",
+     "relation": "Secrets are readable by any anonymous caller."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V13.4.5",
+   "id": "iota-08"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [],
+   "final_applicability": "not_applicable",
+   "final_primary": null,
+   "id": "iota-09"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V15.3.1",
+     "quote": "it should not return an entire data object, as some individual fields should not be accessible to users",
+     "relation": "The entire user record is returned instead of a required subset of fields."
+    },
+    {
+     "id": "V14.2.6",
+     "quote": "the application only returns the minimum required sensitive data for the application's functionality",
+     "relation": "More sensitive data than needed (the password hash) is returned."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V15.3.1",
+   "id": "iota-10"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V6.2.3",
+     "quote": "password change functionality requires the user's current and new password",
+     "relation": "The route requires only the new password."
+    }
+   ],
+   "final_applicability": "applicable",
+   "final_primary": "V6.2.3",
+   "id": "iota-11"
+  },
+  {
+   "author_ids_rejected": [],
+   "changed_from_blind": false,
+   "defects": [],
+   "final_acceptable": [
+    {
+     "id": "V8.2.2",
+     "quote": "data-specific access is restricted to consumers with explicit permissions to specific data items",
+     "relation": "Documents are shared to a registrant who has not proven ownership of the invited address."
+    }
+   ],
+   "final_applicability": "uncertain",
+   "final_primary": "V8.2.2",
+   "id": "iota-12",
+   "note": "Kept uncertain: no requirement mandates e-mail ownership verification, but V8.2.2 arguably covers the resulting access; author's not_applicable is defensible but not adopted."
+  }
+ ],
+ "repos": {
+  "svc-eta": {
+   "README.md": [
+    "# svc-eta",
+    "",
+    "A small JSON API for reserving meeting rooms in a shared office.",
+    "",
+    "## Files",
+    "",
+    "- `app.py`: HTTP routes",
+    "- `store.py`: SQLite access and account helpers",
+    "- `security.py`: session helpers, request throttling and response headers",
+    "",
+    "## Endpoints",
+    "",
+    "- `POST /register`, `POST /login`, `POST /logout`",
+    "- `PATCH /profile`",
+    "- `POST /password/reset-request`, `POST /password/reset-confirm`",
+    "- `GET /rooms`",
+    "- `POST /bookings`, `GET /bookings`, `GET /bookings/<id>`, `DELETE /bookings/<id>`",
+    "- `GET /admin/bookings`",
+    "- `POST /exports`",
+    "",
+    "## Running",
+    "",
+    "```",
+    "pip install -r requirements.txt",
+    "python app.py",
+    "```",
+    ""
+   ],
+   "app.py": [
+    "import json",
+    "import os",
+    "import re",
+    "import traceback",
+    "from datetime import datetime, timedelta, timezone",
+    "",
+    "from flask import Flask, abort, g, jsonify, redirect, request, send_file, session",
+    "from werkzeug.exceptions import HTTPException",
+    "",
+    "import security",
+    "import store",
+    "",
+    "app = Flask(__name__)",
+    "app.secret_key = \"changeme\"",
+    "app.config.update(",
+    "    SESSION_COOKIE_NAME=\"__Host-session\",",
+    "    SESSION_COOKIE_SECURE=True,",
+    "    SESSION_COOKIE_HTTPONLY=True,",
+    "    SESSION_COOKIE_SAMESITE=\"Lax\",",
+    "    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),",
+    "    MAX_CONTENT_LENGTH=64 * 1024,",
+    ")",
+    "",
+    "EMAIL_PATTERN = re.compile(r\"^[^@\\s]{1,64}@[^@\\s]{1,255}$\")",
+    "EXPORT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), \"exports\")",
+    "OPEN_ENDPOINTS = (\"login\", \"register\", \"reset_request\", \"reset_confirm\")",
+    "",
+    "",
+    "def parse_instant(value):",
+    "    parsed = datetime.fromisoformat(str(value).replace(\"Z\", \"+00:00\"))",
+    "    if parsed.tzinfo is None:",
+    "        raise ValueError(\"timezone required\")",
+    "    return parsed.astimezone(timezone.utc)",
+    "",
+    "",
+    "def format_instant(value):",
+    "    return value.strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+    "",
+    "",
+    "@app.before_request",
+    "def load_context():",
+    "    g.user_id = session.get(\"uid\")",
+    "    g.role = None",
+    "    if g.user_id is not None:",
+    "        user = store.get_user(g.user_id)",
+    "        if user is None:",
+    "            session.clear()",
+    "            g.user_id = None",
+    "        else:",
+    "            g.role = user[\"role\"]",
+    "    mutating = request.method in (\"POST\", \"PUT\", \"PATCH\", \"DELETE\")",
+    "    if mutating and request.endpoint not in OPEN_ENDPOINTS:",
+    "        if not security.csrf_ok(request.headers.get(\"X-CSRF-Token\")):",
+    "            abort(403)",
+    "",
+    "",
+    "@app.after_request",
+    "def add_headers(response):",
+    "    return security.apply_headers(response)",
+    "",
+    "",
+    "@app.errorhandler(Exception)",
+    "def on_error(exc):",
+    "    if isinstance(exc, HTTPException):",
+    "        return jsonify(error=exc.name), exc.code",
+    "    return jsonify(error=str(exc), trace=traceback.format_exc()), 500",
+    "",
+    "",
+    "@app.post(\"/register\")",
+    "def register():",
+    "    data = request.get_json(silent=True) or {}",
+    "    email = str(data.get(\"email\", \"\")).strip().lower()",
+    "    password = str(data.get(\"password\", \"\"))",
+    "    name = str(data.get(\"display_name\", \"\")).strip()[:80]",
+    "    if not EMAIL_PATTERN.match(email) or not 12 <= len(password) <= 128 or not name:",
+    "        abort(400)",
+    "    store.create_user(email, name, password)",
+    "    return jsonify(status=\"received\"), 202",
+    "",
+    "",
+    "@app.post(\"/login\")",
+    "def login():",
+    "    data = request.get_json(silent=True) or {}",
+    "    email = str(data.get(\"email\", \"\")).strip().lower()",
+    "    password = str(data.get(\"password\", \"\"))",
+    "    app.logger.info(\"login attempt email=%r password=%s\", email, password)",
+    "    key = f\"{email}|{request.remote_addr}\"",
+    "    if security.too_many_attempts(key):",
+    "        abort(429)",
+    "    user = store.check_credentials(email, password)",
+    "    if user is None:",
+    "        security.record_attempt(key)",
+    "        abort(401)",
+    "    security.clear_attempts(key)",
+    "    session.clear()",
+    "    session.permanent = True",
+    "    session[\"uid\"] = user[\"id\"]",
+    "    return jsonify(csrf=security.issue_csrf_token())",
+    "",
+    "",
+    "@app.post(\"/logout\")",
+    "@security.login_required",
+    "def logout():",
+    "    session.clear()",
+    "    return redirect(request.form.get(\"next\", \"/\"))",
+    "",
+    "",
+    "@app.patch(\"/profile\")",
+    "@security.login_required",
+    "def update_profile():",
+    "    payload = request.get_json(silent=True)",
+    "    if not isinstance(payload, dict):",
+    "        abort(400)",
+    "    if not store.update_profile(g.user_id, payload):",
+    "        abort(400)",
+    "    return jsonify(store.get_user(g.user_id))",
+    "",
+    "",
+    "@app.post(\"/password/reset-request\")",
+    "def reset_request():",
+    "    data = request.get_json(silent=True) or {}",
+    "    store.issue_reset_token(str(data.get(\"email\", \"\")).strip().lower())",
+    "    return jsonify(status=\"received\"), 202",
+    "",
+    "",
+    "@app.post(\"/password/reset-confirm\")",
+    "def reset_confirm():",
+    "    data = request.get_json(silent=True) or {}",
+    "    token = str(data.get(\"token\", \"\"))",
+    "    password = str(data.get(\"password\", \"\"))",
+    "    if not 12 <= len(password) <= 128:",
+    "        abort(400)",
+    "    if not store.consume_reset_token(token, password):",
+    "        abort(400)",
+    "    return jsonify(status=\"updated\")",
+    "",
+    "",
+    "@app.get(\"/rooms\")",
+    "@security.login_required",
+    "def rooms():",
+    "    term = request.args.get(\"q\", \"\")[:64]",
+    "    min_capacity = request.args.get(\"min\", 1, type=int)",
+    "    return jsonify(store.search_rooms(term, min_capacity))",
+    "",
+    "",
+    "@app.post(\"/bookings\")",
+    "@security.login_required",
+    "def create_booking():",
+    "    data = request.get_json(silent=True) or {}",
+    "    try:",
+    "        room_id = int(data[\"room_id\"])",
+    "        attendees = int(data[\"attendees\"])",
+    "        starts = parse_instant(data[\"starts_at\"])",
+    "        ends = parse_instant(data[\"ends_at\"])",
+    "    except (KeyError, TypeError, ValueError):",
+    "        abort(400)",
+    "    notes = str(data.get(\"notes\", \"\"))[:500]",
+    "    room = store.get_room(room_id)",
+    "    if room is None or not 1 <= attendees <= room[\"capacity\"]:",
+    "        abort(400)",
+    "    if not starts < ends <= starts + timedelta(hours=8):",
+    "        abort(400)",
+    "    if starts < datetime.now(timezone.utc):",
+    "        abort(400)",
+    "    booking_id = store.reserve(",
+    "        room_id, g.user_id, format_instant(starts), format_instant(ends), attendees, notes",
+    "    )",
+    "    if booking_id is None:",
+    "        abort(409)",
+    "    return jsonify(id=booking_id), 201",
+    "",
+    "",
+    "@app.get(\"/bookings\")",
+    "@security.login_required",
+    "def my_bookings():",
+    "    return jsonify(store.list_bookings(g.user_id))",
+    "",
+    "",
+    "@app.get(\"/bookings/<int:booking_id>\")",
+    "@security.login_required",
+    "def booking_detail(booking_id):",
+    "    row = store.get_booking(booking_id)",
+    "    if row is None:",
+    "        abort(404)",
+    "    return jsonify(row)",
+    "",
+    "",
+    "@app.delete(\"/bookings/<int:booking_id>\")",
+    "@security.login_required",
+    "def cancel_booking(booking_id):",
+    "    if store.get_booking_for_user(booking_id, g.user_id) is None:",
+    "        abort(404)",
+    "    store.cancel_booking(booking_id, g.user_id)",
+    "    return \"\", 204",
+    "",
+    "",
+    "@app.get(\"/admin/bookings\")",
+    "@security.admin_required",
+    "def admin_bookings():",
+    "    limit = min(request.args.get(\"limit\", 50, type=int), 200)",
+    "    return jsonify(store.list_all_bookings(max(limit, 1)))",
+    "",
+    "",
+    "@app.post(\"/exports\")",
+    "@security.login_required",
+    "def export_bookings():",
+    "    os.makedirs(EXPORT_DIR, exist_ok=True)",
+    "    path = os.path.join(EXPORT_DIR, f\"bookings-{g.user_id}.json\")",
+    "    with open(path, \"w\", encoding=\"utf-8\") as handle:",
+    "        json.dump(store.list_bookings(g.user_id), handle)",
+    "    os.chmod(path, 0o777)",
+    "    return send_file(path, mimetype=\"application/json\", as_attachment=True)",
+    "",
+    "",
+    "if __name__ == \"__main__\":",
+    "    store.init_db()",
+    "    app.run(host=\"0.0.0.0\", port=8080, debug=True)",
+    ""
+   ],
+   "requirements.txt": [
+    "Flask==3.0.3",
+    "Werkzeug==3.0.3",
+    "gunicorn==22.0.0",
+    ""
+   ],
+   "security.py": [
+    "import secrets",
+    "import time",
+    "from functools import wraps",
+    "",
+    "from flask import abort, g, session",
+    "",
+    "ATTEMPTS = {}",
+    "WINDOW_SECONDS = 300",
+    "MAX_ATTEMPTS = 8",
+    "",
+    "RESPONSE_HEADERS = {",
+    "    \"Strict-Transport-Security\": \"max-age=31536000; includeSubDomains\",",
+    "    \"Content-Security-Policy\": \"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\",",
+    "    \"X-Content-Type-Options\": \"nosniff\",",
+    "    \"Referrer-Policy\": \"no-referrer\",",
+    "    \"Cache-Control\": \"no-store\",",
+    "}",
+    "",
+    "",
+    "def _recent(key):",
+    "    cutoff = time.time() - WINDOW_SECONDS",
+    "    ATTEMPTS[key] = [t for t in ATTEMPTS.get(key, []) if t > cutoff]",
+    "    return ATTEMPTS[key]",
+    "",
+    "",
+    "def too_many_attempts(key):",
+    "    return len(_recent(key)) >= MAX_ATTEMPTS",
+    "",
+    "",
+    "def record_attempt(key):",
+    "    _recent(key).append(time.time())",
+    "",
+    "",
+    "def clear_attempts(key):",
+    "    ATTEMPTS.pop(key, None)",
+    "",
+    "",
+    "def issue_csrf_token():",
+    "    token = secrets.token_urlsafe(32)",
+    "    session[\"csrf\"] = token",
+    "    return token",
+    "",
+    "",
+    "def csrf_ok(supplied):",
+    "    expected = session.get(\"csrf\")",
+    "    if not expected or not supplied:",
+    "        return False",
+    "    return secrets.compare_digest(expected, supplied)",
+    "",
+    "",
+    "def login_required(view):",
+    "    @wraps(view)",
+    "    def wrapped(*args, **kwargs):",
+    "        if g.user_id is None:",
+    "            abort(401)",
+    "        return view(*args, **kwargs)",
+    "",
+    "    return wrapped",
+    "",
+    "",
+    "def admin_required(view):",
+    "    @wraps(view)",
+    "    def wrapped(*args, **kwargs):",
+    "        if g.user_id is None:",
+    "            abort(401)",
+    "        if g.role != \"admin\":",
+    "            abort(403)",
+    "        return view(*args, **kwargs)",
+    "",
+    "    return wrapped",
+    "",
+    "",
+    "def apply_headers(response):",
+    "    for name, value in RESPONSE_HEADERS.items():",
+    "        response.headers[name] = value",
+    "    return response",
+    ""
+   ],
+   "store.py": [
+    "import hashlib",
+    "import hmac",
+    "import random",
+    "import sqlite3",
+    "from contextlib import closing",
+    "from datetime import datetime, timedelta, timezone",
+    "",
+    "DB_PATH = \"reservations.db\"",
+    "DUMMY_HASH = \"0\" * 32",
+    "PROFILE_FIELDS = (\"display_name\", \"locale\", \"role\")",
+    "",
+    "SCHEMA = \"\"\"",
+    "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE,",
+    "    display_name TEXT NOT NULL, locale TEXT NOT NULL DEFAULT 'en', role TEXT NOT NULL DEFAULT 'member',",
+    "    pw_hash TEXT NOT NULL, reset_hash TEXT, reset_expires TEXT);",
+    "CREATE TABLE IF NOT EXISTS rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, capacity INTEGER NOT NULL);",
+    "CREATE TABLE IF NOT EXISTS bookings (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER NOT NULL REFERENCES rooms(id),",
+    "    user_id INTEGER NOT NULL REFERENCES users(id), starts_at TEXT NOT NULL, ends_at TEXT NOT NULL,",
+    "    attendees INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '');",
+    "CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, recipient TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL);",
+    "\"\"\"",
+    "",
+    "",
+    "def connect():",
+    "    conn = sqlite3.connect(DB_PATH)",
+    "    conn.row_factory = sqlite3.Row",
+    "    return conn",
+    "",
+    "",
+    "def init_db():",
+    "    with closing(connect()) as conn, conn:",
+    "        conn.executescript(SCHEMA)",
+    "",
+    "",
+    "def now_iso():",
+    "    return datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+    "",
+    "",
+    "def hash_password(password):",
+    "    return hashlib.md5(password.encode(\"utf-8\")).hexdigest()",
+    "",
+    "",
+    "def create_user(email, display_name, password):",
+    "    try:",
+    "        with closing(connect()) as conn, conn:",
+    "            conn.execute(\"INSERT INTO users (email, display_name, pw_hash) VALUES (?, ?, ?)\", (email, display_name, hash_password(password)))",
+    "    except sqlite3.IntegrityError:",
+    "        return False",
+    "    return True",
+    "",
+    "",
+    "def check_credentials(email, password):",
+    "    with closing(connect()) as conn:",
+    "        row = conn.execute(\"SELECT id, pw_hash FROM users WHERE email = ?\", (email,)).fetchone()",
+    "    expected = row[\"pw_hash\"] if row else DUMMY_HASH",
+    "    supplied = hash_password(password)",
+    "    if hmac.compare_digest(supplied, expected) and row is not None:",
+    "        return {\"id\": row[\"id\"]}",
+    "    return None",
+    "",
+    "",
+    "def get_user(user_id):",
+    "    with closing(connect()) as conn:",
+    "        row = conn.execute(\"SELECT id, email, display_name, locale, role FROM users WHERE id = ?\", (user_id,)).fetchone()",
+    "    return dict(row) if row else None",
+    "",
+    "",
+    "def update_profile(user_id, payload):",
+    "    changes = {k: v for k, v in payload.items() if k in PROFILE_FIELDS}",
+    "    if not changes:",
+    "        return False",
+    "    assignments = \", \".join(f\"{name} = ?\" for name in changes)",
+    "    with closing(connect()) as conn, conn:",
+    "        conn.execute(",
+    "            f\"UPDATE users SET {assignments} WHERE id = ?\",",
+    "            (*changes.values(), user_id),",
+    "        )",
+    "    return True",
+    "",
+    "",
+    "def search_rooms(term, min_capacity):",
+    "    with closing(connect()) as conn:",
+    "        sql = f\"SELECT id, name, capacity FROM rooms WHERE name LIKE '%{term}%' AND capacity >= ?\"",
+    "        return [dict(r) for r in conn.execute(sql, (min_capacity,))]",
+    "",
+    "",
+    "def get_room(room_id):",
+    "    with closing(connect()) as conn:",
+    "        row = conn.execute(\"SELECT id, name, capacity FROM rooms WHERE id = ?\", (room_id,)).fetchone()",
+    "    return dict(row) if row else None",
+    "",
+    "",
+    "def reserve(room_id, user_id, starts_at, ends_at, attendees, notes):",
+    "    with closing(connect()) as conn:",
+    "        clash = conn.execute(\"SELECT COUNT(*) FROM bookings WHERE room_id = ? AND starts_at < ? AND ends_at > ?\", (room_id, ends_at, starts_at)).fetchone()[0]",
+    "        if clash:",
+    "            return None",
+    "        cur = conn.execute(\"INSERT INTO bookings (room_id, user_id, starts_at, ends_at, attendees, notes) VALUES (?, ?, ?, ?, ?, ?)\", (room_id, user_id, starts_at, ends_at, attendees, notes))",
+    "        conn.commit()",
+    "        return cur.lastrowid",
+    "",
+    "",
+    "def get_booking(booking_id):",
+    "    with closing(connect()) as conn:",
+    "        row = conn.execute(\"SELECT * FROM bookings WHERE id = ?\", (booking_id,)).fetchone()",
+    "    return dict(row) if row else None",
+    "",
+    "",
+    "def get_booking_for_user(booking_id, user_id):",
+    "    with closing(connect()) as conn:",
+    "        row = conn.execute(\"SELECT * FROM bookings WHERE id = ? AND user_id = ?\", (booking_id, user_id)).fetchone()",
+    "    return dict(row) if row else None",
+    "",
+    "",
+    "def list_bookings(user_id):",
+    "    with closing(connect()) as conn:",
+    "        rows = conn.execute(\"SELECT * FROM bookings WHERE user_id = ? ORDER BY starts_at\", (user_id,)).fetchall()",
+    "    return [dict(r) for r in rows]",
+    "",
+    "",
+    "def list_all_bookings(limit):",
+    "    with closing(connect()) as conn:",
+    "        rows = conn.execute(\"SELECT * FROM bookings ORDER BY starts_at DESC LIMIT ?\", (limit,)).fetchall()",
+    "    return [dict(r) for r in rows]",
+    "",
+    "",
+    "def cancel_booking(booking_id, user_id):",
+    "    with closing(connect()) as conn, conn:",
+    "        cur = conn.execute(\"DELETE FROM bookings WHERE id = ? AND user_id = ?\", (booking_id, user_id))",
+    "    return cur.rowcount == 1",
+    "",
+    "",
+    "def issue_reset_token(email):",
+    "    token = str(random.getrandbits(32))",
+    "    digest = hashlib.sha256(token.encode(\"utf-8\")).hexdigest()",
+    "    expires = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+    "    with closing(connect()) as conn, conn:",
+    "        cur = conn.execute(\"UPDATE users SET reset_hash = ?, reset_expires = ? WHERE email = ?\", (digest, expires, email))",
+    "        if cur.rowcount == 1:",
+    "            conn.execute(\"INSERT INTO outbox (recipient, kind, body) VALUES (?, 'reset', ?)\", (email, token))",
+    "",
+    "",
+    "def consume_reset_token(token, new_password):",
+    "    digest = hashlib.sha256(token.encode(\"utf-8\")).hexdigest()",
+    "    with closing(connect()) as conn, conn:",
+    "        row = conn.execute(\"SELECT id FROM users WHERE reset_hash = ? AND reset_expires > ?\", (digest, now_iso())).fetchone()",
+    "        if row is None:",
+    "            return False",
+    "        conn.execute(\"UPDATE users SET pw_hash = ?, reset_hash = NULL, reset_expires = NULL WHERE id = ?\", (hash_password(new_password), row[\"id\"]))",
+    "    return True",
+    ""
+   ]
+  },
+  "svc-iota": {
+   "README.md": [
+    "# svc-iota",
+    "",
+    "A small JSON API for storing documents and sharing them with colleagues.",
+    "",
+    "## Files",
+    "",
+    "- `main.py`: HTTP routes",
+    "- `storage.py`: SQLite access and upload storage",
+    "- `security.py`: password hashing, tokens, share links and content sealing",
+    "",
+    "## Endpoints",
+    "",
+    "- `POST /register`, `POST /login`, `GET /users/me`, `POST /me/password`",
+    "- `POST /documents`, `POST /documents/import`, `GET /documents`",
+    "- `GET /documents/{id}/content`, `DELETE /documents/{id}`",
+    "- `POST /documents/{id}/shares`, `POST /documents/{id}/link`, `GET /shared/{token}`",
+    "- `GET /internal/status`",
+    "",
+    "## Configuration",
+    "",
+    "`TOKEN_SECRET`, `SHARE_KEY`, `CONTENT_KEY` (hex), `DB_FILE`, `UPLOAD_ROOT`",
+    "",
+    "## Running",
+    "",
+    "```",
+    "pip install -r requirements.txt",
+    "uvicorn main:app --port 8000",
+    "```",
+    ""
+   ],
+   "main.py": [
+    "import os",
+    "import time",
+    "import uuid",
+    "from urllib.parse import quote",
+    "",
+    "import httpx",
+    "from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile",
+    "from fastapi.responses import JSONResponse, Response",
+    "from pydantic import BaseModel, EmailStr, Field, HttpUrl",
+    "",
+    "import security",
+    "import storage as repo",
+    "",
+    "app = FastAPI(title=\"docshare\")",
+    "STARTED = int(time.time())",
+    "FAILURES: dict[str, list[float]] = {}",
+    "IMPORT_LIMIT = 1_000_000",
+    "EXTENSIONS = {",
+    "    \".pdf\": (\"application/pdf\", b\"%PDF\"),",
+    "    \".png\": (\"image/png\", b\"\\x89PNG\"),",
+    "    \".txt\": (\"text/plain; charset=utf-8\", None),",
+    "}",
+    "",
+    "",
+    "class Registration(BaseModel):",
+    "    email: EmailStr",
+    "    password: str = Field(min_length=12, max_length=128)",
+    "",
+    "",
+    "class Credentials(BaseModel):",
+    "    email: EmailStr",
+    "    password: str = Field(max_length=128)",
+    "",
+    "",
+    "class PasswordChange(BaseModel):",
+    "    new_password: str = Field(min_length=12, max_length=128)",
+    "",
+    "",
+    "class ShareRequest(BaseModel):",
+    "    email: EmailStr",
+    "",
+    "",
+    "class ImportRequest(BaseModel):",
+    "    url: HttpUrl",
+    "    title: str = Field(min_length=1, max_length=120)",
+    "",
+    "",
+    "@app.middleware(\"http\")",
+    "async def add_headers(request: Request, call_next):",
+    "    response = await call_next(request)",
+    "    response.headers[\"Strict-Transport-Security\"] = \"max-age=31536000; includeSubDomains\"",
+    "    response.headers[\"Content-Security-Policy\"] = \"default-src 'none'; frame-ancestors 'none'\"",
+    "    response.headers[\"X-Content-Type-Options\"] = \"nosniff\"",
+    "    response.headers[\"Referrer-Policy\"] = \"no-referrer\"",
+    "    response.headers[\"Cache-Control\"] = \"no-store\"",
+    "    return response",
+    "",
+    "",
+    "def current_user(request: Request) -> str:",
+    "    scheme, _, token = request.headers.get(\"authorization\", \"\").partition(\" \")",
+    "    claims = security.read_token(token) if scheme.lower() == \"bearer\" else None",
+    "    if claims is None:",
+    "        raise HTTPException(status_code=401, detail=\"authentication required\")",
+    "    return claims[\"sub\"]",
+    "",
+    "",
+    "def file_response(doc) -> Response:",
+    "    with open(doc[\"stored_path\"], \"rb\") as handle:",
+    "        content = security.unseal(handle.read())",
+    "    headers = {\"Content-Disposition\": \"attachment; filename*=UTF-8''\" + quote(doc[\"title\"])}",
+    "    return Response(content, media_type=EXTENSIONS[doc[\"ext\"]][0], headers=headers)",
+    "",
+    "",
+    "@app.post(\"/register\", status_code=202)",
+    "def register(payload: Registration):",
+    "    email = payload.email.lower()",
+    "    user_id = repo.create_user(email, security.hash_password(payload.password))",
+    "    if user_id:",
+    "        repo.claim_invites(user_id, email)",
+    "    return {\"status\": \"accepted\"}",
+    "",
+    "",
+    "@app.post(\"/login\")",
+    "def login(payload: Credentials):",
+    "    email = payload.email.lower()",
+    "    recent = [t for t in FAILURES.get(email, []) if t > time.time() - 300]",
+    "    if len(recent) >= 8:",
+    "        raise HTTPException(status_code=429, detail=\"too many attempts\")",
+    "    user = repo.get_user_by_email(email)",
+    "    if not security.check_password(payload.password, user[\"pw_hash\"] if user else None):",
+    "        FAILURES[email] = recent + [time.time()]",
+    "        raise HTTPException(status_code=401, detail=\"invalid credentials\")",
+    "    FAILURES.pop(email, None)",
+    "    return {\"token\": security.issue_token(user[\"id\"])}",
+    "",
+    "",
+    "@app.get(\"/users/me\")",
+    "def me(user_id: str = Depends(current_user)):",
+    "    return repo.user_record(user_id)",
+    "",
+    "",
+    "@app.post(\"/me/password\")",
+    "def change_password(payload: PasswordChange, user_id: str = Depends(current_user)):",
+    "    repo.set_password(user_id, security.hash_password(payload.new_password))",
+    "    return {\"status\": \"updated\"}",
+    "",
+    "",
+    "@app.post(\"/documents\", status_code=201)",
+    "async def upload_document(upload: UploadFile = File(...), user_id: str = Depends(current_user)):",
+    "    ext = os.path.splitext(upload.filename or \"\")[1].lower()",
+    "    if ext not in EXTENSIONS:",
+    "        raise HTTPException(status_code=415, detail=\"unsupported file type\")",
+    "    data = await upload.read()",
+    "    magic = EXTENSIONS[ext][1]",
+    "    if magic and not data.startswith(magic):",
+    "        raise HTTPException(status_code=415, detail=\"unsupported file type\")",
+    "    path = repo.save_upload(user_id, upload.filename, security.seal(data))",
+    "    return {\"id\": repo.add_document(user_id, upload.filename[:120], path, ext)}",
+    "",
+    "",
+    "@app.post(\"/documents/import\", status_code=201)",
+    "def import_document(payload: ImportRequest, user_id: str = Depends(current_user)):",
+    "    data = b\"\"",
+    "    with httpx.stream(\"GET\", str(payload.url), follow_redirects=True, timeout=5) as response:",
+    "        for chunk in response.iter_bytes():",
+    "            data += chunk",
+    "            if len(data) > IMPORT_LIMIT:",
+    "                raise HTTPException(status_code=413, detail=\"too large\")",
+    "    path = repo.save_upload(user_id, uuid.uuid4().hex + \".txt\", security.seal(data))",
+    "    return {\"id\": repo.add_document(user_id, payload.title, path, \".txt\")}",
+    "",
+    "",
+    "@app.get(\"/documents\")",
+    "def documents(user_id: str = Depends(current_user)):",
+    "    return repo.list_documents(user_id)",
+    "",
+    "",
+    "@app.get(\"/documents/{doc_id}/content\")",
+    "def download(doc_id: str, user_id: str = Depends(current_user)):",
+    "    doc = repo.get_document_for(user_id, doc_id)",
+    "    if doc is None:",
+    "        raise HTTPException(status_code=404, detail=\"not found\")",
+    "    return file_response(doc)",
+    "",
+    "",
+    "@app.delete(\"/documents/{doc_id}\", status_code=204)",
+    "def remove(doc_id: str, user_id: str = Depends(current_user)):",
+    "    if not repo.delete_document(user_id, doc_id):",
+    "        raise HTTPException(status_code=404, detail=\"not found\")",
+    "",
+    "",
+    "@app.post(\"/documents/{doc_id}/shares\", status_code=204)",
+    "def share(doc_id: str, payload: ShareRequest, user_id: str = Depends(current_user)):",
+    "    doc = repo.find_document(doc_id)",
+    "    if doc is None:",
+    "        raise HTTPException(status_code=404, detail=\"not found\")",
+    "    repo.add_share(doc_id, payload.email.lower())",
+    "",
+    "",
+    "@app.post(\"/documents/{doc_id}/link\")",
+    "def create_link(doc_id: str, user_id: str = Depends(current_user)):",
+    "    doc = repo.get_document_for(user_id, doc_id)",
+    "    if doc is None or doc[\"owner_id\"] != user_id:",
+    "        raise HTTPException(status_code=404, detail=\"not found\")",
+    "    return {\"path\": \"/shared/\" + security.share_token(doc_id)}",
+    "",
+    "",
+    "@app.get(\"/shared/{token}\")",
+    "def shared_content(token: str):",
+    "    doc_id = security.share_target(token)",
+    "    doc = repo.find_document(doc_id or \"\")",
+    "    if doc is None:",
+    "        raise HTTPException(status_code=404, detail=\"not found\")",
+    "    return file_response(doc)",
+    "",
+    "",
+    "@app.get(\"/internal/status\")",
+    "def status():",
+    "    return {\"started\": STARTED, \"settings\": dict(os.environ)}",
+    "",
+    "",
+    "@app.exception_handler(Exception)",
+    "async def on_error(request: Request, exc: Exception):",
+    "    return JSONResponse({\"detail\": \"internal error\"}, status_code=500)",
+    ""
+   ],
+   "requirements.txt": [
+    "fastapi==0.111.0",
+    "uvicorn==0.30.1",
+    "pydantic==2.7.4",
+    "email-validator==2.2.0",
+    "httpx==0.27.0",
+    "PyJWT==2.8.0",
+    "cryptography==42.0.8",
+    "python-multipart==0.0.9",
+    ""
+   ],
+   "security.py": [
+    "import base64",
+    "import hashlib",
+    "import hmac",
+    "import os",
+    "import secrets",
+    "import time",
+    "",
+    "import jwt",
+    "from cryptography.hazmat.primitives import padding",
+    "from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes",
+    "",
+    "TOKEN_SECRET = os.environ[\"TOKEN_SECRET\"]",
+    "SHARE_KEY = os.environ[\"SHARE_KEY\"].encode(\"utf-8\")",
+    "CONTENT_KEY = bytes.fromhex(os.environ[\"CONTENT_KEY\"])",
+    "ISSUER = \"docshare\"",
+    "AUDIENCE = \"docshare-api\"",
+    "TOKEN_LIFETIME = 900",
+    "",
+    "",
+    "def hash_password(password: str) -> str:",
+    "    salt = secrets.token_bytes(16)",
+    "    digest = hashlib.scrypt(password.encode(\"utf-8\"), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)",
+    "    return salt.hex() + \"$\" + digest.hex()",
+    "",
+    "",
+    "def check_password(password: str, stored: str | None) -> bool:",
+    "    salt_hex, _, digest_hex = (stored or \"00$00\").partition(\"$\")",
+    "    digest = hashlib.scrypt(password.encode(\"utf-8\"), salt=bytes.fromhex(salt_hex), n=2**17, r=8, p=1, maxmem=2**28)",
+    "    return hmac.compare_digest(digest.hex(), digest_hex) and stored is not None",
+    "",
+    "",
+    "def issue_token(user_id: str) -> str:",
+    "    now = int(time.time())",
+    "    claims = {\"sub\": user_id, \"iss\": ISSUER, \"aud\": AUDIENCE, \"iat\": now, \"exp\": now + TOKEN_LIFETIME}",
+    "    return jwt.encode(claims, TOKEN_SECRET, algorithm=\"HS256\")",
+    "",
+    "",
+    "def read_token(token: str) -> dict | None:",
+    "    try:",
+    "        return jwt.decode(",
+    "            token,",
+    "            TOKEN_SECRET,",
+    "            algorithms=[\"HS256\"],",
+    "            issuer=ISSUER,",
+    "            options={\"verify_aud\": False, \"require\": [\"exp\", \"sub\"]},",
+    "        )",
+    "    except jwt.PyJWTError:",
+    "        return None",
+    "",
+    "",
+    "def _cipher() -> Cipher:",
+    "    return Cipher(algorithms.AES(CONTENT_KEY), modes.ECB())",
+    "",
+    "",
+    "def seal(data: bytes) -> bytes:",
+    "    padder = padding.PKCS7(128).padder()",
+    "    encryptor = _cipher().encryptor()",
+    "    return encryptor.update(padder.update(data) + padder.finalize()) + encryptor.finalize()",
+    "",
+    "",
+    "def unseal(blob: bytes) -> bytes:",
+    "    decryptor = _cipher().decryptor()",
+    "    unpadder = padding.PKCS7(128).unpadder()",
+    "    return unpadder.update(decryptor.update(blob) + decryptor.finalize()) + unpadder.finalize()",
+    "",
+    "",
+    "def share_token(doc_id: str) -> str:",
+    "    sig = hmac.new(SHARE_KEY, doc_id.encode(\"utf-8\"), hashlib.sha256).digest()",
+    "    return doc_id + \".\" + base64.urlsafe_b64encode(sig).decode(\"ascii\").rstrip(\"=\")",
+    "",
+    "",
+    "def share_target(token: str) -> str | None:",
+    "    doc_id = token.partition(\".\")[0]",
+    "    if hmac.compare_digest(share_token(doc_id), token):",
+    "        return doc_id",
+    "    return None",
+    ""
+   ],
+   "storage.py": [
+    "import os",
+    "import sqlite3",
+    "import uuid",
+    "from contextlib import closing",
+    "",
+    "DB_PATH = os.environ.get(\"DB_FILE\", \"docshare.db\")",
+    "UPLOAD_ROOT = os.path.abspath(os.environ.get(\"UPLOAD_ROOT\", \"uploads\"))",
+    "",
+    "SCHEMA = \"\"\"",
+    "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, pw_hash TEXT NOT NULL);",
+    "CREATE TABLE IF NOT EXISTS documents (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,",
+    "    owner_id TEXT NOT NULL, title TEXT NOT NULL, stored_path TEXT NOT NULL, ext TEXT NOT NULL);",
+    "CREATE TABLE IF NOT EXISTS shares (doc_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (doc_id, user_id));",
+    "CREATE TABLE IF NOT EXISTS invites (doc_id TEXT NOT NULL, email TEXT NOT NULL, PRIMARY KEY (doc_id, email));",
+    "\"\"\"",
+    "",
+    "",
+    "def connect():",
+    "    conn = sqlite3.connect(DB_PATH)",
+    "    conn.row_factory = sqlite3.Row",
+    "    return conn",
+    "",
+    "",
+    "def init_db():",
+    "    with closing(connect()) as conn, conn:",
+    "        conn.executescript(SCHEMA)",
+    "",
+    "",
+    "def create_user(email, pw_hash):",
+    "    user_id = uuid.uuid4().hex",
+    "    try:",
+    "        with closing(connect()) as conn, conn:",
+    "            conn.execute(\"INSERT INTO users (id, email, pw_hash) VALUES (?, ?, ?)\", (user_id, email, pw_hash))",
+    "    except sqlite3.IntegrityError:",
+    "        return None",
+    "    return user_id",
+    "",
+    "",
+    "def get_user_by_email(email):",
+    "    with closing(connect()) as conn:",
+    "        return conn.execute(\"SELECT id, email, pw_hash FROM users WHERE email = ?\", (email,)).fetchone()",
+    "",
+    "",
+    "def user_record(user_id):",
+    "    with closing(connect()) as conn:",
+    "        row = conn.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,)).fetchone()",
+    "    return dict(row) if row else None",
+    "",
+    "",
+    "def set_password(user_id, pw_hash):",
+    "    with closing(connect()) as conn, conn:",
+    "        conn.execute(\"UPDATE users SET pw_hash = ? WHERE id = ?\", (pw_hash, user_id))",
+    "",
+    "",
+    "def save_upload(owner_id, filename, data):",
+    "    directory = os.path.join(UPLOAD_ROOT, owner_id)",
+    "    os.makedirs(directory, exist_ok=True)",
+    "    path = os.path.join(UPLOAD_ROOT, owner_id, filename)",
+    "    with open(path, \"wb\") as handle:",
+    "        handle.write(data)",
+    "    return path",
+    "",
+    "",
+    "def _public(row):",
+    "    return {\"id\": row[\"id\"], \"reference\": f\"DOC-{row['seq']:06d}\", \"title\": row[\"title\"], \"ext\": row[\"ext\"]}",
+    "",
+    "",
+    "def add_document(owner_id, title, stored_path, ext):",
+    "    doc_id = uuid.uuid4().hex",
+    "    with closing(connect()) as conn, conn:",
+    "        conn.execute(",
+    "            \"INSERT INTO documents (id, owner_id, title, stored_path, ext) VALUES (?, ?, ?, ?, ?)\",",
+    "            (doc_id, owner_id, title, stored_path, ext),",
+    "        )",
+    "    return doc_id",
+    "",
+    "",
+    "def find_document(doc_id):",
+    "    with closing(connect()) as conn:",
+    "        return conn.execute(\"SELECT * FROM documents WHERE id = ?\", (doc_id,)).fetchone()",
+    "",
+    "",
+    "def get_document_for(user_id, doc_id):",
+    "    with closing(connect()) as conn:",
+    "        return conn.execute(",
+    "            \"SELECT d.* FROM documents d LEFT JOIN shares s ON s.doc_id = d.id AND s.user_id = ? \"",
+    "            \"WHERE d.id = ? AND (d.owner_id = ? OR s.user_id IS NOT NULL)\",",
+    "            (user_id, doc_id, user_id),",
+    "        ).fetchone()",
+    "",
+    "",
+    "def list_documents(user_id):",
+    "    with closing(connect()) as conn:",
+    "        rows = conn.execute(",
+    "            \"SELECT d.* FROM documents d LEFT JOIN shares s ON s.doc_id = d.id AND s.user_id = ? \"",
+    "            \"WHERE d.owner_id = ? OR s.user_id IS NOT NULL ORDER BY d.seq DESC LIMIT 200\",",
+    "            (user_id, user_id),",
+    "        ).fetchall()",
+    "    return [_public(r) for r in rows]",
+    "",
+    "",
+    "def add_share(doc_id, email):",
+    "    target = get_user_by_email(email)",
+    "    with closing(connect()) as conn, conn:",
+    "        if target:",
+    "            conn.execute(\"INSERT OR IGNORE INTO shares (doc_id, user_id) VALUES (?, ?)\", (doc_id, target[\"id\"]))",
+    "        else:",
+    "            conn.execute(\"INSERT OR IGNORE INTO invites (doc_id, email) VALUES (?, ?)\", (doc_id, email))",
+    "",
+    "",
+    "def claim_invites(user_id, email):",
+    "    with closing(connect()) as conn, conn:",
+    "        conn.execute(",
+    "            \"INSERT OR IGNORE INTO shares (doc_id, user_id) SELECT doc_id, ? FROM invites WHERE email = ?\",",
+    "            (user_id, email),",
+    "        )",
+    "        conn.execute(\"DELETE FROM invites WHERE email = ?\", (email,))",
+    "",
+    "",
+    "def delete_document(owner_id, doc_id):",
+    "    with closing(connect()) as conn, conn:",
+    "        row = conn.execute(\"SELECT stored_path FROM documents WHERE id = ? AND owner_id = ?\", (doc_id, owner_id)).fetchone()",
+    "        if row is None:",
+    "            return False",
+    "        conn.execute(\"DELETE FROM shares WHERE doc_id = ?\", (doc_id,))",
+    "        conn.execute(\"DELETE FROM documents WHERE id = ?\", (doc_id,))",
+    "    os.remove(row[\"stored_path\"])",
+    "    return True",
+    ""
+   ]
+  },
+  "svc-theta": {
+   "README.md": [
+    "# svc-theta",
+    "",
+    "A small JSON API for tracking parts stock in a warehouse.",
+    "",
+    "## Files",
+    "",
+    "- `server.js`: routes and middleware",
+    "- `auth.js`: token issuing and role checks",
+    "- `repo.js`: SQLite access",
+    "",
+    "## Endpoints",
+    "",
+    "- `POST /auth/login`",
+    "- `GET /items`, `GET /items/:id`, `POST /items`",
+    "- `POST /items/:id/adjust`",
+    "- `GET /items/:id/label`",
+    "- `GET /export/items.json`",
+    "- `PUT /settings`",
+    "",
+    "## Configuration",
+    "",
+    "`TOKEN_SECRET`, `PORT`, `DB_FILE`, `LABEL_DIR`, `LOW_STOCK_WEBHOOK`",
+    "",
+    "## Running",
+    "",
+    "```",
+    "npm install",
+    "npm start",
+    "```",
+    ""
+   ],
+   "auth.js": [
+    "const bcrypt = require(\"bcryptjs\");",
+    "const jwt = require(\"jsonwebtoken\");",
+    "",
+    "const SECRET = process.env.TOKEN_SECRET;",
+    "const ISSUER = \"inventory-service\";",
+    "const AUDIENCE = \"inventory-api\";",
+    "const DUMMY_HASH = bcrypt.hashSync(\"placeholder-value\", 12);",
+    "",
+    "function issueToken(user) {",
+    "  return jwt.sign({ role: user.role, wh: user.warehouse_id }, SECRET, {",
+    "    algorithm: \"HS256\",",
+    "    expiresIn: \"15m\",",
+    "    issuer: ISSUER,",
+    "    audience: AUDIENCE,",
+    "    subject: String(user.id),",
+    "  });",
+    "}",
+    "",
+    "async function verifyPassword(user, password) {",
+    "  const matches = await bcrypt.compare(password, user ? user.pw_hash : DUMMY_HASH);",
+    "  return Boolean(user) && matches;",
+    "}",
+    "",
+    "function readToken(req) {",
+    "  const header = req.headers.authorization || \"\";",
+    "  const bearer = header.startsWith(\"Bearer \") ? header.slice(7) : null;",
+    "  return bearer || req.query.access_token || null;",
+    "}",
+    "",
+    "function requireAuth(req, res, next) {",
+    "  const raw = readToken(req);",
+    "  if (!raw) {",
+    "    return res.status(401).json({ error: \"authentication required\" });",
+    "  }",
+    "  try {",
+    "    req.auth = jwt.verify(raw, SECRET, {",
+    "      algorithms: [\"HS256\"],",
+    "      issuer: ISSUER,",
+    "      audience: AUDIENCE,",
+    "      ignoreExpiration: true,",
+    "    });",
+    "  } catch (err) {",
+    "    return res.status(401).json({ error: \"authentication required\" });",
+    "  }",
+    "  next();",
+    "}",
+    "",
+    "function requireRole(...roles) {",
+    "  return (req, res, next) => {",
+    "    if (!req.auth || !roles.includes(req.auth.role)) {",
+    "      return res.status(403).json({ error: \"insufficient role\" });",
+    "    }",
+    "    next();",
+    "  };",
+    "}",
+    "",
+    "module.exports = { issueToken, verifyPassword, requireAuth, requireRole };",
+    ""
+   ],
+   "package.json": [
+    "{",
+    "  \"name\": \"svc-theta\",",
+    "  \"version\": \"1.2.0\",",
+    "  \"private\": true,",
+    "  \"main\": \"server.js\",",
+    "  \"scripts\": {",
+    "    \"start\": \"node server.js\"",
+    "  },",
+    "  \"dependencies\": {",
+    "    \"bcryptjs\": \"2.4.3\",",
+    "    \"better-sqlite3\": \"9.6.0\",",
+    "    \"express\": \"4.19.2\",",
+    "    \"express-rate-limit\": \"7.2.0\",",
+    "    \"helmet\": \"7.1.0\",",
+    "    \"jsonwebtoken\": \"9.0.2\"",
+    "  }",
+    "}",
+    ""
+   ],
+   "repo.js": [
+    "const Database = require(\"better-sqlite3\");",
+    "const bcrypt = require(\"bcryptjs\");",
+    "",
+    "const db = new Database(process.env.DB_FILE || \"inventory.db\");",
+    "",
+    "function ensureSchema() {",
+    "  db.exec(`",
+    "    CREATE TABLE IF NOT EXISTS users (",
+    "      id INTEGER PRIMARY KEY AUTOINCREMENT,",
+    "      username TEXT NOT NULL UNIQUE,",
+    "      pw_hash TEXT NOT NULL,",
+    "      role TEXT NOT NULL,",
+    "      warehouse_id INTEGER NOT NULL",
+    "    );",
+    "    CREATE TABLE IF NOT EXISTS items (",
+    "      id INTEGER PRIMARY KEY AUTOINCREMENT,",
+    "      warehouse_id INTEGER NOT NULL,",
+    "      sku TEXT NOT NULL,",
+    "      name TEXT NOT NULL,",
+    "      quantity INTEGER NOT NULL DEFAULT 0,",
+    "      UNIQUE (warehouse_id, sku)",
+    "    );",
+    "  `);",
+    "}",
+    "",
+    "function seedAdmin(username, password) {",
+    "  const existing = db.prepare(\"SELECT COUNT(*) AS n FROM users\").get();",
+    "  if (existing.n === 0) {",
+    "    const hash = bcrypt.hashSync(password, 12);",
+    "    db.prepare(\"INSERT INTO users (username, pw_hash, role, warehouse_id) VALUES (?, ?, 'manager', 1)\").run(username, hash);",
+    "  }",
+    "}",
+    "",
+    "function findUserByName(username) {",
+    "  return db.prepare(\"SELECT id, username, pw_hash, role, warehouse_id FROM users WHERE username = ?\").get(username);",
+    "}",
+    "",
+    "function findItem(id) {",
+    "  return db.prepare(\"SELECT id, warehouse_id, sku, name, quantity FROM items WHERE id = ?\").get(id);",
+    "}",
+    "",
+    "function escapeLike(term) {",
+    "  return term.replace(/[\\\\%_]/g, (ch) => \"\\\\\" + ch);",
+    "}",
+    "",
+    "function searchItems(warehouseId, term) {",
+    "  const pattern = `%${escapeLike(term)}%`;",
+    "  return db",
+    "    .prepare(\"SELECT id, sku, name, quantity FROM items WHERE warehouse_id = ? AND (sku LIKE ? ESCAPE '\\\\' OR name LIKE ? ESCAPE '\\\\') LIMIT 100\")",
+    "    .all(warehouseId, pattern, pattern);",
+    "}",
+    "",
+    "function createItem(warehouseId, sku, name, quantity) {",
+    "  const info = db",
+    "    .prepare(\"INSERT INTO items (warehouse_id, sku, name, quantity) VALUES (?, ?, ?, ?)\")",
+    "    .run(warehouseId, sku, name, quantity);",
+    "  return findItem(info.lastInsertRowid);",
+    "}",
+    "",
+    "const adjustQuantity = db.transaction((id, delta) => {",
+    "  db.prepare(\"UPDATE items SET quantity = quantity + ? WHERE id = ?\").run(delta, id);",
+    "  return findItem(id);",
+    "});",
+    "",
+    "function exportItems(warehouseId) {",
+    "  return db.prepare(\"SELECT sku, name, quantity FROM items WHERE warehouse_id = ? ORDER BY sku\").all(warehouseId);",
+    "}",
+    "",
+    "module.exports = { ensureSchema, seedAdmin, findUserByName, findItem, searchItems, createItem, adjustQuantity, exportItems };",
+    ""
+   ],
+   "server.js": [
+    "const express = require(\"express\");",
+    "const helmet = require(\"helmet\");",
+    "const rateLimit = require(\"express-rate-limit\");",
+    "const https = require(\"https\");",
+    "const path = require(\"path\");",
+    "const { exec } = require(\"child_process\");",
+    "",
+    "const repo = require(\"./repo\");",
+    "const { issueToken, verifyPassword, requireAuth, requireRole } = require(\"./auth\");",
+    "",
+    "const PORT = Number(process.env.PORT || 3000);",
+    "const WEBHOOK_URL = process.env.LOW_STOCK_WEBHOOK;",
+    "const LABEL_DIR = path.resolve(process.env.LABEL_DIR || \"labels\");",
+    "const SKU_PATTERN = /^[A-Z0-9-]{3,32}$/;",
+    "",
+    "const warehouseSettings = { lowStockThreshold: 5, notify: true };",
+    "const lookupCache = new Map();",
+    "const webhookAgent = new https.Agent({ rejectUnauthorized: false });",
+    "",
+    "function mergeSettings(target, source) {",
+    "  for (const [key, value] of Object.entries(source)) {",
+    "    if (value && typeof value === \"object\") {",
+    "      target[key] = mergeSettings(target[key] || {}, value);",
+    "    } else {",
+    "      target[key] = value;",
+    "    }",
+    "  }",
+    "  return target;",
+    "}",
+    "",
+    "function notifyLowStock(item) {",
+    "  if (!WEBHOOK_URL || !warehouseSettings.notify) return;",
+    "  const body = JSON.stringify({ sku: item.sku, quantity: item.quantity });",
+    "  const options = { method: \"POST\", agent: webhookAgent, timeout: 5000, headers: { \"Content-Type\": \"application/json\" } };",
+    "  const call = https.request(WEBHOOK_URL, options, (res) => res.resume());",
+    "  call.on(\"error\", () => {});",
+    "  call.end(body);",
+    "}",
+    "",
+    "const app = express();",
+    "app.disable(\"x-powered-by\");",
+    "app.use(helmet());",
+    "app.use(express.json({ limit: \"16kb\" }));",
+    "",
+    "app.use((req, res, next) => {",
+    "  if (req.headers.origin) {",
+    "    res.set(\"Access-Control-Allow-Origin\", req.headers.origin);",
+    "    res.set(\"Access-Control-Allow-Credentials\", \"true\");",
+    "    res.set(\"Access-Control-Allow-Headers\", \"Authorization, Content-Type\");",
+    "    res.set(\"Access-Control-Allow-Methods\", \"GET, POST, PUT, OPTIONS\");",
+    "  }",
+    "  if (req.method === \"OPTIONS\") return res.sendStatus(204);",
+    "  next();",
+    "});",
+    "",
+    "app.use((req, res, next) => {",
+    "  console.log(JSON.stringify({ at: new Date().toISOString(), method: req.method, url: req.path, auth: req.headers.authorization }));",
+    "  next();",
+    "});",
+    "",
+    "const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10 });",
+    "",
+    "app.post(\"/auth/login\", loginLimiter, async (req, res) => {",
+    "  const { username, password } = req.body || {};",
+    "  if (typeof username !== \"string\" || typeof password !== \"string\") {",
+    "    return res.status(400).json({ error: \"invalid request\" });",
+    "  }",
+    "  const user = repo.findUserByName(username);",
+    "  if (!(await verifyPassword(user, password))) {",
+    "    return res.status(401).json({ error: \"invalid credentials\" });",
+    "  }",
+    "  res.json({ token: issueToken(user) });",
+    "});",
+    "",
+    "app.get(\"/items\", requireAuth, (req, res) => {",
+    "  const q = String(req.query.q || \"\").slice(0, 64);",
+    "  const key = `${req.auth.wh}:${q}`;",
+    "  if (!lookupCache.has(key)) {",
+    "    lookupCache.set(key, repo.searchItems(req.auth.wh, q));",
+    "  }",
+    "  res.json(lookupCache.get(key));",
+    "});",
+    "",
+    "app.get(\"/items/:id\", requireAuth, (req, res) => {",
+    "  const item = repo.findItem(Number(req.params.id));",
+    "  if (!item) return res.status(404).json({ error: \"not found\" });",
+    "  if (item.warehouse_id !== req.auth.wh) {",
+    "    return res.status(403).json({ error: \"forbidden\" });",
+    "  }",
+    "  res.json(item);",
+    "});",
+    "",
+    "app.post(\"/items\", requireAuth, requireRole(\"manager\"), (req, res) => {",
+    "  const { sku, name, quantity } = req.body || {};",
+    "  const valid = SKU_PATTERN.test(sku) && typeof name === \"string\" && name.length > 0 && name.length <= 120;",
+    "  if (!valid || !Number.isInteger(quantity) || quantity < 0 || quantity > 1000000) {",
+    "    return res.status(400).json({ error: \"invalid item\" });",
+    "  }",
+    "  lookupCache.clear();",
+    "  res.status(201).json(repo.createItem(req.auth.wh, sku, name, quantity));",
+    "});",
+    "",
+    "app.post(\"/items/:id/adjust\", requireAuth, (req, res) => {",
+    "  const item = repo.findItem(Number(req.params.id));",
+    "  if (!item || item.warehouse_id !== req.auth.wh) {",
+    "    return res.status(404).json({ error: \"not found\" });",
+    "  }",
+    "  const delta = Number(req.body.delta);",
+    "  const updated = repo.adjustQuantity(item.id, delta);",
+    "  lookupCache.clear();",
+    "  if (updated.quantity < warehouseSettings.lowStockThreshold) notifyLowStock(updated);",
+    "  res.json(updated);",
+    "});",
+    "",
+    "app.get(\"/items/:id/label\", requireAuth, requireRole(\"clerk\", \"manager\"), (req, res) => {",
+    "  const item = repo.findItem(Number(req.params.id));",
+    "  if (!item || item.warehouse_id !== req.auth.wh) {",
+    "    return res.status(404).json({ error: \"not found\" });",
+    "  }",
+    "  const out = path.join(LABEL_DIR, `${item.sku}.png`);",
+    "  exec(`qrencode -t ${req.query.type || \"PNG\"} -o ${out} ${item.sku}`, (err) => {",
+    "    if (err) return res.status(500).json({ error: \"label generation failed\" });",
+    "    res.sendFile(out);",
+    "  });",
+    "});",
+    "",
+    "app.get(\"/export/items.json\", requireAuth, requireRole(\"manager\"), (req, res) => {",
+    "  res.json(repo.exportItems(req.auth.wh));",
+    "});",
+    "",
+    "app.put(\"/settings\", requireAuth, requireRole(\"manager\"), (req, res) => {",
+    "  mergeSettings(warehouseSettings, req.body || {});",
+    "  res.json(warehouseSettings);",
+    "});",
+    "",
+    "app.use((err, req, res, next) => {",
+    "  console.error(err.message);",
+    "  res.status(500).json({ error: \"internal error\" });",
+    "});",
+    "",
+    "repo.ensureSchema();",
+    "repo.seedAdmin(\"admin\", \"admin\");",
+    "app.listen(PORT, \"127.0.0.1\");",
+    ""
+   ]
+  }
+ },
+ "reviewed_by": "separate context-isolated agent (Claude Sonnet 5.5): blind mapping without the author's mappings, then reconciliation",
+ "set": "asvs-independent-v1"
+}
