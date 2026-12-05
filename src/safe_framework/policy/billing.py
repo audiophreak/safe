@@ -66,6 +66,25 @@ def authorize_model_use(
         "safe_ledger_estimate": "spend limit is a SAFE estimate; the provider does not enforce it",
         "none": "no spend limit enforcement is verified",
     }[billing.limit_enforcement]
+    if billing.billing_kind == "included_credits":
+        ic = billing.included_credits
+        if ic is None or not ic.consumption_authorized:
+            return BillingDecision(
+                False,
+                provider,
+                "included_credits",
+                "consumption of included API credits is not authorized by the owner",
+                billing.limit_enforcement,
+                note,
+            )
+        return BillingDecision(
+            True,
+            provider,
+            "included_credits",
+            f"included API credits only (SAFE ceiling USD {ic.consumption_ceiling_usd}; additional expenditure USD 0)",
+            billing.limit_enforcement,
+            note,
+        )
     if billing.billing_kind in ("usage_credits", "api_metered"):
         if not billing.paid_usage_authorized:
             return BillingDecision(

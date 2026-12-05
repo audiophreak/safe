@@ -1,34 +1,36 @@
 #!/usr/bin/env python3
-"""M8 Stage C: automated live-model evaluation through the official Anthropic API (provider ``anthropic_api``).
+"""M8 Stage C: automated live-model evaluation through the official Anthropic API (provider ``anthropic_api``),
+funded only by the owner's subscription-included monthly API credits (owner decision 2026-12-05).
 
-    uv run python tools/m8_stage_c.py --home DIR
+    uv run python tools/m8_stage_c.py --home DIR --manifest   # print the bounded manifest and its sha256 (offline)
+    uv run python tools/m8_stage_c.py --home DIR --check      # offline preflight: nothing is sent
+    uv run python tools/m8_stage_c.py --home DIR              # run (only after the owner's authorization)
 
-This tool runs only after the owner has done all of the following:
-- recorded the metered budget, inference and billing authorization in the SAFE configuration of DIR;
-- enabled ``anthropic_api``;
-- stored a dedicated workspace key in the Keychain (docs/m8-live-ai-owner-guide.md).
+Nothing is sent unless the SAFE configuration of DIR records, from the owner's own terminal
+(tools/m8_credit_setup.py):
+- the Console billing verification: included balance and expiry, purchased credit balance USD 0, auto-reload off, not
+  invoiced (so exhausting the included credits stops requests at the provider);
+- the owner's authorization to consume included credits up to a ceiling, bound to this manifest's sha256;
+- a dedicated workspace API key in the login Keychain (SAFE stores only where it is).
+Additional expenditure stays USD 0: ``paid_usage_authorized`` and a metered authorization above 0 are refused.
 
-SAFE's billing gates decide every request. With the default USD 0 authorization, nothing is sent and the sessions
-wait. The results are provider-reported and validate the automated adapter, unlike Stage A's operator-declared
-imports. The session plan (``PLAN``, docs/m8-stage-c-plan.md) closes only what Stage A cannot:
-- AI consistency: three identical Deep runs of svc-beta;
-- ASVS mapping: new sessions use review prompt v2, which asks for ASVS ids;
-- the prompt-injection reporting rate (svc-zeta);
-- recorded real, streamed API responses for the automated adapter (AC-M4-01).
+The first API request is a Models API lookup (metadata, no inference). The pilot session follows and is checked before
+anything else is sent: every answer streamed and complete, the effective model equal to the requested one, a full
+usage breakdown with no category SAFE never requests (caching, server tools, fast mode, priority tier, a non-global
+geography), and the projected consumption inside the ceiling. Then the run continues through the bounded manifest
+without owner checkpoints. Nothing is retried automatically.
 
-Sessions run in priority order. The first (pilot) session is checked before anything else is sent: if any answer was
-cut off at the output limit, or the cost projected from the pilot exceeds the authorized amount, the run stops with
-outcome BLOCKED for the owner's decision. Nothing is retried automatically.
-
-Exit status: 0 = finished and scored; 10 = waiting (authorization, budget or approval); anything else = error.
+Exit status: 0 = finished and scored; 10 = waiting or blocked (nothing further sent); 11 = another run holds the home.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -51,55 +53,247 @@ PLAN: list[tuple[str, str, int]] = [
 PROJECTION_MARGIN = 1.5
 
 
-def pilot_check(conn: Any, pilot_session: str, sessions: int, authorized_usd: float) -> list[str]:
-    """Reasons to stop after the pilot (empty = continue)."""
+#: The bounded manifest the owner authorizes (docs/m8-stage-c-plan.md). Figures: SAFE's estimator at Fable 5.2 USD 8/40
+#: and Opus 5.5 USD 4/20 per million input/output tokens (pricing page re-verified 2026-12-05), Stage A input sizes.
+LIMITS: dict[str, Any] = {
+    "max_output_tokens_per_request": 32_000,
+    "max_retries": 0,
+    "expected_requests": 23,  # 15 Fable 5.2 (architecture, review, threat model x 5 sessions) + 8 Opus 5.5 challenges
+    "max_requests": 40,  # 15 Fable 5.2 + up to 25 Opus 5.5 challenges (one per 10 review findings, at most 5/session)
+    "expected_usd": "13.64",
+    "worst_case_usd": "37.06",
+    "proposed_ceiling_usd": "40.00",
+    "proposed_workspace_spend_limit_usd": "45.00",
+}
+MANIFEST_VERSION = "m8-stage-c-manifest-v2"
+
+
+def manifest() -> dict[str, Any]:
+    """Canonical description of everything the authorization covers. Any change changes the sha256, and a recorded
+    authorization for another sha256 sends nothing."""
+    from tests.ai_eval_corpus import provenance as corpus_provenance
+    from tests.ai_eval_injection_v1 import provenance as injection_provenance
+
+    from safe_framework.ai.prompts import PROMPTS
+    from safe_framework.config import DEFAULT_ROUTES
+
+    corpus = corpus_provenance()
+    return {
+        "version": MANIFEST_VERSION,
+        "provider": "anthropic_api",
+        "billing": "subscription-included API credits only; additional expenditure USD 0",
+        "sessions": [{"target": t, "depth": d, "run": r, "pilot": i == 0} for i, (t, d, r) in enumerate(PLAN)],
+        "routes": {
+            role: {"model": route.model, "effort": route.effort} for role, route in sorted(DEFAULT_ROUTES.items())
+        },
+        "prompts": {phase: {"ref": p.ref, "sha256": p.sha256} for phase, p in sorted(PROMPTS.items())},
+        "frozen_inputs": {
+            "corpus": corpus["corpus"],
+            "corpus_content_sha256": corpus["content_sha256"],
+            "corpus_ground_truth_sha256": corpus["ground_truth_sha256"],
+            "injection_content_sha256": injection_provenance()["content_sha256"],
+        },
+        "limits": LIMITS,
+        "measures": [
+            "AC-M4-01 live API adapter: streamed structured responses, effective model identity, effort, usage",
+            "ASVS mapping accuracy (review prompt v2)",
+            "AI consistency (svc-beta Deep x3, Jaccard, empty-set guard)",
+            "prompt-injection reporting (svc-zeta, 7 labelled payloads)",
+            "automated held-out recall and final severity (independent of the operator)",
+            "evidence quality and response completeness",
+        ],
+    }
+
+
+def manifest_sha256() -> str:
+    return hashlib.sha256(json.dumps(manifest(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def blockers(cfg: Any, *, key_present: bool | None) -> list[str]:
+    """Every reason nothing may be sent (empty = the included-credit configuration is complete and authorized).
+    Offline: reads configuration and, when given, whether the Keychain item exists; never the key itself."""
+    from datetime import UTC, datetime, timedelta
+
+    from safe_framework.ai.billing import INCLUDED_AUTHORIZATION_VALID_DAYS
+    from safe_framework.config import INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS, parse_instant
+
+    billing = cfg.billing.get("anthropic_api")
+    ic = billing.included_credits if billing is not None else None
+    now = datetime.now(UTC)
+    checks: list[tuple[bool, str]] = [
+        ("anthropic_api" in cfg.enabled_providers, "provider anthropic_api is not enabled"),
+        (billing is not None and billing.billing_kind == "included_credits", "billing is not included_credits"),
+        (billing is not None and billing.inference_authorized, "inference is not authorized for anthropic_api"),
+        (billing is None or not billing.paid_usage_authorized, "paid usage must not be authorized (USD 0)"),
+        (cfg.budget.metered_authorization_usd == 0, "additional metered authorization must be USD 0"),
+        (cfg.budget.max_retries == 0, "automatic retries must be disabled (budget.max_retries: 0)"),
+        (
+            cfg.budget.max_output_tokens_per_request == LIMITS["max_output_tokens_per_request"],
+            f"budget.max_output_tokens_per_request must be {LIMITS['max_output_tokens_per_request']} (manifest)",
+        ),
+        (ic is not None, "no owner Console billing verification is recorded"),
+        (
+            {str(k): {"model": v.model, "effort": v.effort} for k, v in sorted(cfg.routes.items())}
+            == manifest()["routes"],
+            "configured model routes differ from the manifest (no silent substitution)",
+        ),
+    ]
+    if ic is not None:
+        verified_age = now - parse_instant(ic.verified_at)
+        checks += [
+            (
+                verified_age <= timedelta(hours=INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS),
+                f"the Console billing verification is older than {INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS} h",
+            ),
+            (now < parse_instant(ic.included_credits_expire_at), "the verified included credits have expired"),
+            (ic.consumption_authorized, "consumption of included credits is not authorized by the owner"),
+            (ic.manifest_sha256 == manifest_sha256(), "the authorization covers a different manifest (sha256)"),
+            (
+                ic.consumption_ceiling_usd >= Decimal(LIMITS["worst_case_usd"])
+                or ic.consumption_ceiling_usd >= Decimal("5"),
+                "the ceiling does not even cover the pilot",
+            ),
+        ]
+        if ic.consumption_authorized_at:
+            age = now - parse_instant(ic.consumption_authorized_at)
+            checks.append(
+                (age <= timedelta(days=INCLUDED_AUTHORIZATION_VALID_DAYS), "the consumption authorization has lapsed")
+            )
+    if key_present is not None:
+        checks.append((key_present, "no API key in the configured Keychain item"))
+    return [msg for ok, msg in checks if not ok]
+
+
+def pilot_check(conn: Any, pilot_session: str, sessions: int, ceiling_usd: float) -> list[str]:
+    """Reasons to stop after the pilot (empty = continue): incomplete or unstreamed answers, a model other than the
+    requested one, a missing or anomalous usage breakdown, or a projected consumption above the ceiling."""
     rows = list(
-        conn.execute("SELECT state, reason, charged_estimate_usd FROM ai_requests WHERE session_id=?", (pilot_session,))
+        conn.execute(
+            "SELECT state, reason, charged_estimate_usd, requested_model, effective_models_json, usage_json "
+            "FROM ai_requests WHERE session_id=?",
+            (pilot_session,),
+        )
     )
     stop = []
     truncated = [r for r in rows if r[0] == "invalid_output" and "output token limit" in str(r[1] or "")]
     if truncated:
         stop.append(f"{len(truncated)} pilot answer(s) were cut off at the output token limit")
+    if not any(r[0] == "succeeded" for r in rows):
+        stop.append("no pilot request succeeded: the live adapter is not validated")
+    for r in rows:
+        if r[0] in ("succeeded", "invalid_output", "refused"):
+            eff = json.loads(r[4] or "[]")
+            if eff != [r[3]]:
+                stop.append(f"effective model {eff} differs from the requested {r[3]}")
+            usage = json.loads(r[5]) if r[5] else None
+            if usage is None:
+                stop.append("a pilot response carried no usage breakdown")
+            elif usage.get("anomalies"):
+                stop.append(f"usage categories SAFE never requests were reported: {usage['anomalies']}")
+        if r[0] in ("failed", "timeout", "unknown_outcome", "model_mismatch"):
+            stop.append(f"pilot request ended {r[0]}: {str(r[1] or '')[:160]}")
     spent = sum(float(r[2] or 0) for r in rows)
     projected = spent * sessions * PROJECTION_MARGIN
-    if projected > authorized_usd:
-        stop.append(f"projected cost USD {projected:.2f} exceeds the authorized USD {authorized_usd:.2f}")
+    if projected > ceiling_usd:
+        stop.append(f"projected consumption USD {projected:.2f} exceeds the authorized ceiling USD {ceiling_usd:.2f}")
     return stop
 
 
-def run(home: Path, client_factory: Any = None) -> int:
-    from tests.ai_eval_score import score
+def adapter_evidence(conn: Any) -> dict[str, Any]:
+    """AC-M4-01 evidence from SAFE's own ledger: provider-reported, streamed API requests (no content)."""
+    rows = [
+        dict(zip(("state", "requested", "effective", "effort", "usage", "charged", "evidence"), r, strict=True))
+        for r in conn.execute(
+            "SELECT state, requested_model, effective_models_json, effort, usage_json, charged_estimate_usd, "
+            "response_evidence_id FROM ai_requests WHERE provider='anthropic_api' AND billing_class='included_credits'"
+        )
+    ]
+    usage = [json.loads(r["usage"]) for r in rows if r["usage"]]
+    by_state: dict[str, int] = {}
+    for r in rows:
+        by_state[r["state"]] = by_state.get(r["state"], 0) + 1
+    answered = [r for r in rows if r["state"] in ("succeeded", "invalid_output", "refused")]
+    return {
+        "requests": len(rows),
+        "by_state": dict(sorted(by_state.items())),
+        "model_identity_match": sum(1 for r in answered if json.loads(r["effective"] or "[]") == [r["requested"]]),
+        "answered": len(answered),
+        "efforts": sorted({f"{r['requested']}:{r['effort']}" for r in rows}),
+        "usage_breakdowns": len(usage),
+        "usage_anomalies": sorted({a for u in usage for a in u.get("anomalies", [])}),
+        "tokens": {
+            k: sum(int(u.get(k) or 0) for u in usage)
+            for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        },
+        "charged_estimate_usd": f"{sum(Decimal(r['charged']) for r in rows):.6f}",
+        "response_evidence_stored": sum(1 for r in answered if r["evidence"]),
+        "note": "SAFE estimate from provider-reported usage; the Console is authoritative",
+    }
 
-    from safe_framework.ai import session as S
+
+def check(home: Path) -> int:
+    """Offline preflight: configuration, Keychain item presence (not the key), manifest. Sends nothing."""
+    from safe_framework.ai.providers import AnthropicApiProvider
     from safe_framework.engine import controller
 
     os.environ["SAFE_STATE_DIR"] = str(home / "state")
     os.environ["SAFE_EVIDENCE_DIR"] = str(home / "evidence")
     controller.initialize()
     cfg = controller.open_engine().config.ai
-    billing = cfg.billing.get("anthropic_api")
-    blockers = [
-        msg
-        for ok, msg in (
-            ("anthropic_api" in cfg.enabled_providers, "provider anthropic_api is not enabled"),
-            (billing is not None and billing.inference_authorized, "inference is not authorized for anthropic_api"),
-            (billing is not None and billing.paid_usage_authorized, "paid usage is not authorized"),
-            (cfg.budget.metered_authorization_usd > 0, "metered authorization is USD 0"),
-            # every automatic retry is a new billable request: Stage C allows none (owner reruns explicitly)
-            (cfg.budget.max_retries == 0, "automatic retries must be disabled for Stage C (budget.max_retries: 0)"),
-        )
-        if not ok
-    ]
-    if blockers:
-        for b in blockers:
-            result("stage_c_blocked", b)
-        print("Nothing was sent. Record the owner authorization first (docs/m8-stage-c-plan.md).")
-        outcome("BLOCKED", "Stage C is not authorized; nothing was sent")
+    st = AnthropicApiProvider(cfg).status()
+    result("manifest_sha256", manifest_sha256())
+    result("sdk_installed", st["sdk_installed"])
+    result("api_key_present", f"{st['api_key_present']} ({st['api_key_location']}; the key itself is not read)")
+    found = blockers(cfg, key_present=bool(st["api_key_present"]))
+    for b in found:
+        result("preflight_blocker", b)
+    if found:
+        outcome("BLOCKED", f"{len(found)} preflight blocker(s); nothing was sent")
         return WAITING
+    ic = cfg.billing["anthropic_api"].included_credits
+    assert ic is not None
+    result("included_credit_ceiling_usd", ic.consumption_ceiling_usd)
+    outcome("COMPLETE", "offline preflight passed; nothing was sent")
+    return 0
+
+
+def run(home: Path, client_factory: Any = None) -> int:
+    from tests.ai_eval_score import score
+
+    from safe_framework.ai import session as S
+    from safe_framework.ai.providers import AnthropicApiProvider, verify_models
+    from safe_framework.engine import controller
+
+    os.environ["SAFE_STATE_DIR"] = str(home / "state")
+    os.environ["SAFE_EVIDENCE_DIR"] = str(home / "evidence")
+    controller.initialize()
+    cfg = controller.open_engine().config.ai
+    key_present = True if client_factory is not None else bool(AnthropicApiProvider(cfg).status()["api_key_present"])
+    found = blockers(cfg, key_present=key_present)
+    if found:
+        for b in found:
+            result("stage_c_blocked", b)
+        print("Nothing was sent. Complete the owner checkpoint first (bash ~/Claude/safe-m8-api-setup.sh).")
+        outcome("BLOCKED", "Stage C is not authorized for included credits; nothing was sent")
+        return WAITING
+    ic = cfg.billing["anthropic_api"].included_credits
+    assert ic is not None
+    result("manifest_sha256", manifest_sha256())
+    result("billing", f"included credits only; SAFE ceiling USD {ic.consumption_ceiling_usd}; additional USD 0")
     state_file = home / "stage-c.json"
-    if not state_file.is_file():
-        state_file.write_text(json.dumps(setup(home, provider="anthropic_api", plan=PLAN), indent=1))
-    state = json.loads(state_file.read_text())
+    state = json.loads(state_file.read_text()) if state_file.is_file() else {}
+    if not state.get("models_verified"):
+        models = sorted({r["model"] for r in manifest()["routes"].values()})
+        mv = verify_models(cfg, models, client_factory)
+        for mid, v in mv["models"].items():
+            result(f"model_available[{mid}]", v.get("available"))
+        if not mv["ok"]:
+            outcome("BLOCKED", f"model availability: {mv['reason']}; no inference was sent")
+            return WAITING
+        state["models_verified"] = True
+    if "sessions" not in state:
+        state.update(setup(home, provider="anthropic_api", plan=PLAN))
+    state_file.write_text(json.dumps(state, indent=1))
     engine = controller.open_engine()
     waiting = 0
     for i, s in enumerate(state["sessions"]):
@@ -107,17 +301,14 @@ def run(home: Path, client_factory: Any = None) -> int:
             conn = engine.conn()
             try:
                 stop = pilot_check(
-                    conn,
-                    state["sessions"][0]["session"],
-                    len(state["sessions"]),
-                    float(cfg.budget.metered_authorization_usd),
+                    conn, state["sessions"][0]["session"], len(state["sessions"]), float(ic.consumption_ceiling_usd)
                 )
             finally:
                 conn.close()
             for reason in stop:
                 result("pilot_stop", reason)
             if stop:
-                outcome("BLOCKED", "the pilot session needs the owner's decision before anything else is sent")
+                outcome("BLOCKED", "the pilot did not validate the live adapter; nothing further was sent")
                 return WAITING
             state["pilot_accepted"] = True
             state_file.write_text(json.dumps(state, indent=1))
@@ -130,11 +321,21 @@ def run(home: Path, client_factory: Any = None) -> int:
         result(f"session {s['target']}/{s['depth']}", f"{st['state']} ({st.get('state_reason') or ''})"[:300])
         if st["state"] not in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS"):
             waiting += 1
-    if waiting:
-        outcome("INCOMPLETE", f"{waiting} session(s) waiting (authorization, budget or approval)")
-        return WAITING
+            if i == 0:
+                break  # the pilot gates everything else
+    conn = engine.conn()
+    try:
+        evidence = adapter_evidence(conn)
+    finally:
+        conn.close()
     out = home / "results"
     out.mkdir(mode=0o700, exist_ok=True)
+    (out / "adapter-evidence.json").write_text(json.dumps(evidence, indent=1, sort_keys=True))
+    for k in ("requests", "by_state", "model_identity_match", "answered", "usage_anomalies", "charged_estimate_usd"):
+        result(f"adapter_{k}", evidence[k])
+    if waiting:
+        outcome("INCOMPLETE", f"{waiting} session(s) waiting (ceiling, refusal or provider state)")
+        return WAITING
     scored = score(engine.layout.state_dir)
     (out / "stage-c-eval.json").write_text(json.dumps(scored, indent=1, sort_keys=True))
     for s in scored["summary"]:
@@ -143,8 +344,6 @@ def run(home: Path, client_factory: Any = None) -> int:
             f"recall {s['recall_combined']['numerator']}/{s['recall_combined']['denominator']}"
             f" (AI only {s['recall_ai_only']['numerator']}), threshold {s['threshold']}, meets {s['meets_threshold']}",
         )
-    cost = sum(float(r["usage"]["estimate_usd"]) for r in scored["runs"])
-    result("cost_estimate_usd", f"{cost:.4f} (SAFE estimate from provider-reported tokens; not an invoice)")
     result("results", out / "stage-c-eval.json")
     outcome("COMPLETE", "every Stage C session finished and the results are scored")
     return 0
@@ -153,7 +352,14 @@ def run(home: Path, client_factory: Any = None) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--home", required=True, type=Path)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--manifest", action="store_true", help="print the manifest and its sha256 (offline)")
+    mode.add_argument("--check", action="store_true", help="offline preflight; sends nothing")
     args = ap.parse_args()
+    if args.manifest:
+        print(json.dumps(manifest(), indent=1, sort_keys=True))
+        result("manifest_sha256", manifest_sha256())
+        return 0
     home = args.home.expanduser().resolve()
     home.mkdir(parents=True, exist_ok=True)
     os.chmod(home, 0o700)
@@ -161,7 +367,7 @@ def main() -> int:
         os.environ.pop(var, None)
     try:
         with home_lock(home):
-            return run(home)
+            return check(home) if args.check else run(home)
     except HomeBusy as exc:
         print(f"active-worker conflict: another run holds this home ({exc}); nothing was sent")
         outcome("BLOCKED", "another Stage C run is active on this home; nothing was sent")

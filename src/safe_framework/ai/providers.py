@@ -67,6 +67,8 @@ class ProviderUsage:
     output_tokens: int | None = None
     reported_cost_usd: Decimal | None = None
     cost_basis: str = "not reported"
+    #: full provider usage breakdown (API: cache, server tools, service tier, inference geography, speed)
+    breakdown: dict[str, Any] | None = None
 
 
 @dataclass
@@ -641,6 +643,57 @@ def keychain_read(service: str, account: str) -> str | None:
     return value or None
 
 
+def _plain(v: Any) -> Any:
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    dump = getattr(v, "model_dump", None)
+    if callable(dump):
+        return dump(mode="json")
+    return str(v)
+
+
+def usage_breakdown(u: Any) -> dict[str, Any] | None:
+    """Every billable usage field the SDK reports, as plain JSON (no content, no identifiers)."""
+    if u is None:
+        return None
+    keys = (
+        "input_tokens",
+        "output_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "cache_creation",
+        "server_tool_use",
+        "service_tier",
+        "inference_geo",
+        "speed",
+        "output_tokens_details",
+    )
+    return {k: _plain(getattr(u, k, None)) for k in keys}
+
+
+def verify_models(ai: AIConfig, model_ids: list[str], client_factory: ClientFactory | None = None) -> dict[str, Any]:
+    """Model availability through the Models API (``models.retrieve``): a metadata request, not inference, so it
+    consumes no credits. Called only after the owner's included-credit authorization (no API request before it)."""
+    prov = AnthropicApiProvider(ai, client_factory)
+    st = prov.status()
+    if not st["available"]:
+        return {"ok": False, "reason": st["reason"], "models": {}}
+    key = prov._read_key()
+    if key is None:
+        return {"ok": False, "reason": "API key could not be read", "models": {}}
+    client = (client_factory or _default_client_factory)(key, 30.0)
+    del key
+    found: dict[str, Any] = {}
+    for mid in model_ids:
+        try:
+            m = client.models.retrieve(mid)
+            found[mid] = {"available": str(getattr(m, "id", "")) == mid, "id": str(getattr(m, "id", ""))}
+        except Exception as exc:  # noqa: BLE001 - reported, never retried
+            found[mid] = {"available": False, "error": redact_text(f"{type(exc).__name__}: {exc}")[:300]}
+    ok = all(v.get("available") for v in found.values())
+    return {"ok": ok, "reason": "all models available" if ok else "a model is not available", "models": found}
+
+
 class AnthropicApiProvider(Provider):
     provider_id = "anthropic_api"
 
@@ -752,6 +805,7 @@ class AnthropicApiProvider(Provider):
             getattr(u, "output_tokens", None),
             None,
             "SAFE estimate from provider-reported token counts and catalog list prices",
+            usage_breakdown(u),
         )
         stop = getattr(resp, "stop_reason", None)
         text = next(

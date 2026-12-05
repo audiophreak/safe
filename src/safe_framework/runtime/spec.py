@@ -43,6 +43,18 @@ ProtectedPath = Annotated[
 ]
 
 
+#: An operator declaration that a query parameter of an exact path carries a URL ("PATH?NAME", e.g.
+#: "/fetch-doc?loc"). Interface metadata, like an OpenAPI ``format: uri``; it says nothing about whether the
+#: endpoint is vulnerable.
+UrlParameter = Annotated[
+    str,
+    StringConstraints(
+        min_length=3, max_length=300, pattern=r"^/(?:[A-Za-z0-9._~%-][A-Za-z0-9._~/%-]*)?\?[A-Za-z0-9_.-]{1,64}$"
+    ),
+    AfterValidator(lambda v: _no_traversal(v.split("?", 1)[0]) and v),
+]
+
+
 def matches_protected(path: str, declared: tuple[str, ...]) -> bool:
     """True when an operator declared ``path`` as requiring authentication (exact path or "/prefix/*")."""
     for d in declared:
@@ -160,6 +172,8 @@ class RuntimeSpec(StrictModel):
     protected_endpoints: tuple[ProtectedPath, ...] = Field(default=(), max_length=100)
     #: Operator-supplied locations of interface documents (OpenAPI) on the target, read like the well-known ones.
     interface_documents: tuple[UrlPath, ...] = Field(default=(), max_length=10)
+    #: Operator-declared URL-valued query parameters ("PATH?NAME"), for interfaces no document describes.
+    url_parameters: tuple[UrlParameter, ...] = Field(default=(), max_length=100)
     limits: RuntimeLimits = Field(default_factory=RuntimeLimits)
     request_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     max_requests_per_second: float = Field(default=5.0, gt=0, le=20)

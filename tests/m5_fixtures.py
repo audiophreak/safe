@@ -240,6 +240,7 @@ def manifest(
     allowed_checks: tuple[str, ...] = (),
     valid_hours: float = 4,
     expiry_seconds: int = 3600,
+    p5_rules: list[tuple[str, tuple[str, ...], int]] | None = None,
 ) -> AuthorizationManifestV2:
     from datetime import UTC, datetime, timedelta
 
@@ -277,6 +278,21 @@ def manifest(
                 "window_end": (now + timedelta(hours=2)).isoformat(),
                 "stop_conditions": ["any non-synthetic data observed"],
             }
+        ]
+    if p5_rules is not None:  # explicit owner rules: (id, technique classes, max_actions)
+        doc["p5_rules"] = [
+            {
+                "id": rid,
+                "environment_id": "replica-env",
+                "technique_classes": list(techniques),
+                "targets": ["replica"],
+                "max_actions": bound,
+                "data_constraints": "synthetic data only",
+                "window_start": now.isoformat(),
+                "window_end": (now + timedelta(hours=2)).isoformat(),
+                "stop_conditions": ["any non-synthetic data observed"],
+            }
+            for rid, techniques, bound in p5_rules
         ]
     if destination_port is not None:
         doc["destinations"] = {

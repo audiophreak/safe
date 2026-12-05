@@ -382,6 +382,11 @@ def add_negative_control_v2(
 #: here, owner-operated under the existing subscription). Review-only sessions: architecture and review answers are
 #: all these measurements need, so each session is stopped after its review is imported (no threat model or
 #: challenge round). New sessions use review prompt v2, which asks for ASVS ids.
+#: Owner decision 2026-12-05: the owner is no longer a manual inference adapter. Round 3 (requests 025-034) is
+#: suspended pending the automated evaluation through the official API (tools/m8_stage_c.py). Nothing is deleted:
+#: requests, sessions and any answer written later stay importable. Set to "" to resume round 3 manually.
+ROUND3_SUSPENDED = "owner decision 2026-12-05: replaced by the automated API evaluation (Stage C); preserved"
+
 ROUND3: list[tuple[str, str, int, str]] = [
     ("svc-beta", "deep", 31, "consistency run 1; ASVS (prompt v2)"),
     ("svc-beta", "deep", 32, "consistency run 2; ASVS (prompt v2)"),
@@ -663,6 +668,10 @@ def step(home: Path) -> int:
     counts = {"accepted": 0, "refused": 0, "invalid": 0}  # individual responses, across all batches
     waiting: dict[str, str] = {}
     reconciliation: list[str] = []
+    suspended_sessions = (
+        {str(x["session"]) for x in state["sessions"] if x.get("scope") == "review_only"} if ROUND3_SUSPENDED else set()
+    )
+    suspended: dict[str, str] = {}
     print("== Import answered requests")
     for bundle in [b for b in state.get("bundles", []) if not _accepted(b)]:
         responses, notes, blocked = [], [], False
@@ -670,6 +679,11 @@ def step(home: Path) -> int:
             exp = next(e for e in state["exports"] if e["n"] == n)
             obs = observed["requests"].get(f"{n:03d}")
             resp, why, nn = _declare(n, exp, work, obs, op)
+            if why == "not answered yet" and bundle["session"] in suspended_sessions:
+                # preserved, never deleted; an answer written anyway is still imported on a later run
+                suspended[f"request-{n:03d}.md"] = f"SUSPENDED: {ROUND3_SUSPENDED}"
+                blocked = True
+                continue
             if why == "not answered yet":
                 why = (
                     f"not answered yet: {MODEL_NAMES.get(str(exp['model']), exp['model'])} at {exp['effort']} "
@@ -757,6 +771,8 @@ def step(home: Path) -> int:
         if st["state"] in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED", "CANCELLED"):
             done += 1
             continue
+        if s["session"] in suspended_sessions:
+            continue  # suspended: nothing new is exported
         if any(b["session"] == s["session"] and not _accepted(b) for b in state.get("bundles", [])):
             continue
         try:
@@ -803,6 +819,11 @@ def step(home: Path) -> int:
     result("responses_failed_schema_now", counts["invalid"])
     result("sessions_finished", f"{done}/{len(state['sessions'])}")
     result("requests_awaiting_answers", sum(1 for k in waiting if k.startswith("request-")))
+    result("requests_suspended", len(suspended))
+    if suspended:
+        print("== Suspended (no owner action)")
+        for k, v in suspended.items():
+            print(f"  {k}: {v}")
     if waiting:
         print("== Owner action")
         print(f"Work directory: {work}  (read README-FIRST.md first)")
@@ -810,7 +831,15 @@ def step(home: Path) -> int:
             print(f"  {k}: {v}")
         outcome("INCOMPLETE", f"waiting for the owner: {len(waiting)} item(s) listed under 'Owner action'")
         return WAITING
-    if done < len(state["sessions"]):
+    open_sessions = [x for x in state["sessions"] if x["session"] not in suspended_sessions]
+    finished_open = done - sum(
+        1
+        for x in state["sessions"]
+        if x["session"] in suspended_sessions
+        and S.session_status(engine, x["session"])["state"]
+        in ("COMPLETED", "COMPLETED_WITH_LIMITATIONS", "FAILED", "STOPPED", "CANCELLED")
+    )
+    if finished_open < len(open_sessions):
         outcome("BLOCKED", "not every session has finished and nothing is waiting for export (see `safe ai status`)")
         return 2
     print("== Score")
@@ -835,6 +864,13 @@ def step(home: Path) -> int:
             f" meets {s['meets_threshold']}, refusals {s['refusals']}, deviations {len(s['deviations'])}",
         )
     result("results", out / "stage-a-eval.json")
+    if suspended:
+        outcome(
+            "COMPLETE",
+            f"the manual Stage A scope is finished and scored; {len(suspended)} round-3 request(s) are suspended "
+            "pending the automated evaluation (preserved; sessions without answers are PENDING, never AI misses)",
+        )
+        return 0
     outcome("COMPLETE", "every Stage A session has finished and the results are scored")
     return 0
 

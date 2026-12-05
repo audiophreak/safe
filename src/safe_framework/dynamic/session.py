@@ -959,6 +959,12 @@ class _Run:
             if matches_protected(path, self.spec.protected_endpoints):
                 m["protected"] = True
                 m["sources"] = sorted(set(m["sources"]) | {"declared:protected"})
+        for decl in self.spec.url_parameters:  # interface metadata the operator declared (declaration-assisted)
+            path, _, name = decl.partition("?")
+            m = meta.setdefault(path, {"params": [], "url_params": [], "protected": None, "sources": []})
+            m["params"] = sorted(set(m["params"]) | {name})
+            m["url_params"] = sorted(set(m["url_params"]) | {name})
+            m["sources"] = sorted(set(m["sources"]) | {"declared:url_parameter"})
         return {
             "endpoints": list(self.spec.endpoints),
             # every endpoint with its provenance: operator-listed, discovered from the application, or declared

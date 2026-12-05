@@ -903,7 +903,73 @@ V7 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5, V6, V7)
+#: M8 (2026-12-05): subscription-included API credits are a billing class of their own, kept apart from paid metered
+#: usage (owner decision: consuming included credits is not authorization of additional expenditure), and the full
+#: provider usage breakdown (cache, server tools, service tier, inference geography, speed) is recorded per request.
+#: SQLite cannot widen a CHECK constraint in place, so the table is rebuilt; nothing references ai_requests.
+V8 = Migration(
+    version=8,
+    name="M8 included API credits billing class and per-request usage breakdown",
+    statements=(
+        """CREATE TABLE ai_requests_v8 (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES ai_sessions(id),
+            assessment_id TEXT NOT NULL REFERENCES assessments(id),
+            unit_key TEXT NOT NULL,
+            attempt INTEGER NOT NULL,
+            provider TEXT NOT NULL,
+            billing_class TEXT NOT NULL CHECK (billing_class IN ('none','user_operated','subscription',
+                'usage_credits','api_metered','included_credits','unknown')),
+            requested_model TEXT NOT NULL,
+            effort TEXT NOT NULL,
+            prompt_ref TEXT NOT NULL,
+            prompt_sha256 TEXT NOT NULL,
+            request_sha256 TEXT NOT NULL,
+            transmitted_json TEXT NOT NULL,
+            est_input_tokens INTEGER NOT NULL,
+            est_output_tokens INTEGER NOT NULL,
+            est_cost_usd TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('denied','sent','succeeded','refused','invalid_output',
+                'model_mismatch','unavailable','failed','timeout','cancelled','unknown_outcome','exported',
+                'imported')),
+            reason TEXT,
+            effective_models_json TEXT,
+            provider_input_tokens INTEGER,
+            provider_output_tokens INTEGER,
+            provider_reported_cost_usd TEXT,
+            provider_cost_basis TEXT,
+            charged_estimate_usd TEXT NOT NULL,
+            verified_billed_usd TEXT CHECK (verified_billed_usd IS NULL),
+            process_json TEXT,
+            request_evidence_id TEXT REFERENCES evidence(id),
+            response_evidence_id TEXT REFERENCES evidence(id),
+            created_at TEXT NOT NULL,
+            finished_at TEXT,
+            usage_json TEXT
+        )""",
+        """INSERT INTO ai_requests_v8 (
+                id, session_id, assessment_id, unit_key, attempt, provider, billing_class, requested_model, effort,
+                prompt_ref, prompt_sha256, request_sha256, transmitted_json, est_input_tokens,
+                est_output_tokens, est_cost_usd, state, reason, effective_models_json,
+                provider_input_tokens, provider_output_tokens, provider_reported_cost_usd,
+                provider_cost_basis, charged_estimate_usd, verified_billed_usd, process_json,
+                request_evidence_id, response_evidence_id, created_at, finished_at)
+            SELECT
+                id, session_id, assessment_id, unit_key, attempt, provider, billing_class, requested_model, effort,
+                prompt_ref, prompt_sha256, request_sha256, transmitted_json, est_input_tokens,
+                est_output_tokens, est_cost_usd, state, reason, effective_models_json,
+                provider_input_tokens, provider_output_tokens, provider_reported_cost_usd,
+                provider_cost_basis, charged_estimate_usd, verified_billed_usd, process_json,
+                request_evidence_id, response_evidence_id, created_at, finished_at
+            FROM ai_requests""",
+        "DROP TABLE ai_requests",
+        "ALTER TABLE ai_requests_v8 RENAME TO ai_requests",
+        "CREATE INDEX ai_requests_session ON ai_requests(session_id)",
+        "CREATE INDEX ai_requests_created ON ai_requests(created_at)",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5, V6, V7, V8)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -23,20 +23,33 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from safe_framework.ai.catalog import FAKE_MODEL, ModelSpec, estimate_cost_usd
-from safe_framework.config import AIConfig
+from safe_framework.config import (
+    INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS,
+    AIConfig,
+    ProviderBilling,
+    parse_instant,
+)
 
 ENFORCEMENT_NOTE = (
     "all USD limits are SAFE ledger estimates checked before each request; none is enforced by the provider, "
     "and provider-side billing is not verified by SAFE"
 )
+INCLUDED_NOTE = (
+    "included-credit usage: SAFE reserves each request's upper-bound estimate against the owner's ceiling before it is "
+    "sent; the provider stops requests when the included credits are exhausted only while the owner-verified "
+    "conditions hold (no purchased balance, auto-reload off, not invoiced); SAFE cannot observe the Console balance"
+)
+#: an owner's included-credit consumption authorization is one bounded authorization, never a standing one
+INCLUDED_AUTHORIZATION_VALID_DAYS = 7
 SAFE_INITIATED = frozenset({"claude_code", "anthropic_api"})
-METERED_CLASSES = frozenset({"api_metered", "usage_credits", "subscription"})
+METERED_CLASSES = frozenset({"api_metered", "usage_credits", "subscription", "included_credits"})
 COUNTED_STATES = (
     "sent",
     "succeeded",
@@ -55,9 +68,9 @@ def billing_class(ai: AIConfig, provider: str) -> str:
         return "none"
     if provider == "manual":
         return "user_operated"
-    if provider == "anthropic_api":
-        return "api_metered"
     rec = ai.billing.get(provider)
+    if provider == "anthropic_api":
+        return "included_credits" if rec is not None and rec.billing_kind == "included_credits" else "api_metered"
     return rec.billing_kind if rec is not None else "unknown"
 
 
@@ -93,6 +106,18 @@ def _sum(conn: sqlite3.Connection, where: str, params: tuple[Any, ...]) -> Decim
         (*COUNTED_STATES, *params),
     ).fetchall()
     return sum((Decimal(r[0]) for r in rows), Decimal(0))
+
+
+def spent_included(conn: sqlite3.Connection, *, since: str) -> Decimal:
+    """Included-credit consumption (charged estimates) recorded at or after ``since`` (ISO instant)."""
+    marks = ",".join("?" * len(COUNTED_STATES))
+    rows = conn.execute(
+        f"SELECT charged_estimate_usd, created_at FROM ai_requests WHERE billing_class='included_credits' "  # noqa: S608
+        f"AND state IN ({marks})",
+        COUNTED_STATES,
+    ).fetchall()
+    start = parse_instant(since)
+    return sum((Decimal(r[0]) for r in rows if parse_instant(r[1]) >= start), Decimal(0))
 
 
 def spent(conn: sqlite3.Connection, *, assessment_id: str, now: datetime | None = None) -> dict[str, Decimal]:
@@ -165,6 +190,8 @@ def authorize_request(
     if bc not in METERED_CLASSES:
         return deny(f"billing attribution for {provider} cannot be established ({bc}); refusing (fail closed)")
     cost = estimate_cost_usd(spec, est_input_tokens, max_output_tokens)
+    if bc == "included_credits":
+        return _authorize_included(conn, ai, rec, cost, deny)
     s = spent(conn, assessment_id=assessment_id)
     b = ai.budget
     remaining = min(
@@ -181,6 +208,60 @@ def authorize_request(
             remaining=remaining,
         )
     return Authorization(True, "within SAFE's estimated budget", bc, True, cost, remaining)
+
+
+def _authorize_included(
+    conn: sqlite3.Connection, ai: AIConfig, rec: ProviderBilling, cost: Decimal, deny: Callable[..., Authorization]
+) -> Authorization:
+    """Included API credits (M8 owner decision): a bounded, owner-authorized consumption of subscription credits,
+    separate from additional expenditure (which stays USD 0 and is never consulted here)."""
+    ic = rec.included_credits
+    if ic is None:
+        return deny("no included-credit record")
+    now = datetime.now(UTC)
+    if ai.budget.metered_authorization_usd != 0 or rec.paid_usage_authorized:
+        return deny("included-credit use is refused while additional expenditure is authorized (fail closed)")
+    if not ic.consumption_authorized or not ic.consumption_authorized_at:
+        return deny("consumption of included API credits is not authorized by the owner (verification alone is not)")
+    if ai.budget.max_retries != 0:
+        return deny("included-credit use requires ai.budget.max_retries: 0 (every retry is a new billable request)")
+    verified = parse_instant(ic.verified_at)
+    if now - verified > timedelta(hours=INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS) or verified > now + timedelta(
+        minutes=5
+    ):
+        return deny(
+            f"the owner's Console billing verification is older than {INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS} "
+            "hours (or in the future); re-verify purchased balance, auto-reload and the included balance"
+        )
+    authorized = parse_instant(ic.consumption_authorized_at)
+    if now - authorized > timedelta(days=INCLUDED_AUTHORIZATION_VALID_DAYS) or authorized > now + timedelta(minutes=5):
+        return deny(f"the included-credit authorization has lapsed (valid {INCLUDED_AUTHORIZATION_VALID_DAYS} days)")
+    if now >= parse_instant(ic.included_credits_expire_at):
+        return deny("the verified included credits have expired; re-verify the new balance")
+    used = spent_included(conn, since=ic.consumption_authorized_at)
+    used_since_verified = spent_included(conn, since=ic.verified_at)
+    remaining = min(
+        ic.consumption_ceiling_usd - used,
+        ic.verified_included_balance_usd - used_since_verified,
+        *([ic.workspace_spend_limit_usd - used] if ic.workspace_spend_limit_usd is not None else []),
+    )
+    if cost > remaining:
+        return deny(
+            f"estimated upper-bound cost USD {cost} exceeds the remaining included-credit ceiling "
+            f"(USD {max(remaining, Decimal(0))}); nothing further is sent",
+            metered=True,
+            cost=cost,
+            remaining=remaining,
+        )
+    return Authorization(
+        True,
+        "within the owner-authorized included-credit ceiling; additional expenditure USD 0",
+        "included_credits",
+        True,
+        cost,
+        remaining,
+        enforcement_note=INCLUDED_NOTE,
+    )
 
 
 def ledger_summary(conn: sqlite3.Connection, *, session_id: str | None = None) -> dict[str, Any]:

@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import json
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal
@@ -115,8 +116,76 @@ class SimulationConfig(_Strict):
     crash_runner_after_prepare: bool = False
 
 
-BillingKind = Literal["none", "subscription", "usage_credits", "api_metered", "unknown"]
+BillingKind = Literal["none", "subscription", "usage_credits", "api_metered", "included_credits", "unknown"]
 LimitEnforcement = Literal["none", "safe_ledger_estimate", "provider_enforced"]
+
+
+#: An included-credit verification older than this cannot authorize a request: the owner's Console billing settings
+#: (purchased balance, auto-reload) may have changed since they were checked.
+INCLUDED_CREDITS_VERIFICATION_MAX_AGE_HOURS = 72
+
+
+class IncludedCredits(_Strict):
+    """Owner-verified facts about subscription-included monthly API credits, and the owner's authorization to consume
+    them (M8 owner decision 2026-12-05). Consuming *included* credits is not authorization of additional expenditure:
+    the record is valid only while no purchased credit balance, no auto-reload and no invoiced billing can fund
+    requests, so exhausting the included credits stops requests at the provider (provider terms, reviewed
+    2026-12-05: with no purchased credits, API requests stop until the next monthly credit). SAFE cannot read the
+    Console billing page; every billing fact here is the owner's verification, recorded with who and when, and SAFE
+    re-checks its age before every request. Additional expenditure stays USD 0 (``ai.budget.metered_authorization_usd``
+    and ``paid_usage_authorized`` are refused alongside this record)."""
+
+    source: Literal["subscription_monthly_api_credits"] = "subscription_monthly_api_credits"
+    workspace: str = Field(pattern=r"^[A-Za-z0-9 ._-]{1,64}$")  # the dedicated SAFE workspace (Console)
+    verified_included_balance_usd: Decimal = Field(ge=0)  # Console Billing: "Promotional credits" amount
+    included_credits_expire_at: str  # ISO 8601 date or time shown with the promotional credits
+    purchased_credit_balance_usd: Decimal = Field(ge=0)  # must be 0: purchased credits keep requests running
+    auto_reload_enabled: bool  # must be False: auto-reload buys credits even while included credits remain
+    invoiced_billing: bool  # must be False: invoiced organizations are billed beyond the credits
+    workspace_spend_limit_usd: Decimal | None = Field(default=None, ge=0)  # backstop of unverified timing
+    verified_by: str
+    verified_at: str
+    #: SAFE's local ceiling on included-credit consumption (estimate ledger, per-request upper-bound reservation)
+    consumption_ceiling_usd: Decimal = Field(ge=0)
+    consumption_authorized: bool = False
+    consumption_authorized_by: str | None = None
+    consumption_authorized_at: str | None = None
+    #: the bounded evaluation manifest the authorization covers (sha256 of its canonical JSON); empty = none
+    manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+    @field_validator("included_credits_expire_at", "verified_at", "consumption_authorized_at")
+    @classmethod
+    def _iso(cls, v: str | None) -> str | None:
+        if v is not None:
+            parse_instant(v)
+        return v
+
+    @model_validator(mode="after")
+    def _credit_only(self) -> IncludedCredits:
+        if self.purchased_credit_balance_usd != 0:
+            raise ValueError("included-credit use requires a purchased credit balance of USD 0 (it funds requests)")
+        if self.auto_reload_enabled:
+            raise ValueError("included-credit use requires auto-reload to be disabled (it purchases credits)")
+        if self.invoiced_billing:
+            raise ValueError("included-credit use is refused for invoiced billing (usage beyond credits is billed)")
+        if self.consumption_ceiling_usd > self.verified_included_balance_usd:
+            raise ValueError("the consumption ceiling exceeds the verified included-credit balance")
+        if self.consumption_authorized and not (
+            self.consumption_authorized_by and self.consumption_authorized_at and self.manifest_sha256
+        ):
+            raise ValueError("consumption authorization requires who, when and the manifest it covers")
+        return self
+
+
+def parse_instant(v: str) -> datetime:
+    """An ISO 8601 date (end of that UTC day) or date-time; naive times are UTC."""
+    try:
+        if len(v) == 10:
+            return datetime.fromisoformat(v).replace(tzinfo=UTC) + timedelta(days=1) - timedelta(microseconds=1)
+        dt = datetime.fromisoformat(v)
+    except ValueError as exc:
+        raise ValueError(f"{v!r} is not an ISO 8601 date or date-time") from exc
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 class ProviderBilling(_Strict):
@@ -132,9 +201,18 @@ class ProviderBilling(_Strict):
     # M4: SAFE may *initiate* inference with this provider only when the owner records this
     # authorization (even for subscription billing, which may draw usage credits).
     inference_authorized: bool = False
+    #: M8: subscription-included API credits (billing_kind ``included_credits`` only)
+    included_credits: IncludedCredits | None = None
 
     @model_validator(mode="after")
     def _paid_needs_limit(self) -> ProviderBilling:
+        if (self.billing_kind == "included_credits") != (self.included_credits is not None):
+            raise ValueError("billing_kind included_credits and the included_credits record go together")
+        if self.billing_kind == "included_credits" and self.paid_usage_authorized:
+            raise ValueError(
+                "paid_usage_authorized is refused with included credits: consuming included credits is not "
+                "authorization of additional expenditure"
+            )
         if self.paid_usage_authorized and self.billing_kind in ("usage_credits", "api_metered", "unknown"):
             if self.spend_limit_usd is None:
                 raise ValueError("paid usage authorization requires spend_limit_usd")
@@ -253,6 +331,18 @@ class AIConfig(_Strict):
     @classmethod
     def _all_roles(cls, v: dict[AIRole, ModelRoute]) -> dict[AIRole, ModelRoute]:
         return {**DEFAULT_ROUTES, **v}
+
+    @model_validator(mode="after")
+    def _included_credits_add_no_expenditure(self) -> AIConfig:
+        if any(b.billing_kind == "included_credits" for b in self.billing.values()):
+            if self.budget.metered_authorization_usd != 0:
+                raise ValueError(
+                    "included-credit use requires ai.budget.metered_authorization_usd: 0 (additional expenditure is "
+                    "a separate authorization)"
+                )
+            if any(b.paid_usage_authorized for b in self.billing.values()):
+                raise ValueError("included-credit use is refused while any provider has paid usage authorized")
+        return self
 
 
 class TargetsConfig(_Strict):

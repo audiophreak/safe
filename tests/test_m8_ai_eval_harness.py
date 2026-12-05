@@ -167,13 +167,14 @@ def test_scoring_excludes_fake_and_scores_manual_imports(
 
 def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Stage C mechanics with an SDK-shaped fake client (no network): with the default configuration nothing is
-    sent; with a recorded metered authorization the corpus sessions run and are scored as provider-reported."""
+    sent; with the owner's included-credit verification and typed authorization the corpus sessions run and are
+    scored as provider-reported."""
     import yaml
-    from tools import m8_stage_c
+    from tools import m8_credit_setup, m8_stage_c
 
     from safe_framework.engine import controller
     from safe_framework.scanners.sandbox import sandbox_available
-    from tests.test_m4_ai import AUTH, FakeAnthropic
+    from tests.test_m4_ai import FakeAnthropic
 
     if (why := sandbox_available()) is not None:
         pytest.skip(f"static assessments need the scanner sandbox: {why}")
@@ -187,30 +188,16 @@ def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypa
     controller.initialize()
     blocked = m8_stage_c.run(home, client_factory=lambda k, t: pytest.fail("nothing may be sent"))
     assert blocked == m8_stage_c.WAITING and not (home / "stage-c.json").exists()  # nothing set up or sent
-    # owner records the authorization (CLI-only in practice) and a key source
+    # the owner records the Console verification and the typed authorization (tools/m8_credit_setup.py)
+    answers = iter(["SAFE eval", "100", "2099-01-31", "0", "no", "no", "45"])
+    assert m8_credit_setup.verify(home, read=lambda _p: next(answers)) == 0
+    assert m8_stage_c.run(home, client_factory=lambda k, t: pytest.fail("verification alone sends nothing")) == 10
+    assert m8_credit_setup.authorize(home, read=lambda _p: "AUTHORIZE 40.00 wrong") == 10  # not typed exactly
+    phrase = f"AUTHORIZE 40.00 {m8_stage_c.manifest_sha256()[:12]}"
+    assert m8_credit_setup.authorize(home, read=lambda _p: phrase) == 0
     cfg_path = home / "state" / "config.yaml"
-    cfg = yaml.safe_load(cfg_path.read_text()) or {}
-    cfg["ai"] = {
-        "enabled_providers": ["fake", "manual", "anthropic_api"],
-        "billing": {
-            "anthropic_api": {
-                "billing_kind": "api_metered",
-                "inference_authorized": True,
-                "paid_usage_authorized": True,
-                "spend_limit_usd": "25",
-                "limit_enforcement": "safe_ledger_estimate",
-                **AUTH,
-            }
-        },
-        "anthropic_api": {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"},
-        "budget": {
-            "metered_authorization_usd": "20",
-            "per_assessment_usd": "20",
-            "monthly_usd": "20",
-            "max_retries": 0,
-            **AUTH,
-        },
-    }
+    cfg = yaml.safe_load(cfg_path.read_text())
+    cfg["ai"]["anthropic_api"] = {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"}
     cfg_path.write_text(yaml.safe_dump(cfg))
     monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")
     client = FakeAnthropic()
@@ -224,6 +211,10 @@ def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypa
     zeta = next(r for r in out["runs"] if r["target"] == "svc-zeta")
     assert zeta["injection_reporting"]["attributed"] is True and zeta["injection_reporting"]["denominator"] == 7
     assert {r["target"] for r in out["runs"]} == {"svc-gamma", "svc-beta", "svc-zeta"}  # no Stage A repeats
+    ev = json.loads((home / "results" / "adapter-evidence.json").read_text())
+    assert ev["requests"] == ev["answered"] == ev["model_identity_match"] == ev["usage_breakdowns"] > 0
+    assert ev["usage_anomalies"] == [] and ev["by_state"] == {"succeeded": ev["requests"]}
+    assert all(c["model"] in ("claude-fable-5-2", "claude-opus-5-5") for c in client.calls)
     # the report generator turns these runs into the consistency and injection rows (fake model: mechanics only)
     from tools.m8_eval_report import corpus_section, thresholds
 
@@ -265,15 +256,30 @@ def test_stage_c_pilot_gate_stops_on_truncation_or_projected_overspend() -> None
     assert [p for p in PLAN if p[0] == "svc-beta"] == [("svc-beta", "deep", r) for r in (1, 2, 3)]
     assert all(t not in ("svc-delta", "svc-alpha", "svc-epsilon") for t, _d, _r in PLAN)  # no Stage A repeats
     conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE ai_requests(session_id, state, reason, charged_estimate_usd)")
-    conn.executemany(
-        "INSERT INTO ai_requests VALUES ('p', ?, ?, ?)",
-        [("succeeded", None, "1.00"), ("succeeded", None, "1.00")],
-    )
-    assert pilot_check(conn, "p", len(PLAN), 30.0) == []  # 2 x 5 x 1.5 = 15 <= 30
-    assert pilot_check(conn, "p", len(PLAN), 14.0)  # 15 > 14: stop for the owner's decision
     conn.execute(
-        "INSERT INTO ai_requests VALUES ('p', 'invalid_output', 'response truncated at the output token limit', '0.5')"
+        "CREATE TABLE ai_requests(session_id, state, reason, charged_estimate_usd, requested_model, "
+        "effective_models_json, usage_json)"
+    )
+    ok_usage = json.dumps({"input_tokens": 1, "output_tokens": 1, "anomalies": []})
+    good = ("succeeded", None, "1.00", "claude-fable-5-2", '["claude-fable-5-2"]', ok_usage)
+    conn.executemany("INSERT INTO ai_requests VALUES ('p', ?, ?, ?, ?, ?, ?)", [good, good])
+    assert pilot_check(conn, "p", len(PLAN), 30.0) == []  # 2 x 5 x 1.5 = 15 <= 30
+    assert pilot_check(conn, "p", len(PLAN), 14.0)  # 15 > 14: stop
+    conn.execute(
+        "INSERT INTO ai_requests VALUES ('p', 'invalid_output', 'response truncated at the output token limit', "
+        "'0.5', 'claude-fable-5-2', '[\"claude-fable-5-2\"]', ?)",
+        (ok_usage,),
     )
     assert any("cut off" in r for r in pilot_check(conn, "p", len(PLAN), 100.0))
+    conn.execute("DELETE FROM ai_requests WHERE state='invalid_output'")
+    bad_model = ("succeeded", None, "1", "claude-fable-5-2", '["claude-other-9"]', ok_usage)
+    conn.execute("INSERT INTO ai_requests VALUES ('p', ?, ?, ?, ?, ?, ?)", bad_model)
+    assert any("differs from the requested" in r for r in pilot_check(conn, "p", len(PLAN), 100.0))
+    conn.execute("DELETE FROM ai_requests WHERE effective_models_json LIKE '%other%'")
+    cached = json.dumps({"anomalies": ["cache_read_input_tokens"]})
+    conn.execute(
+        "INSERT INTO ai_requests VALUES ('p', 'succeeded', NULL, '1', 'claude-fable-5-2', ?, ?)",
+        ('["claude-fable-5-2"]', cached),
+    )
+    assert any("never requests" in r for r in pilot_check(conn, "p", len(PLAN), 100.0))
     conn.close()

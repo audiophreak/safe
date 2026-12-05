@@ -41,7 +41,14 @@ from pydantic import ValidationError
 
 from safe_framework.adapters.base import CancelToken
 from safe_framework.ai import billing
-from safe_framework.ai.catalog import FAKE_MODEL, estimate_cost_usd, estimate_tokens, get_model
+from safe_framework.ai.catalog import (
+    FAKE_MODEL,
+    charge_usd,
+    estimate_cost_usd,
+    estimate_tokens,
+    get_model,
+    usage_anomalies,
+)
 from safe_framework.ai.context import Chunk, Context, build_context
 from safe_framework.ai.disclosure import check_disclosure, get_policy
 from safe_framework.ai.findings import persist_challenge, persist_review
@@ -856,6 +863,10 @@ def _finish_request(
             None if reply.usage.reported_cost_usd is None else str(reply.usage.reported_cost_usd)
         )
         sets["provider_cost_basis"] = reply.usage.cost_basis
+        if reply.usage.breakdown is not None:
+            sets["usage_json"] = json.dumps(
+                {**reply.usage.breakdown, "anomalies": usage_anomalies(reply.usage.breakdown)}, sort_keys=True
+            )
         if reply.process is not None:
             sets["process_json"] = json.dumps(reply.process)
     if charged is not None:
@@ -1163,7 +1174,9 @@ def _execute_unit(
         charged = auth.est_cost_usd
         if reply.usage.input_tokens is not None and reply.usage.output_tokens is not None:
             charged = max(
-                estimate_cost_usd(spec, reply.usage.input_tokens, reply.usage.output_tokens),
+                charge_usd(spec, reply.usage.breakdown)
+                if reply.usage.breakdown
+                else estimate_cost_usd(spec, reply.usage.input_tokens, reply.usage.output_tokens),
                 reply.usage.reported_cost_usd or Decimal(0),
             )
         retry_left = attempts <= ai.budget.max_retries

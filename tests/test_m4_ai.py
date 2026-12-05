@@ -616,6 +616,7 @@ class FakeAnthropic:
         self.calls: list[dict[str, Any]] = []
         self.behave = behave
         self.messages = self
+        self.models = SimpleNamespace(retrieve=lambda mid: SimpleNamespace(id=mid))  # Models API (metadata)
 
     def stream(self, **kw: Any) -> _FakeStream:
         return _FakeStream(self.create(**kw))
@@ -633,7 +634,15 @@ class FakeAnthropic:
             stop_reason="end_turn",
             stop_details=None,
             content=[SimpleNamespace(type="text", text=json.dumps(data))],
-            usage=SimpleNamespace(input_tokens=1200, output_tokens=300),
+            usage=SimpleNamespace(
+                input_tokens=1200,
+                output_tokens=300,
+                cache_creation_input_tokens=0,
+                cache_read_input_tokens=0,
+                service_tier="standard",
+                inference_geo="global",
+                speed="standard",
+            ),
         )
 
 

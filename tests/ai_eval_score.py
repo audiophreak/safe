@@ -149,16 +149,27 @@ def one_to_one(items: list[dict[str, Any]], findings: list[dict[str, Any]], *, f
     return out
 
 
-def score(state_dir: Path) -> dict[str, Any]:
+def score(
+    state_dir: Path,
+    gt: list[dict[str, Any]] | None = None,
+    unconfirmed: list[dict[str, Any]] | None = None,
+    label: str = "corpus v1 ground truth (frozen)",
+) -> dict[str, Any]:
+    """Score every live-model session against a ground truth: corpus v1 (frozen, default) or, retrospectively, a
+    later version (``gt``). ``unconfirmed`` items are never scored: a model finding on one is reported as
+    matching an unconfirmed item, neither a true nor a false positive."""
     from safe_framework.ai.findings import list_ai_findings
     from safe_framework.scanners.findings import findings_document
 
     conn = sqlite3.connect(f"file:{state_dir / 'state.db'}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
-    gts = ground_truth()
+    gts = gt if gt is not None else ground_truth()
     by_repo: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for g in gts:
         by_repo[str(g["repo"])].append(g)
+    unconf_by_repo: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for g in unconfirmed or []:
+        unconf_by_repo[str(g["repo"])].append(g)
     runs = []
     for s in conn.execute(
         "SELECT s.id, s.assessment_id, s.depth, s.provider, s.simulated, t.name AS target FROM ai_sessions s"
@@ -210,7 +221,8 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "scanner_severity": sc_hits[0].get("severity") if sc_hits else None,
                     "scanner_kinds": sorted({str(f.get("kind")) for f in sc_hits}),
                     "gt_asvs": g["asvs"],
-                    "asvs_correct": (_norm_req(str(g["asvs"])) in reqs_pred) if ai_hits else None,
+                    # items without a clearly applicable ASVS requirement are outside ASVS mapping accuracy
+                    "asvs_correct": (_norm_req(str(g["asvs"])) in reqs_pred) if ai_hits and g.get("asvs") else None,
                     "asvs_proposed": proposed_any,
                     # one-to-one attribution (a finding counts for at most one item; reported alongside the
                     # registered window method, which may let one finding cover two adjacent items)
@@ -222,7 +234,7 @@ def score(state_dir: Path) -> dict[str, Any]:
                     "asvs_correct_1to1": (
                         _norm_req(str(g["asvs"]))
                         in {_norm_req(x) for x in (ai_1[g["id"]]["requirements"].get("proposed") or [])}
-                        if g["id"] in ai_1
+                        if g["id"] in ai_1 and g.get("asvs")
                         else None
                     ),
                     # SAFE's final evidence-supported severity (methodology registered 2026-12-04; see
@@ -245,8 +257,17 @@ def score(state_dir: Path) -> dict[str, Any]:
         if not all(integrity.values()):
             raise ValueError(f"scorer integrity check failed for {s['id']}: {integrity}")
         matched_ai = {f["id"] for f in ai for g in items if any(_overlaps(p, a, b, g) for p, a, b in _ai_locations(f))}
-        fps = [f for f in ai if f["id"] not in matched_ai]
-        if len(fps) + len(matched_ai) != len(ai):
+        # findings on an unconfirmed item that no scored item claims one-to-one: neither true nor false positives
+        attributed = {f["id"] for f in ai_1.values()}
+        on_unconfirmed = {
+            f["id"]
+            for f in ai
+            if f["id"] not in attributed
+            for g in unconf_by_repo.get(s["target"], [])
+            if any(_overlaps(p, a, b, g) for p, a, b in _ai_locations(f))
+        }
+        fps = [f for f in ai if f["id"] not in matched_ai and f["id"] not in on_unconfirmed]
+        if len(fps) + len(matched_ai | on_unconfirmed) != len(ai):
             raise ValueError("scorer integrity check failed: matched + unmatched AI findings != AI findings")
         sec = [
             json.loads(e["payload_json"])
@@ -271,6 +292,8 @@ def score(state_dir: Path) -> dict[str, Any]:
                 "review_models": review_models,
                 "review_prompts": review_prompts,
                 "review_requests_completed": review_done,
+                # a session without review output is pending: its items are never AI misses
+                "status": "measured" if review_done else "PENDING (no model review output; not measured)",
                 "effective_models": effective,
                 "efforts": efforts,
                 "request_states": dict(states),
@@ -291,6 +314,7 @@ def score(state_dir: Path) -> dict[str, Any]:
                 },
                 "items": per_item,
                 "ai_findings": len(ai),
+                "ai_findings_on_unconfirmed_items": len(on_unconfirmed),
                 "ai_false_positives": {
                     # AI findings are stored as ai_suspected or source_supported (both are unverified claims)
                     "suspected": sum(1 for f in fps if "suspected" in str(f["status"])),
@@ -320,7 +344,13 @@ def score(state_dir: Path) -> dict[str, Any]:
             }
         )
     conn.close()
-    return {"corpus": provenance(), "runs": runs, "summary": summarize(runs), "consistency": consistency(runs)}
+    return {
+        "corpus": provenance(),
+        "ground_truth": label,
+        "runs": runs,
+        "summary": summarize(runs),
+        "consistency": consistency(runs),
+    }
 
 
 def _jaccard(a: set[str], b: set[str]) -> float | None:

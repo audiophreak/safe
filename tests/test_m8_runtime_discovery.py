@@ -103,3 +103,14 @@ def test_large_applications_are_proposed_in_bounded_rounds() -> None:
     assert len(second.proposals) == MAX_PROPOSALS_PER_ROUND and not {
         f"{p.operation}:{json.dumps(p.parameters, sort_keys=True)}" for p in second.proposals
     } & set(done)
+
+
+def test_declared_url_parameters_are_interface_facts_with_safe_paths() -> None:
+    from pydantic import ValidationError
+
+    from tests.m5_fixtures import runtime_spec
+
+    assert runtime_spec(url_parameters=("/fetch-doc?loc", "/a/b?src")).url_parameters == ("/fetch-doc?loc", "/a/b?src")
+    for bad in ("/../etc?x", "/a/./b?x", "/a?", "fetch?x", "/a?b c", "/a/*?x", "/a?x&y"):
+        with pytest.raises(ValidationError):
+            runtime_spec(url_parameters=(bad,))

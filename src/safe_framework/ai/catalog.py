@@ -105,3 +105,42 @@ def estimate_tokens(text: str) -> int:
 def estimate_cost_usd(spec: ModelSpec, input_tokens: int, output_tokens: int) -> Decimal:
     cost = (spec.input_usd_per_mtok * input_tokens + spec.output_usd_per_mtok * output_tokens) / Decimal(1_000_000)
     return cost.quantize(Decimal("0.000001"))
+
+
+#: Multipliers SAFE applies when a response reports a non-default usage category (Anthropic pricing page, reviewed
+#: 2026-12-05). SAFE never requests these; they are priced conservatively and flagged when they appear.
+FAST_MODE_MULTIPLIER = Decimal(2)  # fast mode: 2x standard input and output prices
+US_GEO_MULTIPLIER = Decimal("1.1")  # inference_geo "us": 1.1x every token category
+CACHE_WRITE_MAX_MULTIPLIER = Decimal(2)  # 1-hour cache write: 2x input (the 5-minute write is 1.25x)
+USAGE_ANOMALY_KEYS = ("cache_creation_input_tokens", "cache_read_input_tokens", "server_tool_use")
+
+
+def usage_anomalies(usage: dict[str, object]) -> list[str]:
+    """Billable categories SAFE never requests (caching, server tools, fast mode, priority tier, a non-global
+    inference geography). Any of them means the request was not what SAFE configured: reported and charged high."""
+    out = [k for k in USAGE_ANOMALY_KEYS if usage.get(k)]
+    if usage.get("speed") not in (None, "standard"):
+        out.append(f"speed={usage.get('speed')}")
+    if usage.get("service_tier") not in (None, "standard"):
+        out.append(f"service_tier={usage.get('service_tier')}")
+    if usage.get("inference_geo") not in (None, "global", "not_available"):
+        out.append(f"inference_geo={usage.get('inference_geo')}")
+    return out
+
+
+def charge_usd(spec: ModelSpec, usage: dict[str, object]) -> Decimal:
+    """Upper-bound charge for one response from its full usage breakdown: cache writes at the 1-hour price, cache
+    reads at the full input price, and the fast-mode and US-geography multipliers when reported."""
+
+    def n(key: str) -> int:
+        v = usage.get(key)
+        return int(v) if isinstance(v, int) else 0
+
+    writes = n("cache_creation_input_tokens") * CACHE_WRITE_MAX_MULTIPLIER
+    inp = n("input_tokens") + n("cache_read_input_tokens") + writes
+    cost = (spec.input_usd_per_mtok * Decimal(inp) + spec.output_usd_per_mtok * n("output_tokens")) / Decimal(1_000_000)
+    if usage.get("speed") == "fast":
+        cost *= FAST_MODE_MULTIPLIER
+    if usage.get("inference_geo") not in (None, "global", "not_available"):
+        cost *= US_GEO_MULTIPLIER
+    return cost.quantize(Decimal("0.000001"))

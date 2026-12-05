@@ -66,10 +66,11 @@ SEVERITY_BASIS = {
 DISPUTES = {
     **dict.fromkeys(
         ("h-logic", "h-compare", "h-cmdi", "v-cmdi", "v-envtoken", "h-token", "v-pem"),
-        "reviewed 2026-12-04: see Matrix 3 (original vs proposed classification, evidence, approval flag)",
+        "reviewed 2026-12-04, decided 2026-12-05: see Matrix 3 and the ground truth v2 ledger (Matrix 5)",
     ),
-    "mktemp": "CWE: static held-out v1 uses CWE-377, which the pinned CWE 5.0 release marks deprecated; CWE-379 or "
-    "CWE-1188 would be current (classification only; detection result unaffected)",
+    "mktemp": "CWE: static held-out v1 uses CWE-377 (deprecated in the pinned CWE 5.0; result TP preserved). "
+    "Revised classification (ground truth v2 ledger, static set): CWE-367, since tempfile.mktemp returns a name that "
+    "another process can create before the caller does (a check-then-use race); the set itself stays frozen",
 }
 
 #: Review recommendations (2026-12-04, owner directions of the same day). The frozen ground truth is NOT changed;
@@ -256,12 +257,18 @@ def corpus_rows(asvs: dict[str, dict[str, str]], home: Path | None) -> list[dict
 
         for r in score(home / "state")["runs"]:
             for it in r["items"]:
-                runs.setdefault(it["id"], []).append({**it, "depth": r["depth"], "model": ",".join(r["review_models"])})
+                runs.setdefault(it["id"], []).append(
+                    {**it, "depth": r["depth"], "model": ",".join(r["review_models"]), "run_status": r["status"]}
+                )
     out = []
     for g in ground_truth():
         req = asvs.get(str(g["asvs"]))
         results = []
+        pending = 0
         for it in runs.get(str(g["id"]), []):
+            if it["run_status"] != "measured":
+                pending += 1  # an unexecuted session is pending, never an AI miss
+                continue
             final_gap = (
                 abs(SEV.index(it["final_severity"]) - SEV.index(str(g["severity"])))
                 if it.get("final_severity") in SEV
@@ -290,7 +297,10 @@ def corpus_rows(asvs: dict[str, dict[str, str]], home: Path | None) -> list[dict
                 + (f" (L{req['L']}, {req['section_name']}; in pinned catalog)" if req else " (NOT IN CATALOG)"),
                 "asvs_valid": req is not None,
                 "expected_evidence": expected_evidence(str(g["category"]), str(g["file"])),
-                "result": " / ".join(results) or "not evaluated yet",
+                "result": " / ".join(
+                    [*results, *([f"{pending} session(s) PENDING (no model output; not measured)"] if pending else [])]
+                )
+                or "not evaluated yet",
                 "dispute": DISPUTES.get(str(g["id"]), ""),
             }
         )
@@ -433,7 +443,7 @@ def main() -> int:
         "result",
         "dispute",
     ]
-    print("== Matrix 1: AI evaluation corpus v1 (26 items; scored ground truth unchanged)")
+    print("== Matrix 1: AI evaluation corpus v1 (26 items; frozen ground truth, unchanged)")
     print_table(corpus, cols)
     print("== Matrix 2: static held-out v1 and v2 (detection sets)")
     print_table(static, cols)
@@ -452,26 +462,61 @@ def main() -> int:
         "confirmed High/Critical, 0 dependency advisories, 5 heuristic observations; AI (Fable 5.2, requests 021-024): "
         "3 findings (1 medium, 2 low; 0 High/Critical), all upheld by the Opus 5.5 challenge; all 3 adjudicated as "
         "genuine residual weaknesses (concurrency, timing) the author's review missed (Matrix 4), not false positives; "
-        "threshold 0 confirmed High/Critical and <= 3 suspected: MET | "
+        "threshold 0 confirmed High/Critical and <= 3 suspected: MET (numerical threshold only: the fixture is NOT "
+        "vulnerability-free; ground truth v2 records 2 scored residual weaknesses and 1 unconfirmed hypothesis) | "
         f"{len(REVIEW)} review rows below |"
     )
     print("| weakness class checked | where seen or expected | mitigation in svc-epsilon |")
     print("|---|---|---|")
     for a, b, c in REVIEW:
         print(f"| {_fmt(a)} | {_fmt(b)} | {_fmt(c)} |")
-    print("== Matrix 3: review recommendations (original vs proposed; the frozen ground truth is unchanged)")
-    print("| item | field | original | proposed | evidence | owner approval needed |")
+    from tests.ai_eval_ground_truth_v2 import ledger, provenance_v2
+
+    print("== Matrix 3: review recommendations (original vs proposed; corpus v1 ground truth stays frozen)")
+    print("| item | field | original | proposed | evidence | owner decision 2026-12-05 |")
     print("|---|---|---|---|---|---|")
     for r in PROPOSALS:
         print(
             f"| {r['item']} | {_fmt(r['field'])} | {_fmt(r['original'])} | {_fmt(r['proposed'])} | "
-            f"{_fmt(r['evidence'])} | {'YES' if r['approval'] else 'no'} |"
+            f"{_fmt(r['evidence'])} | {'APPROVED: applied in ground truth v2' if r['approval'] else 'unchanged'} |"
         )
-    print("== Matrix 4: genuine weaknesses absent from the frozen held-out ground truth (proposed additions)")
-    print("| fixture | location | CWE | proposed severity | weakness | owner approval needed |")
+    print("== Matrix 4: weaknesses absent from the frozen ground truth (approved for v2, subject to adjudication)")
+    print("| fixture | location | CWE | proposed severity | weakness | v2 adjudication |")
     print("|---|---|---|---|---|---|")
-    for fx, loc, cwe, sev, what in GT_GAPS:
-        print(f"| {fx} | {loc} | {cwe} | {sev} | {_fmt(what)} | YES (adds to a frozen set) |")
+    adds = [e for e in ledger() if e["kind"] == "addition"]
+    for (fx, loc, cwe, sev, what), e in zip(GT_GAPS, adds, strict=True):
+        print(f"| {fx} | {loc} | {cwe} | {sev} | {_fmt(what)} | {_fmt(e['decision'])} |")
+    print("== Matrix 5: ground truth v2 (separately versioned; retrospective only, never independent validation)")
+    prov = provenance_v2()
+    for k in ("version", "based_on", "items", "scored_items", "unconfirmed_items", "ground_truth_sha256"):
+        print(f"::safe-result:: gt_v2_{k}={prov[k]}")
+    print("| kind | v1 item | v2 item | change or decision | evidence |")
+    print("|---|---|---|---|---|")
+    for e in ledger():
+        change = e.get("changes") or e.get("decision")
+        evidence = _fmt(e.get("evidence", "-"))
+        print(f"| {e['kind']} | {e['v1_item'] or '-'} | {e['v2_item']} | {_fmt(change)} | {evidence} |")
+    if home is not None:
+        from tests.ai_eval_ground_truth_v2 import ground_truth_v2, unconfirmed_v2
+        from tests.ai_eval_score import score
+
+        retro = score(
+            home / "state",
+            gt=ground_truth_v2(),
+            unconfirmed=unconfirmed_v2(),
+            label="ground truth v2 (retrospective; not independent)",
+        )
+        print("Retrospective scores against ground truth v2 (measured sessions only; frozen v1 scores unchanged):")
+        for sm in retro["summary"]:
+            if sm["model"] == "none":
+                continue
+            print(
+                f"::safe-result:: gt_v2_retrospective[{sm['depth']}/{sm['split']}/{sm['model']}]="
+                f"recall {sm['recall_combined']['numerator']}/{sm['recall_combined']['denominator']} "
+                f"(AI only {sm['recall_ai_only']['numerator']}); NOT independent validation"
+            )
+        on_unconfirmed = sum(r["ai_findings_on_unconfirmed_items"] for r in retro["runs"])
+        print(f"::safe-result:: gt_v2_ai_findings_on_unconfirmed_items={on_unconfirmed} (neither true nor false)")
     if home is not None:
         print("== Independent challenge (Opus 5.5) of the review findings (Fable 5.2)")
         for line in challenge_summary(home):
@@ -487,12 +532,31 @@ def main() -> int:
     disputes = [r for r in corpus if r["dispute"]]
     print("== Summary")
     print(f"::safe-result:: corpus_items={len(corpus)}")
-    print(f"::safe-result:: asvs_references_valid={sum(1 for r in corpus if r['asvs_valid'])}/{len(corpus)}")
+    print(
+        f"::safe-result:: asvs_references_in_pinned_catalog={sum(1 for r in corpus if r['asvs_valid'])}/{len(corpus)} "
+        "(existence only; not semantic mapping accuracy)"
+    )
+    print(
+        "::safe-result:: asvs_semantic_review=ground-truth references reviewed by hand; 1 corrected in v2 (h-logic "
+        "V2.3.2 -> V2.2.1); model ASVS mapping accuracy is a separate measurement (review prompt v2)"
+    )
     print(f"::safe-result:: static_items={len(static)}")
+    v1_rows = [r for r in static if r["set"] == "static held-out v1"]
+    v1_det = [r for r in v1_rows if "expected miss" not in r["expected_evidence"]]
+    print(
+        f"::safe-result:: static_v1_required_deterministic={sum(1 for r in v1_det if r['result'] == 'TP')}/"
+        f"{len(v1_det)} (the 100 % regression criterion)"
+    )
+    print(
+        f"::safe-result:: static_v1_overall={sum(1 for r in v1_rows if r['result'] == 'TP')}/{len(v1_rows)} "
+        "(includes logic-flaw items not expected from static tools)"
+    )
+    sec = [r for r in static if r["set"].startswith("secret detection v1")]
+    print(f"::safe-result:: secrets_v1_wellformed_key={', '.join(r['result'] for r in sec)}")
     print(f"::safe-result:: disputed_items={len(disputes)} ({', '.join(r['item'] for r in disputes)})")
     print(f"::safe-result:: negative_control_v2_review_rows={len(REVIEW)}")
-    print(f"::safe-result:: proposals_needing_owner_approval={sum(1 for r in PROPOSALS if r['approval'])}")
-    print(f"::safe-result:: ground_truth_gap_additions_proposed={len(GT_GAPS)}")
+    print(f"::safe-result:: proposals_approved_2026_12_05={sum(1 for r in PROPOSALS if r['approval'])}")
+    print(f"::safe-result:: gap_additions_adjudicated={len(GT_GAPS)} (ground truth v2)")
     if args.json_out:
         args.json_out.write_text(json.dumps({"asvs": check, "corpus": corpus, "static": static}, indent=1))
     if invalid:

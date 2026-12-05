@@ -79,7 +79,8 @@ def test_round_creation_is_idempotent_even_after_lost_state(home: Path) -> None:
     assert _counts(home) == first  # a second run creates no assessment, session or request
     # a run that stopped after creating a session but before recording it: drop the last session from the state
     state = json.loads((home / "stage-a.json").read_text())
-    lost = state["sessions"].pop()
+    exported = {b["session"] for b in state.get("bundles", [])}  # round 3 is suspended: it exports nothing
+    lost = state["sessions"].pop(max(i for i, x in enumerate(state["sessions"]) if x["session"] in exported))
     state["bundles"] = [b for b in state.get("bundles", []) if b["session"] != lost["session"]]
     state["exports"] = [e for e in state["exports"] if e["session"] != lost["session"]]
     (home / "stage-a.json").write_text(json.dumps(state))
@@ -128,3 +129,25 @@ def test_a_live_runner_is_reported_as_conflict_not_forced(home: Path, monkeypatc
     monkeypatch.setattr(controller, "get_status", running)
     assert m8_stage_a.run_locked(home) == m8_stage_a.CONFLICT
     assert _digest(home / "work") == before_files  # nothing imported or exported; responses untouched
+
+
+def test_suspended_round_three_is_preserved_and_needs_no_owner_action(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tools import m8_stage_a
+
+    assert m8_stage_a.ROUND3_SUSPENDED  # owner decision 2026-12-05
+    state = json.loads((home / "stage-a.json").read_text())
+    pick = state["sessions"][0]
+    pick["scope"] = "review_only"  # as round 3's sessions are
+    (home / "stage-a.json").write_text(json.dumps(state))
+    before_files, before_db = _digest(home / "work"), _counts(home)
+    capsys.readouterr()
+    m8_stage_a.run_locked(home)
+    out = capsys.readouterr().out
+    numbers = next(b["numbers"] for b in state["bundles"] if b["session"] == pick["session"])
+    for n in numbers:
+        assert f"request-{n:03d}.md: SUSPENDED" in out
+        assert f"request-{n:03d}.md: not answered" not in out  # not listed as owner action
+    assert f"requests_suspended={len(numbers)}" in out
+    assert _digest(home / "work") == before_files and _counts(home) == before_db  # nothing deleted or re-exported
