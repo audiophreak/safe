@@ -724,6 +724,56 @@ def provider_error_detail(exc: BaseException) -> str:
     return redact_text(text)[:PROVIDER_ERROR_MAX_CHARS]
 
 
+#: the only content a schema probe carries: no target data, no prompt
+SCHEMA_PROBE_TEXT = "SAFE structured-output schema probe (synthetic; no assessment content)."
+
+
+def probe_wire_schemas(
+    ai: AIConfig, probes: list[tuple[str, str]], client_factory: ClientFactory | None = None
+) -> dict[str, Any]:
+    """Ask the provider to accept each (phase, model) wire schema through token counting (``count_tokens``): no
+    inference runs, so no credits are consumed. The request carries a fixed synthetic sentence and the schema only.
+
+    ``accepted``: the provider counted the request. ``schema_rejected``: HTTP 400 naming ``output_config.format`` (the
+    wire schema must not be sent for inference). ``inconclusive``: any other outcome (recorded; the token-counting
+    endpoint is not documented to compile the grammar, so acceptance is supporting evidence, not proof)."""
+    from safe_framework.ai.schemas import output_schema
+
+    prov = AnthropicApiProvider(ai, client_factory)
+    st = prov.status()
+    if not st["available"]:
+        return {"ok": False, "reason": st["reason"], "probes": {}}
+    key = prov._read_key()
+    if key is None:
+        return {"ok": False, "reason": "API key could not be read", "probes": {}}
+    client = (client_factory or _default_client_factory)(key, 60.0)
+    del key
+    out: dict[str, Any] = {}
+    for phase, model in probes:
+        try:
+            wire = anthropic_wire_schema(output_schema(phase))
+        except SchemaIncompatible as exc:
+            out[f"{phase}@{model}"] = {"result": "schema_rejected", "detail": exc.message}
+            continue
+        try:
+            r = client.messages.count_tokens(
+                model=model,
+                messages=[{"role": "user", "content": SCHEMA_PROBE_TEXT}],
+                output_config={"format": {"type": "json_schema", "schema": wire}},
+            )
+            out[f"{phase}@{model}"] = {"result": "accepted", "input_tokens": getattr(r, "input_tokens", None)}
+        except Exception as exc:  # noqa: BLE001 - classified and reported, never retried
+            detail = provider_error_detail(exc)
+            rejected = getattr(exc, "status_code", None) == 400 and "output_config.format" in detail
+            out[f"{phase}@{model}"] = {"result": "schema_rejected" if rejected else "inconclusive", "detail": detail}
+    rejected = sorted(k for k, v in out.items() if v["result"] == "schema_rejected")
+    return {
+        "ok": not rejected,
+        "reason": f"wire schema rejected: {', '.join(rejected)}" if rejected else "no wire schema was rejected",
+        "probes": out,
+    }
+
+
 class AnthropicApiProvider(Provider):
     provider_id = "anthropic_api"
 

@@ -614,12 +614,21 @@ class FakeAnthropic:
 
     def __init__(self, behave: Any = None):
         self.calls: list[dict[str, Any]] = []
+        self.token_counts: list[dict[str, Any]] = []
+        self.count_behave: Any = None
         self.behave = behave
         self.messages = self
         self.models = SimpleNamespace(retrieve=lambda mid: SimpleNamespace(id=mid))  # Models API (metadata)
 
     def stream(self, **kw: Any) -> _FakeStream:
         return _FakeStream(self.create(**kw))
+
+    def count_tokens(self, **kw: Any) -> Any:
+        """Token counting (no inference): the schema probe of ADR-0045."""
+        self.token_counts.append(kw)
+        if self.count_behave is not None:
+            self.count_behave(kw)
+        return SimpleNamespace(input_tokens=42)
 
     def create(self, **kw: Any) -> Any:
         self.calls.append(kw)

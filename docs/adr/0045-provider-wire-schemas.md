@@ -69,6 +69,15 @@ with no supported transition back.
      the record.
    - Retries stay at 0.
 
+6. **Schema probe without inference.**
+   - Until the pilot is accepted, each run first offers every (phase, model) wire schema to the provider's token
+     counting (`messages.count_tokens`). Token counting runs no inference and consumes no credits.
+   - The probe carries only a fixed synthetic sentence and the schema: no prompt, and no target or assessment
+     content.
+   - A rejection naming `output_config.format` stops the run before the pilot. Any other outcome is recorded as
+     inconclusive. Token counting is not documented to compile the grammar, so acceptance supports the fix but does
+     not prove it; the pilot remains the validation.
+
 ## Consequences
 
 - Constraints the API cannot enforce are guidance to the model and are enforced by SAFE. An answer that breaks one is

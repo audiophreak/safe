@@ -627,6 +627,7 @@ def test_pilot_rejection_blocks_then_bounded_recovery_resumes(
         return None
 
     first = FakeAnthropic(behave=defect)
+    first.count_behave = emulating_api  # the corrected wire schemas pass the no-inference probe
     assert m8_stage_c.run(home, client_factory=lambda k, t: first) == m8_stage_c.WAITING
     out = capsys.readouterr().out
     assert "pilot_stop=" in out and "'maxItems' is not supported" in out and REQUEST_ID in out
@@ -645,8 +646,9 @@ def test_pilot_rejection_blocks_then_bounded_recovery_resumes(
     )
     # 3. resumed run through the bounded manifest, wire schemas accepted by the emulated API
     second = FakeAnthropic(behave=emulating_api)
+    second.count_behave = emulating_api
     assert m8_stage_c.run(home, client_factory=lambda k, t: second) == 0
-    assert sent_before == 2 and second.calls
+    assert sent_before == 2 and second.calls and first.token_counts and second.token_counts
     assert m8_stage_c.recover_pilot(home) == m8_stage_c.WAITING  # never twice, never after acceptance
     conn = sqlite3.connect(home / "state" / "state.db")
     try:
@@ -662,3 +664,85 @@ def test_pilot_rejection_blocks_then_bounded_recovery_resumes(
     old = next(r for r in scored["runs"] if r["session"] == failed_pilot)
     assert old["status"].startswith("PENDING")  # never scored as misses
     assert sum(1 for r in scored["runs"] if r["status"] == "measured" and r["target"] == "svc-gamma") == 1
+
+
+# ------------------------------------------------------------------------------- no-inference schema probe
+
+
+def _probe_config(configure: ConfigWriter, monkeypatch: pytest.MonkeyPatch) -> Engine:
+    monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")
+    return api_config(configure, max_retries=0)
+
+
+def test_schema_probe_uses_token_counting_only_and_carries_no_assessment_content(
+    engine: Engine, configure: ConfigWriter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from safe_framework.ai.providers import SCHEMA_PROBE_TEXT, probe_wire_schemas
+
+    eng = _probe_config(configure, monkeypatch)
+    client = FakeAnthropic()
+    client.count_behave = emulating_api
+    probes = [(ph, m) for ph in sorted(RESPONSE_MODELS) for m in ("claude-fable-5-2", "claude-opus-5-5")]
+    out = probe_wire_schemas(eng.config.ai, probes, lambda k, t: client)
+    assert out["ok"] and {v["result"] for v in out["probes"].values()} == {"accepted"} and len(out["probes"]) == 8
+    assert client.calls == []  # no inference
+    for kw in client.token_counts:
+        assert kw["messages"] == [{"role": "user", "content": SCHEMA_PROBE_TEXT}] and "system" not in kw
+        assert set(kw) == {"model", "messages", "output_config"}
+
+
+def test_schema_probe_rejection_blocks_and_other_errors_are_inconclusive(
+    engine: Engine, configure: ConfigWriter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from safe_framework.ai.providers import probe_wire_schemas
+
+    eng = _probe_config(configure, monkeypatch)
+    client = FakeAnthropic()
+
+    def reject(kw: dict[str, Any]) -> None:
+        raise bad_request("output_config.format.schema: Schema is too complex for compilation.")
+
+    client.count_behave = reject
+    out = probe_wire_schemas(eng.config.ai, [("ai_review", "claude-fable-5-2")], lambda k, t: client)
+    assert not out["ok"] and out["probes"]["ai_review@claude-fable-5-2"]["result"] == "schema_rejected"
+    assert "too complex" in out["probes"]["ai_review@claude-fable-5-2"]["detail"]
+
+    def other(kw: dict[str, Any]) -> None:
+        raise RuntimeError("connection reset")
+
+    client.count_behave = other
+    out = probe_wire_schemas(eng.config.ai, [("ai_review", "claude-fable-5-2")], lambda k, t: client)
+    assert out["ok"] and out["probes"]["ai_review@claude-fable-5-2"]["result"] == "inconclusive"
+
+
+def test_stage_c_stops_on_a_probe_rejection_before_any_inference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+    from tools import m8_credit_setup, m8_stage_c
+
+    from safe_framework.engine import controller
+
+    home = tmp_path / "stage-c"
+    home.mkdir()
+    monkeypatch.setenv("SAFE_STATE_DIR", str(home / "state"))
+    monkeypatch.setenv("SAFE_EVIDENCE_DIR", str(home / "evidence"))
+    controller.initialize()
+    answers = iter(["SAFE eval", "100", "2099-01-31", "0", "no", "no", "45"])
+    assert m8_credit_setup.verify(home, read=lambda _p: next(answers)) == 0
+    assert m8_credit_setup.authorize(home, read=lambda _p: f"AUTHORIZE 40.00 {m8_stage_c.manifest_sha256()[:12]}") == 0
+    cfg_path = home / "state" / "config.yaml"
+    cfg = yaml.safe_load(cfg_path.read_text())
+    cfg["ai"]["anthropic_api"] = {"api_key_source": "env", "api_key_env": "SAFE_TEST_API_KEY"}
+    cfg_path.write_text(yaml.safe_dump(cfg))
+    monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")
+    client = FakeAnthropic()
+
+    def reject(kw: dict[str, Any]) -> None:
+        raise bad_request("output_config.format.schema: For 'string' type, property 'pattern' is not supported")
+
+    client.count_behave = reject
+    assert m8_stage_c.run(home, client_factory=lambda k, t: client) == m8_stage_c.WAITING
+    state = json.loads((home / "stage-c.json").read_text())
+    assert "sessions" not in state and client.calls == []  # nothing set up, no inference sent
+    assert state["schema_probes"][0]["ok"] is False

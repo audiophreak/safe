@@ -460,6 +460,21 @@ def run(home: Path, client_factory: Any = None) -> int:
             outcome("BLOCKED", f"model availability: {mv['reason']}; no inference was sent")
             return WAITING
         state["models_verified"] = True
+    if not state.get("pilot_accepted"):
+        # ADR-0045: every wire schema is offered to the provider's token counting first (no inference, no credits);
+        # a schema rejection stops here instead of spending a pilot
+        from safe_framework.ai.providers import probe_wire_schemas
+        from safe_framework.ai.schemas import RESPONSE_MODELS
+
+        models = sorted({r["model"] for r in manifest()["routes"].values()})
+        probe = probe_wire_schemas(cfg, [(ph, m) for ph in sorted(RESPONSE_MODELS) for m in models], client_factory)
+        for k, v in probe["probes"].items():
+            result(f"schema_probe[{k}]", f"{v['result']} {v.get('detail', '')}".strip()[:1000])
+        state.setdefault("schema_probes", []).append({"ok": probe["ok"], "probes": probe["probes"]})
+        state_file.write_text(json.dumps(state, indent=1))
+        if not probe["ok"]:
+            outcome("BLOCKED", f"{probe['reason']}; no inference was sent")
+            return WAITING
     if "sessions" not in state:
         state.update(setup(home, provider="anthropic_api", plan=PLAN))
     state_file.write_text(json.dumps(state, indent=1))
