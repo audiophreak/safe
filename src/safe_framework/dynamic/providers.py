@@ -88,10 +88,13 @@ class SyntheticProvider:
         hyps: list[dict[str, Any]] = []
         props: list[dict[str, Any]] = []
 
+        seen: set[str] = set()
+
         def add(fc: str, stmt: str, op: str, params: dict[str, Any]) -> None:
             key = f"{op}:{json.dumps(params, sort_keys=True)}"
-            if key in done:
+            if key in done or key in seen:
                 return
+            seen.add(key)
             hid = f"H{len(hyps) + 1}"
             hyps.append({"id": hid, "statement": stmt, "finding_class": fc})
             props.append(
@@ -155,6 +158,69 @@ class SyntheticProvider:
                         "other_id": "2",
                         "identity": "alice",
                         "other_identity": "bob",
+                    },
+                )
+        # M8: name-independent candidate selection over every known endpoint (operator-listed or discovered from the
+        # application), with its provenance. Each confirming check is self-verifying (an unescaped marker, a redirect
+        # to a SAFE marker host, a canary fetch, a disposable credential in the body), so probing every parameter
+        # cannot confirm a safe endpoint. The SSRF probe, whose *suspicion* is weaker, runs only on parameters the
+        # interface marks as URL-valued (an example URL in a link, or an OpenAPI uri/url format). "Requires
+        # authentication" is never guessed: only an OpenAPI security requirement or an operator declaration makes the
+        # unauthenticated-access check apply.
+        meta: dict[str, dict[str, Any]] = context.get("endpoint_meta") or {}
+        ids: list[str] = list(context.get("identities") or [])
+        health = context.get("health_path") or "/health"
+        for path in sorted(meta):
+            m = meta[path]
+            via = ", ".join(m.get("sources") or []) or "unknown"
+            for prm in m.get("params") or []:
+                add(
+                    "reflected_xss",
+                    f"{path}?{prm} may reflect input ({via})",
+                    "probe.reflection",
+                    {"path": path, "param": prm},
+                )
+                add(
+                    "open_redirect",
+                    f"{path}?{prm} may redirect anywhere ({via})",
+                    "probe.open_redirect",
+                    {"path": path, "param": prm},
+                )
+            for prm in m.get("url_params") or []:  # parameters the interface describes as URL-valued
+                add(
+                    "server_side_request_forgery",
+                    f"{path}?{prm} takes a URL and may fetch it server-side ({via})",
+                    "probe.ssrf_egress",
+                    {"path": path, "param": prm},
+                )
+            if path not in ("/", health):
+                add(
+                    "information_disclosure",
+                    f"{path} may disclose credentials ({via})",
+                    "check.information_disclosure",
+                    {"path": path},
+                )
+            if m.get("protected"):
+                add(
+                    "missing_authentication",
+                    f"{path} requires authentication ({via})",
+                    "check.unauthenticated_access",
+                    {"path": path},
+                )
+            head, _, last = path.rstrip("/").rpartition("/")
+            st = (observed.get(path) or {}).get("status")
+            if len(ids) >= 2 and last.isdigit() and (m.get("protected") or st in (401, 403)):
+                # SAFE's synthetic data convention: identity i owns record i (ids are consecutive)
+                add(
+                    "insecure_direct_object_reference",
+                    f"{head}/{{id}} may be readable across identities ({via})",
+                    "probe.access_control",
+                    {
+                        "path_prefix": f"{head}/",
+                        "own_id": last,
+                        "other_id": str(int(last) + 1),
+                        "identity": ids[0],
+                        "other_identity": ids[1],
                     },
                 )
         for s in context.get("suspected", []):

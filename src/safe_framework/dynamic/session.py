@@ -52,7 +52,7 @@ from safe_framework.errors import (
 )
 from safe_framework.runtime import keepawake
 from safe_framework.runtime.environment import EnvironmentManager
-from safe_framework.runtime.spec import RuntimeSpec
+from safe_framework.runtime.spec import RuntimeSpec, matches_protected
 from safe_framework.scanners.findings import stable_id
 from safe_framework.schemas.approvals import ApprovalState, BindingTuple, DecisionKind, Proposer, ResourceLimits
 from safe_framework.schemas.common import EnvironmentClass, PolicyLevel, canonical_json, sha256_of
@@ -65,6 +65,10 @@ from safe_framework.supervision import identity
 from safe_framework.timeutil import now_iso
 
 MAX_FILE = 256 * 1024
+#: Discovery bounds (M8): well-known interface documents, pages read and crawl depth.
+WELL_KNOWN_INTERFACE_DOCUMENTS = ("/openapi.json", "/swagger.json", "/.well-known/openapi.json")
+DISCOVERY_MAX_PAGES = 25
+DISCOVERY_MAX_DEPTH = 3
 TRANSITIONS: dict[str, frozenset[str]] = {
     "CREATED": frozenset({"PREPARING", "BLOCKED", "CANCELLED"}),
     "PREPARING": frozenset({"READY", "BLOCKED", "FAILED", "INTERRUPTED"}),
@@ -935,8 +939,32 @@ class _Run:
                 "SELECT operation, parameters_json FROM dynamic_actions WHERE session_id=?", (self.sid,)
             )
         ]
+        discovered = self.discovered()
+        meta: dict[str, dict[str, Any]] = {}
+        for ep in self.spec.endpoints:
+            path, _, query = ep.partition("?")
+            m = meta.setdefault(path, {"params": [], "url_params": [], "protected": None, "sources": []})
+            pairs = [[*q.split("=", 1), ""] for q in query.split("&") if q]
+            m["params"] = sorted(set(m["params"]) | {kv[0] for kv in pairs})
+            m["url_params"] = sorted(set(m["url_params"]) | {kv[0] for kv in pairs if kv[1].startswith("http")})
+            m["sources"].append("operator")
+        for path, e in discovered.items():
+            m = meta.setdefault(path, {"params": [], "url_params": [], "protected": None, "sources": []})
+            m["params"] = sorted(set(m["params"]) | set(e["params"]))
+            m["url_params"] = sorted(set(m["url_params"]) | set(e["url_params"]))
+            m["sources"] = sorted(set(m["sources"]) | {f"discovered:{x}" for x in e["sources"]})
+            if e["protected"] is not None:
+                m["protected"] = bool(m["protected"]) or e["protected"]
+        for path, m in meta.items():
+            if matches_protected(path, self.spec.protected_endpoints):
+                m["protected"] = True
+                m["sources"] = sorted(set(m["sources"]) | {"declared:protected"})
         return {
             "endpoints": list(self.spec.endpoints),
+            # every endpoint with its provenance: operator-listed, discovered from the application, or declared
+            "endpoint_meta": meta,
+            "identities": list(self.spec.identities),
+            "health_path": self.spec.health_path,
             "observations": {k.split("?")[0]: v for k, v in obs.items()},
             "suspected": suspected,
             "done": done,
@@ -947,6 +975,11 @@ class _Run:
     def baseline_round(self) -> None:
         for ep in self.spec.endpoints:
             self.add_action(origin="baseline", op_name="http.observe", params={"path": ep.split("?")[0]}, rnd=0)
+        # M8 discovery: what the application itself describes (read-only GETs on the authorized target only)
+        for path in (("/", *WELL_KNOWN_INTERFACE_DOCUMENTS) if self.spec.discovery else ()) + tuple(
+            self.spec.interface_documents
+        ):
+            self.add_action(origin="baseline", op_name="http.discover", params={"path": path}, rnd=0)
         self.add_action(origin="baseline", op_name="check.security_headers", params={"path": "/"}, rnd=0)
         if self.mgr:
             self.add_action(origin="baseline", op_name="runtime.instrumentation", params={}, rnd=0)
@@ -957,6 +990,48 @@ class _Run:
                 self.add_action(origin="baseline", op_name="zap.baseline", params={}, rnd=0)
             if t.zap == "active":  # still decided by policy: below P3 or without DAST_ACTIVE it is refused
                 self.add_action(origin="baseline", op_name="zap.active_scan", params={}, rnd=0)
+
+    def discovered(self) -> dict[str, dict[str, Any]]:
+        """Endpoints the application described (OpenAPI, same-origin links), merged by path; never operator input."""
+        out: dict[str, dict[str, Any]] = {}
+        for r in self.conn.execute(
+            "SELECT result_json FROM dynamic_actions WHERE session_id=? AND operation='http.discover'"
+            " AND state='SUCCEEDED' ORDER BY seq",
+            (self.sid,),
+        ):
+            for e in (json.loads(r["result_json"] or "{}").get("observations") or {}).get("endpoints") or []:
+                cur = out.setdefault(e["path"], {"params": [], "url_params": [], "protected": None, "sources": []})
+                cur["params"] = sorted(set(cur["params"]) | set(e.get("params") or []))[:10]
+                cur["url_params"] = sorted(set(cur["url_params"]) | set(e.get("url_params") or []))[:10]
+                if e.get("protected") is not None:
+                    cur["protected"] = bool(cur["protected"]) or bool(e["protected"])
+                cur["sources"] = sorted(set(cur["sources"]) | set(e.get("sources") or []))
+        return out
+
+    def discovery_step(self) -> int:
+        """Crawl one level deeper: read newly linked pages (bounded) and observe every discovered endpoint once."""
+        added = 0
+        found = self.discovered()
+        read = {
+            json.loads(r["parameters_json"])["path"]
+            for r in self.conn.execute(
+                "SELECT parameters_json FROM dynamic_actions WHERE session_id=? AND operation='http.discover'",
+                (self.sid,),
+            )
+        }
+        for path, e in sorted(found.items()):
+            if self.add_action(origin="discovery", op_name="http.observe", params={"path": path}, rnd=0):
+                added += 1
+            if (
+                self.spec.discovery
+                and "link" in e["sources"]
+                and path not in read
+                and len(read) < DISCOVERY_MAX_PAGES
+                and self.add_action(origin="discovery", op_name="http.discover", params={"path": path}, rnd=0)
+            ):
+                read.add(path)
+                added += 1
+        return added
 
     def proposal_round(self, rnd: int) -> int:
         raw = self.provider.propose(self.context())
@@ -1107,6 +1182,10 @@ def run_session(
                 run.execute(action)
             if cancel.cancelled:
                 break
+            if rnd == 0:  # bounded crawl of what the application describes, before any proposal
+                _crawl(run, cancel)
+            if _stopped(cancel):
+                break
             run.interpret(rnd)
             if rnd >= max_rounds:
                 break
@@ -1135,6 +1214,20 @@ def run_session(
         if awake is not None:
             awake.stop()
         run.conn.close()
+
+
+def _stopped(cancel: CancelToken) -> bool:  # re-read each time: the watcher thread may cancel at any point
+    return cancel.cancelled
+
+
+def _crawl(run: _Run, cancel: CancelToken) -> None:
+    for _depth in range(DISCOVERY_MAX_DEPTH):
+        if _stopped(cancel) or not run.discovery_step():
+            return
+        for action in run.runnable():
+            if _stopped(cancel):
+                return
+            run.execute(action)
 
 
 def _settle(run: _Run, cancel: CancelToken) -> dict[str, Any]:

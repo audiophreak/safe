@@ -14,6 +14,7 @@ confirms anything.
 
 from __future__ import annotations
 
+import re
 import secrets
 import urllib.parse
 from collections.abc import Callable
@@ -41,6 +42,7 @@ RelPath = Annotated[
     AfterValidator(_no_traversal),
 ]
 Param = Annotated[str, StringConstraints(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")]
+PARAM_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 IdentityName = Annotated[str, StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")]
 HTML_SEC_HEADERS = ("content-security-policy", "x-content-type-options", "x-frame-options", "referrer-policy")
 
@@ -149,6 +151,102 @@ def op_observe(ctx: OpContext, p: PathParams) -> OpResult:
             "bytes": len(ex.body),
         },
     )
+
+
+#: Bounds for discovery (M8): what one discovery action may read and return.
+DISCOVERY_MAX_BYTES = 512 * 1024
+DISCOVERY_MAX_ENDPOINTS = 60
+_LINK = re.compile(r"""(?:href|src|action)\s*=\s*["']([^"'\s]{1,300})["']""", re.IGNORECASE)
+_PATH_OK = re.compile(r"^/(?:[A-Za-z0-9._~%-][A-Za-z0-9._~/%-]*)?$")
+
+
+def _safe_path(path: str) -> bool:
+    segs = urllib.parse.unquote(path).split("/")
+    return (
+        bool(_PATH_OK.match(path)) and ".." not in segs and "." not in segs and "\\" not in urllib.parse.unquote(path)
+    )
+
+
+def _same_origin_path(raw: str) -> tuple[str, list[str], list[str]] | None:
+    """A root-relative link on the target itself (never another host, scheme or protocol-relative URL)."""
+    if not raw.startswith("/") or raw.startswith("//"):
+        return None
+    parts = urllib.parse.urlsplit(raw)
+    path = parts.path or "/"
+    if not _safe_path(path):
+        return None
+    pairs = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if PARAM_RE.match(k)]
+    params = sorted({k for k, _v in pairs})
+    urls = sorted({k for k, v in pairs if v.startswith(("http://", "https://"))})  # example value is a URL
+    return path, params, urls
+
+
+def discover_endpoints(body: bytes, content_type: str) -> list[dict[str, Any]]:
+    """Endpoints the application itself describes: OpenAPI/Swagger documents (paths, GET query parameters, security
+    requirements) or same-origin links and forms in HTML. Pure and bounded; the content is untrusted data."""
+    import json as _json
+
+    data = body[:DISCOVERY_MAX_BYTES]
+    out: dict[str, dict[str, Any]] = {}
+
+    def add(
+        path: str, params: list[str], source: str, protected: bool | None = None, url_params: list[str] | None = None
+    ) -> None:
+        if len(out) >= DISCOVERY_MAX_ENDPOINTS and path not in out:
+            return
+        e = out.setdefault(path, {"path": path, "params": [], "url_params": [], "protected": None, "sources": []})
+        e["params"] = sorted(set(e["params"]) | set(params))[:10]
+        e["url_params"] = sorted(set(e["url_params"]) | set(url_params or []))[:10]
+        if protected is not None:
+            e["protected"] = bool(e["protected"]) or protected
+        if source not in e["sources"]:
+            e["sources"].append(source)
+
+    if "json" in content_type:
+        try:
+            doc = _json.loads(data)
+        except ValueError:
+            doc = None
+        if isinstance(doc, dict) and ("openapi" in doc or "swagger" in doc) and isinstance(doc.get("paths"), dict):
+            default_sec = bool(doc.get("security"))
+            for raw_path, item in list(doc["paths"].items())[:DISCOVERY_MAX_ENDPOINTS]:
+                if not isinstance(raw_path, str) or not isinstance(item, dict):
+                    continue
+                op = item.get("get")
+                if not isinstance(op, dict):
+                    continue  # SAFE's probes are GET-only; other methods are reported as not exercised
+                # path templates get a deterministic example value ("1"); the engine never guesses beyond that
+                path = re.sub(r"\{[A-Za-z0-9_-]{1,40}\}", "1", raw_path)
+                if not _safe_path(path):
+                    continue
+                qp = [
+                    x
+                    for x in (item.get("parameters") or []) + (op.get("parameters") or [])
+                    if isinstance(x, dict) and x.get("in") == "query" and PARAM_RE.match(str(x.get("name", "")))
+                ]
+                params = [str(x["name"]) for x in qp]
+                urls = [
+                    str(x["name"])
+                    for x in qp
+                    if isinstance(x.get("schema"), dict)
+                    and x["schema"].get("format") in ("uri", "url", "uri-reference")
+                ]
+                sec = op.get("security")
+                protected = bool(sec) if isinstance(sec, list) else default_sec
+                add(path, params, "openapi", protected, urls)
+    elif "html" in content_type:
+        for m in _LINK.finditer(data.decode("utf-8", errors="replace")):
+            found = _same_origin_path(m.group(1))
+            if found:
+                add(found[0], found[1], "link", url_params=found[2])
+    return list(out.values())
+
+
+def op_discover(ctx: OpContext, p: PathParams) -> OpResult:
+    ex = ctx.client.request("GET", _url(ctx, p.path))
+    ctype = ex.response_headers.get("content-type") or ""
+    found = discover_endpoints(ex.body, ctype) if ex.status == 200 else []
+    return OpResult([ex], {"status": ex.status, "content_type": ctype, "endpoints": found})
 
 
 def op_security_headers(ctx: OpContext, p: PathParams) -> OpResult:
@@ -361,6 +459,18 @@ OPERATIONS: dict[str, OperationDef] = {
             PathParams,
             op_observe,
             "GET a known path and record status, type and server (passive)",
+            max_requests=1,
+        ),
+        OperationDef(
+            "http.discover",
+            C.DAST_PASSIVE,
+            PL.P1,
+            R.R1_OBSERVE,
+            T.READ_ONLY_PROOF,
+            DM.NONE,
+            PathParams,
+            op_discover,
+            "GET a known path and read the endpoints the application describes (OpenAPI, same-origin links); passive",
             max_requests=1,
         ),
         OperationDef(

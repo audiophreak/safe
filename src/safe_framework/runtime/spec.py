@@ -13,7 +13,7 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, field_validator, model_validator
 
 from safe_framework.fsutil import validate_relpath
 from safe_framework.schemas.common import Name, StrictModel, ValueSource, sha256_of
@@ -27,6 +27,31 @@ from safe_framework.schemas.targets import (
 
 PathStr = Annotated[str, StringConstraints(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._/-]+$")]
 UrlPath = Annotated[str, StringConstraints(min_length=1, max_length=300, pattern=r"^/[\x21-\x7e]*$")]
+
+
+#: An exact path or a prefix ending in "/*" (e.g. "/manage/*"); no query, no traversal.
+def _no_traversal(v: str) -> str:
+    if any(seg in ("..", ".") for seg in v.split("/")):
+        raise ValueError("path traversal segments are refused")
+    return v
+
+
+ProtectedPath = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=300, pattern=r"^/(?:[A-Za-z0-9._~%-][A-Za-z0-9._~/%-]*)?(?:/\*)?$"),
+    AfterValidator(_no_traversal),
+]
+
+
+def matches_protected(path: str, declared: tuple[str, ...]) -> bool:
+    """True when an operator declared ``path`` as requiring authentication (exact path or "/prefix/*")."""
+    for d in declared:
+        if d.endswith("/*"):
+            if path.startswith(d[:-1]) and len(path) > len(d) - 1:
+                return True
+        elif path == d:
+            return True
+    return False
 
 
 class ServiceSpec(StrictModel):
@@ -127,6 +152,14 @@ class RuntimeSpec(StrictModel):
     ] = Field(default_factory=dict)
     health_path: UrlPath = "/health"
     endpoints: tuple[UrlPath, ...] = Field(default=("/",), min_length=1, max_length=200)
+    #: Autonomous discovery (M8): read the endpoints the application itself describes, from same-origin links and
+    #: OpenAPI documents at well-known paths. Discovered endpoints are tagged as such, never as operator input.
+    discovery: bool = True
+    #: Operator declarations (M8), recorded as declaration-assisted input. A security requirement ("these routes
+    #: require authentication", as an exact path or a prefix ending in "/*"), never a statement of what is vulnerable.
+    protected_endpoints: tuple[ProtectedPath, ...] = Field(default=(), max_length=100)
+    #: Operator-supplied locations of interface documents (OpenAPI) on the target, read like the well-known ones.
+    interface_documents: tuple[UrlPath, ...] = Field(default=(), max_length=10)
     limits: RuntimeLimits = Field(default_factory=RuntimeLimits)
     request_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     max_requests_per_second: float = Field(default=5.0, gt=0, le=20)
