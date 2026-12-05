@@ -29,7 +29,7 @@ from typing import Any, Literal
 
 from safe_framework.engine.controller import Engine
 from safe_framework.governance import store as gov
-from safe_framework.governance.model import CLASS_ORDER, SEVERITY_ORDER, ReleasePolicy
+from safe_framework.governance.model import CATEGORY_ORDER, CLASS_ORDER, SEVERITY_ORDER, ReleasePolicy
 from safe_framework.redaction import redact_text
 from safe_framework.reporting.collect import collect_controls, collect_findings
 from safe_framework.standards.store import CatalogStore, pinned_catalogs
@@ -40,9 +40,17 @@ from safe_framework.version import __version__
 Profile = Literal["private", "shareable"]
 FORMAT = "safe-report/1"
 
+CATEGORY_LABELS = {
+    "confirmed_vulnerability": "Confirmed vulnerability (runtime-confirmed)",
+    "confirmed_control_observation": "Confirmed control observation (configuration fact; not a vulnerability)",
+    "suspected_vulnerability": "Suspected vulnerability (not confirmed)",
+    "informational": "Informational",
+    "refuted": "Refuted / rejected (not counted)",
+}
+
 CLASS_LABELS = {
     "runtime_confirmed": "Runtime-confirmed",
-    "source_confirmed": "Source-confirmed (SAFE deterministic check)",
+    "source_confirmed": "Source-confirmed (SAFE deterministic check; a control observation, not a vulnerability)",
     "source_supported": "Source-supported (model claim + deterministic scanner evidence)",
     "model_corroborated": "Model-corroborated hypothesis (model agreement only; not verification)",
     "suspected": "Suspected (scanner observation, model claim or unconfirmed runtime observation)",
@@ -71,8 +79,13 @@ def _remediation_advice(f: dict[str, Any], blocking: set[str]) -> tuple[int, str
     cls, sev = f["confirmation_class"], f["severity"]
     if f["ref"] in blocking:
         return 1, "Fix before release, then re-assess the new version to verify the fix (or record a risk acceptance)."
-    if cls in ("runtime_confirmed", "source_confirmed"):
+    if cls == "runtime_confirmed":
         return 2, "Fix, then re-assess to verify; established finding below the blocking severity."
+    if cls == "source_confirmed":
+        return 2, (
+            "Correct the configuration, then re-assess to verify; confirmed control observation below the blocking "
+            "severity."
+        )
     if sev in ("critical", "high"):
         if f["source"] == "runtime":
             return 2, "Validate under an approved action (runtime) or dismiss with a recorded justification."
@@ -289,7 +302,7 @@ def build_report(
         },
         "executive_summary": {
             "release_decision": gate.decision.value,
-            "headline": _headline(gate.decision.value, simulated, by_class),
+            "headline": _headline(gate.decision.value, simulated, open_findings),
             "findings_by_class": {c: sum(v.values()) for c, v in by_class.items()},
             "open_established_blocking": len(blocking),
             "key_reasons": [r.message for r in gate.reasons[:5]],
@@ -401,6 +414,10 @@ def build_report(
         "findings_summary": {
             "total": len(findings),
             "by_class_and_severity": by_class,
+            # what the open findings are (a control observation is never counted as a confirmed vulnerability)
+            "by_category": {
+                c: sum(1 for f in open_findings if f["category"] == c) for c in CATEGORY_ORDER if c != "refuted"
+            },
             "by_disposition": dict(Counter(f["disposition"] for f in findings)),
             "by_source": dict(Counter(f["source"] for f in findings)),
             "awaiting_validation": sum(1 for f in findings if f["awaiting_validation"]),
@@ -457,12 +474,16 @@ def build_report(
     return doc
 
 
-def _headline(decision: str, simulated: bool, by_class: dict[str, dict[str, int]]) -> str:
+def _headline(decision: str, simulated: bool, open_findings: list[dict[str, Any]]) -> str:
     if simulated:
         return "NOT ASSESSED: simulated engine-validation run; no security result exists."
-    est = sum(by_class["runtime_confirmed"].values()) + sum(by_class["source_confirmed"].values())
-    unv = sum(sum(by_class[c].values()) for c in ("source_supported", "model_corroborated", "suspected"))
-    return f"Release decision {decision}: {est} established and {unv} unverified finding(s) under the release policy."
+    cat = Counter(f["category"] for f in open_findings)
+    return (
+        f"Release decision {decision}: {cat['confirmed_vulnerability']} confirmed vulnerability(ies), "
+        f"{cat['confirmed_control_observation']} confirmed control observation(s), "
+        f"{cat['suspected_vulnerability']} suspected vulnerability(ies) and {cat['informational']} informational "
+        "finding(s) open under the release policy."
+    )
 
 
 def _manifest_summary(m: dict[str, Any]) -> dict[str, Any]:

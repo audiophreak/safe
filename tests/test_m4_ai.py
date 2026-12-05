@@ -583,8 +583,27 @@ def api_config(configure: ConfigWriter, **budget: Any) -> Engine:
     )
 
 
+class _FakeStream:
+    """Shaped like the SDK's MessageStreamManager/MessageStream: iterable events, then the final message."""
+
+    def __init__(self, final: Any, events: int = 2):
+        self.final, self.events = final, events
+
+    def __enter__(self) -> _FakeStream:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def __iter__(self) -> Any:
+        return iter(range(self.events))
+
+    def get_final_message(self) -> Any:
+        return self.final
+
+
 class FakeAnthropic:
-    """Shaped like the documented SDK surface (client.messages.create); mocked transport only."""
+    """Shaped like the documented SDK surface (client.messages.create / .stream); mocked transport only."""
 
     TITLES: ClassVar[dict[str, str]] = {
         "ArchitectureResponse": "architecture",
@@ -597,6 +616,9 @@ class FakeAnthropic:
         self.calls: list[dict[str, Any]] = []
         self.behave = behave
         self.messages = self
+
+    def stream(self, **kw: Any) -> _FakeStream:
+        return _FakeStream(self.create(**kw))
 
     def create(self, **kw: Any) -> Any:
         self.calls.append(kw)

@@ -69,7 +69,7 @@ def test_keychain_source_reads_the_secret_only_at_request_time(tmp_path: Path, m
     class Client:
         class messages:
             @staticmethod
-            def create(**kw: Any) -> Any:
+            def stream(**kw: Any) -> Any:
                 captured.update(kw)
                 raise RuntimeError("stop before any reply")
 
@@ -105,6 +105,83 @@ def test_missing_keychain_item_fails_closed(tmp_path: Path, monkeypatch: pytest.
     assert p.invoke(req, CancelToken()).status == "unavailable"
 
 
+def _sse(text: str, stop: str, extra_delta: dict[str, Any] | None = None) -> bytes:
+    """A server-sent event stream as the Messages API sends it (message_start ... message_stop)."""
+    events = [
+        (
+            "message_start",
+            {
+                "type": "message_start",
+                "message": {
+                    "id": "msg_offline",
+                    "type": "message",
+                    "role": "assistant",
+                    "model": "claude-fable-5-2",
+                    "content": [],
+                    "stop_reason": None,
+                    "stop_sequence": None,
+                    "usage": {"input_tokens": 11, "output_tokens": 1},
+                },
+            },
+        ),
+        (
+            "content_block_start",
+            {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        ),
+        (
+            "content_block_delta",
+            {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": text}},
+        ),
+        ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+        (
+            "message_delta",
+            {
+                "type": "message_delta",
+                "delta": {"stop_reason": stop, "stop_sequence": None, **(extra_delta or {})},
+                "usage": {"output_tokens": 7},
+            },
+        ),
+        ("message_stop", {"type": "message_stop"}),
+    ]
+    return "".join(f"event: {e}\ndata: {json.dumps(d)}\n\n" for e, d in events).encode()
+
+
+def test_real_sdk_streamed_refusal_truncation_and_cancellation_offline() -> None:
+    """Failure handling on the streamed path with the pinned SDK: a refusal and a cut-off answer are reported as such
+    (never parsed as a result), and a cancellation stops reading the stream."""
+    anthropic = pytest.importorskip("anthropic", reason="optional extra `api` not installed: NOT validated")
+    httpx2 = pytest.importorskip("httpx2")
+    replies = {"refusal": _sse("", "refusal"), "max_tokens": _sse('{"findings": [', "max_tokens")}
+
+    def run(stop: str, cancel: CancelToken | None = None) -> Any:
+        def respond(r: Any) -> Any:
+            if cancel is not None:
+                cancel.cancel("owner stop")  # arrives while the answer is streaming
+            return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=replies[stop])
+
+        def factory(key: str, timeout: float) -> Any:
+            return anthropic.Anthropic(
+                api_key=key,
+                base_url=providers.API_BASE_URL,
+                timeout=timeout,
+                max_retries=0,
+                http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+            )
+
+        p = providers.AnthropicApiProvider(AIConfig(), client_factory=factory, key_reader=lambda: "synthetic-offline")
+        req = ProviderRequest(
+            "air_" + "4" * 20, "ai_review", "claude-fable-5-2", "high", "S", "U", output_schema("ai_review"), 32000, 10
+        )
+        return p.invoke(req, cancel or CancelToken())
+
+    refusal = run("refusal")
+    assert refusal.status == "refusal" and refusal.effective_models == ["claude-fable-5-2"]
+    cut = run("max_tokens")
+    assert cut.status == "max_tokens" and cut.usage is not None and cut.usage.output_tokens == 7
+    tok = CancelToken()
+    assert run("refusal", tok).status == "cancelled" and tok.reason == "owner stop"
+
+
 def test_real_sdk_request_shape_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     """The pinned official SDK builds exactly the request SAFE intends: Fable 5.2, effort, JSON-schema output, the
     fixed API host even with a hostile ANTHROPIC_BASE_URL, and no fallbacks or sampling parameters."""
@@ -118,17 +195,7 @@ def test_real_sdk_request_shape_offline(monkeypatch: pytest.MonkeyPatch) -> None
         seen["version"] = request.headers.get("anthropic-version")
         seen["body"] = json.loads(request.content)
         return httpx2.Response(
-            200,
-            json={
-                "id": "msg_offline",
-                "type": "message",
-                "role": "assistant",
-                "model": "claude-fable-5-2",
-                "content": [{"type": "text", "text": json.dumps({"findings": []})}],
-                "stop_reason": "end_turn",
-                "stop_sequence": None,
-                "usage": {"input_tokens": 11, "output_tokens": 7},
-            },
+            200, headers={"content-type": "text/event-stream"}, content=_sse('{"findings": []}', "end_turn")
         )
 
     def factory(key: str, timeout: float) -> Any:
@@ -150,6 +217,7 @@ def test_real_sdk_request_shape_offline(monkeypatch: pytest.MonkeyPatch) -> None
     body = seen["body"]
     assert body["model"] == "claude-fable-5-2" and body["output_config"]["effort"] == "xhigh"
     assert body["output_config"]["format"]["type"] == "json_schema"
+    assert body["stream"] is True  # streamed (long answers keep the connection active)
     assert not {"fallbacks", "temperature", "top_p", "top_k", "thinking"} & set(body)
     assert reply.status == "ok" and reply.effective_models == ["claude-fable-5-2"]
     assert reply.usage is not None and reply.usage.input_tokens == 11

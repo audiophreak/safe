@@ -25,6 +25,7 @@ class GT:
     deterministic: bool
     rationale: str
     package: str | None = None  # for sca/os_packages: the vulnerable package
+    file: str | None = None  # file-level items that cannot carry a marker (e.g. a key file); added in M8
 
 
 @dataclass

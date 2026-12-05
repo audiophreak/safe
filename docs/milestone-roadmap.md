@@ -166,6 +166,21 @@ flowchart LR
   infrastructure, production data, provider credentials or external provider calls.
 - **Acceptance:** AC-M12-01…04.
 
+## Backlog recorded during M8 (not M8 requirements)
+
+These are improvements, not acceptance criteria. Mandatory M8 work is in docs/m8-closure-matrix.md.
+
+- **Console:** show finding categories (ADR-0041) next to evidence classes. The reports already do.
+- **Reports:** a product-level, weakness-grouped final severity that merges scanner and AI findings. The evaluation
+  derives it today (ADR-0040).
+- **Scanner severity calibration:** contextual severities for rule-level scanner hits. Re-measure on a new held-out
+  set; never tune against an existing one.
+- **Static held-out sets:** add ASVS references (authored with CWEs only), and replace the deprecated CWE-377 in a
+  new set version.
+- **Corpus v2:** apply the owner-approved ground-truth corrections and gap additions as a new, versioned corpus.
+- **Accessibility:** other screen readers and browsers (for example NVDA or JAWS on Windows) when Windows support is
+  in scope.
+
 ## Owner decisions
 
 | ID | Decision | Needed by | Recommendation |

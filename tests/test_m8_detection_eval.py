@@ -79,6 +79,8 @@ def _matches(gt: GT, fx: Fixture, f: dict[str, Any]) -> bool:
     detail = f.get("detail") or {}
     if gt.category in ("sca", "os_packages"):
         return str(detail.get("package", "")).lower() == (gt.package or "").lower()
+    if gt.file is not None:  # file-level item (no marker possible)
+        return path == gt.file
     if gt.category == "history_secrets":
         return path.startswith("history:")
     for rel, text in fx.files.items():

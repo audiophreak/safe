@@ -549,3 +549,37 @@ def test_static_run_with_deselected_disciplines_completes(
     finally:
         conn.close()
     assert ph["dependencies"] == "not_authorized" and ph["sast"] == "not_authorized"
+
+
+def test_finding_categories_keep_control_observations_out_of_vulnerability_counts() -> None:
+    """Owner decision 2026-12-04: a source-confirmed SAFE check is a confirmed control observation, never a confirmed
+    vulnerability; only runtime confirmation establishes a vulnerability; info severity is informational."""
+    from safe_framework.governance.model import FindingCategory, categorize
+    from safe_framework.reporting.build import _headline
+
+    assert categorize("runtime_confirmed", "high") is FindingCategory.CONFIRMED_VULNERABILITY
+    assert categorize("source_confirmed", "high") is FindingCategory.CONFIRMED_CONTROL_OBSERVATION
+    assert categorize("source_confirmed", "info") is FindingCategory.CONFIRMED_CONTROL_OBSERVATION
+    assert categorize("suspected", "info") is FindingCategory.INFORMATIONAL
+    for cls in ("source_supported", "model_corroborated", "suspected"):
+        assert categorize(cls, "critical") is FindingCategory.SUSPECTED_VULNERABILITY
+    assert categorize("refuted", "high") is FindingCategory.REFUTED
+    head = _headline("NO-GO", False, [{"category": "confirmed_control_observation"}] * 2)
+    assert "0 confirmed vulnerability(ies), 2 confirmed control observation(s)" in head
+
+
+def test_category_is_in_every_format(engine: Engine, tmp_path: Path) -> None:
+    s = seed(engine, tmp_path)
+    doc = build_report(engine, s["aid"])
+    assert all(f["category"] for f in doc["findings"])
+    assert set(doc["findings_summary"]["by_category"]) == {
+        "confirmed_vulnerability",
+        "confirmed_control_observation",
+        "suspected_vulnerability",
+        "informational",
+    }
+    sarif = json.loads(to_sarif(doc))
+    assert all("category" in r["properties"] for r in sarif["runs"][0]["results"])
+    rows = list(csv.reader(io.StringIO(to_csv(doc))))
+    assert rows[0][-1] == "category" and rows[0][7] == "title"  # appended; existing positions unchanged
+    assert "Findings by category" in to_markdown(doc) and "Findings by category" in to_html(doc)

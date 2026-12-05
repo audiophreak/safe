@@ -241,8 +241,18 @@ claim. Items marked **[future]** are planned for a later milestone.
     are ready for Stage C.
   - SAFE has no product-level merged severity. The evaluation's "final evidence-supported severity" is derived from
     SAFE's evidence classes (ADR-0040), and the report still lists scanner and AI findings separately.
-  - Confirmed-finding precision under the strict reading is 0/2. Both are correct low-severity shell strict-mode
-    control checks, but not ground-truth vulnerabilities; owner decision open.
+  - Owner decision 2026-12-04: source-confirmed SAFE checks are confirmed *control observations*, not confirmed
+    vulnerabilities (ADR-0041). The static sets therefore have no confirmed vulnerabilities, and the historical 0/2 is
+    kept. Confirmed-vulnerability precision on the runtime held-out set is 6/6.
+- **Runtime confirmation effectiveness is NOT MET.**
+  - Held-out v1 scores 6/12. The deterministic proposal provider probes only conventionally named routes and
+    parameters (6/6), and never attempted the 6 unconventionally named weaknesses.
+  - The missing-authentication check asserts only an unauthenticated HTTP 200, so name-independent probing needs a
+    declared list of protected endpoints.
+  - That change must then be measured on a new held-out runtime set.
+- **AI adapter:** the API adapter now streams (`messages.stream`). Its failure paths (refusal, truncation, mid-stream
+  cancellation, HTTP errors) are validated offline only; live validation waits for the Stage C pilot.
+- **Console:** shows evidence classes but not yet the new finding categories. Reports and exports show both.
 - **Native macOS VM:** provisioned by the owner and validated on 2026-12-04: I3 isolation checked inside the
   guest, preflight, observation, GUI test, reset, crash recovery and cleanup, all on a synthetic app only. Native
   exploit validation is not implemented.

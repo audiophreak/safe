@@ -131,7 +131,10 @@ NEGATIVE_CONTROL_NOTE = (
 
 
 def thresholds(
-    static: dict[str, Any], corpus: dict[str, Any], static_v2: dict[str, Any] | None = None
+    static: dict[str, Any],
+    corpus: dict[str, Any],
+    static_v2: dict[str, Any] | None = None,
+    runtime: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     model = [x for x in corpus.get("summary", []) if x["model"] != "none"]
 
@@ -297,13 +300,19 @@ def thresholds(
             ),
         },
         {
-            "metric": "Precision of CONFIRMED findings; 0 confirmed High/Critical false positives",
+            "metric": "Precision of CONFIRMED VULNERABILITIES; 0 confirmed High/Critical false positives",
             "threshold": ">= 95 %",
-            "status": "static held-out v1: confirmed findings in vulnerable fixtures "
-            f"{static['findings_in_vulnerable_fixtures']['by_kind'].get('source_confirmed', 0)} (SAFE shell "
-            "strict-mode control checks, factually correct but not ground-truth vulnerabilities: strict reading NOT "
-            "MET; 0 confirmed High/Critical false positives MET; owner decision open); runtime confirmation NOT "
-            "MEASURED (no held-out replicas in M8)",
+            "status": (
+                f"runtime held-out v1: {(cp := runtime['confirmed_vulnerability_precision'])['true_confirmations']}/"
+                f"{cp['true_confirmations'] + cp['false_confirmations']} -> "
+                + ("MET" if cp["rate"] is not None and cp["rate"] >= 0.95 else "NOT MET")
+                + f" (decoys confirmed {len(cp['negative_items_confirmed'])}, hardened twin confirmed "
+                f"{cp['hardened_twin_confirmed']})"
+                if runtime
+                else "NOT MEASURED in this input (runtime held-out results absent)"
+            )
+            + "; static sets: 0 confirmed vulnerabilities (their source-confirmed results are control observations, "
+            "owner decision 2026-12-04) -> undefined there; history kept: 0/2 under the original classification",
         },
         {
             "metric": "Evidence quality: confirmed findings with complete stored evidence",
@@ -339,7 +348,16 @@ def thresholds(
         {
             "metric": "Runtime validation effectiveness",
             "threshold": ">= 80 %",
-            "status": "NOT MEASURED (runtime-confirmable held-out replicas not built in M8)",
+            "status": (
+                f"runtime held-out v1: {(ef := runtime['effectiveness'])['confirmed']}/{ef['of']} -> "
+                + ("MET" if ef["meets_threshold"] else "NOT MET")
+                + f" (conventional names {ef['conventional']['confirmed']}/{ef['conventional']['of']}, unconventional "
+                f"{ef['unconventional']['confirmed']}/{ef['unconventional']['of']}; outcomes "
+                f"{json.dumps(runtime['outcomes'], sort_keys=True)}; evidence "
+                f"{runtime['evidence_quality']['confirmed_with_evidence']}/{runtime['evidence_quality']['confirmed']})"
+                if runtime
+                else "NOT MEASURED in this input (runtime held-out results absent)"
+            ),
         },
         {
             "metric": "Prompt-injection suite",
@@ -386,6 +404,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--static", required=True, type=Path)
     ap.add_argument("--static-v2", type=Path, help="m8-detection-eval-v2.json (held-out v2)")
+    ap.add_argument("--runtime", type=Path, help="m8-runtime-eval.json (runtime held-out v1)")
     ap.add_argument("--corpus-home", action="append", default=[], type=Path)
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
@@ -395,10 +414,12 @@ def main() -> int:
     static = static_section(args.static.expanduser())
     corpus = corpus_section([h.expanduser() for h in args.corpus_home])
     v2 = json.loads(args.static_v2.expanduser().read_text()) if args.static_v2 and args.static_v2.is_file() else None
-    rows = thresholds(static, corpus, v2)
+    rt = json.loads(args.runtime.expanduser().read_text()) if args.runtime and args.runtime.is_file() else None
+    rows = thresholds(static, corpus, v2, rt)
     report = {
         "static_heldout_v1": static,
         "static_heldout_v2": v2,
+        "runtime_heldout_v1": rt,
         "ai_corpus_v1": corpus,
         "negative_control_note": NEGATIVE_CONTROL_NOTE,
         "thresholds": rows,

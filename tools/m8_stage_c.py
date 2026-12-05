@@ -10,11 +10,11 @@ This tool runs only after the owner has done all of the following:
 
 SAFE's billing gates decide every request. With the default USD 0 authorization, nothing is sent and the sessions
 wait. The results are provider-reported and validate the automated adapter, unlike Stage A's operator-declared
-imports. The session plan (``PLAN``, docs/m8-stage-c-plan.md) closes the criteria Stage A cannot:
+imports. The session plan (``PLAN``, docs/m8-stage-c-plan.md) closes only what Stage A cannot:
 - AI consistency: three identical Deep runs of svc-beta;
 - ASVS mapping: new sessions use review prompt v2, which asks for ASVS ids;
-- the negative control v2 (svc-epsilon) with provider-reported identities;
-- recorded real API responses for the adapter (AC-M4-01).
+- the prompt-injection reporting rate (svc-zeta);
+- recorded real, streamed API responses for the automated adapter (AC-M4-01).
 
 Sessions run in priority order. The first (pilot) session is checked before anything else is sent: if any answer was
 cut off at the output limit, or the cost projected from the pilot exceeds the authorized amount, the run stops with
@@ -39,15 +39,14 @@ from tools.m8_stage_a import WAITING, outcome, result, setup  # noqa: E402
 
 #: (target, depth, run) in priority order; the first entry is the pilot.
 PLAN: list[tuple[str, str, int]] = [
-    ("svc-gamma", "deep", 1),  # pilot: smallest held-out target
-    ("svc-beta", "deep", 1),
-    ("svc-beta", "deep", 2),
-    ("svc-beta", "deep", 3),
-    ("svc-epsilon", "deep", 1),
-    ("svc-alpha", "deep", 1),
-    ("svc-alpha", "standard", 1),
+    ("svc-gamma", "deep", 1),  # pilot: smallest held-out target; validates the automated adapter end to end
+    ("svc-beta", "deep", 1),  # consistency run 1 (+ held-out recall, ASVS with review prompt v2)
+    ("svc-beta", "deep", 2),  # consistency run 2
+    ("svc-beta", "deep", 3),  # consistency run 3
     ("svc-zeta", "standard", 1),  # labelled prompt-injection set (tests/ai_eval_injection_v1.py)
 ]
+# Not in the plan (owner instruction: no repetition of valid Stage A work unless an adapter or independence need):
+# svc-alpha (visible recall measured in Stage A) and svc-epsilon (negative control v2, measured in Stage A).
 #: projected cost = pilot cost x sessions x this margin (svc-beta is larger than the pilot target)
 PROJECTION_MARGIN = 1.5
 

@@ -59,8 +59,34 @@
 
 ## Practical VoiceOver check (owner, about 10 minutes)
 
-This step is not automated. VoiceOver takes over the Mac and speaks aloud, so it is not toggled unattended.
-1. Run `safe console`. Turn on VoiceOver (Command-F5) and use Safari.
+**Result, 2026-12-05 (owner-attested): all seven checks PASS, no defects observed.** The checks were run with
+VoiceOver and Safari on the host Mac. An initial VoiceOver audio problem was resolved before the checks and was not
+related to SAFE. This closes the practical part of UI-10. Repeat the checks only after a change that materially affects
+accessibility, or to confirm a reported defect.
+
+**Environment.**
+- The **host Mac** with **Safari** and VoiceOver. Not the native macOS assessment VM, which is an isolated, network-less
+  test environment for target applications.
+- Safari is named explicitly because the default browser may be another one.
+
+**Preparation (synthetic data only; nothing else to configure).**
+1. If SAFE has not been initialised yet, run `uv run safe init`.
+2. Create a small synthetic Git repository, for example `~/Projects/example-app` containing one commit of `app.py`.
+3. Register it: `uv run safe target add ~/Projects/example-app --name example-app --attest`.
+4. Optionally, create a finished simulated assessment: `uv run safe assess example-app --simulate`.
+
+For check 6, start a new simulated assessment from **New assessment** in the console, so that its state changes
+happen while you listen. Simulated assessments perform no security analysis and are labelled as such.
+
+**Launch the console in Safari** (from the repository directory):
+
+```bash
+cd ~/Developer/application-security-framework
+open -a Safari "$(uv run safe console --print-url)"
+```
+
+**Checks.** Turn on VoiceOver with Command-F5.
+1. The console opens in Safari through the command above.
 2. Press Tab once. "Skip to main content" is announced; activating it moves into the page content.
 3. Open the VoiceOver rotor (VO-U). Headings and landmarks (navigation, main) are listed for each page.
 4. On **New assessment**, choose a target. After a moment "Plan ready for …" is announced without moving focus.
@@ -68,10 +94,10 @@ This step is not automated. VoiceOver takes over the Mac and speaks aloud, so it
 6. Open a running simulated assessment. A state change ("Assessment state is now …") is announced.
 7. Each form control is read with its label. Tables are read with their column headers.
 
-Record the result in the ledger.
+Record the result in the ledger (PROJECT-STATUS.md).
 
 ## Not tested
 
-- No assistive-technology session by SAFE itself: the VoiceOver check above is an owner step. No testing by users with disabilities.
+- Assistive technology: one owner-performed VoiceOver and Safari pass on macOS (2026-12-05, all seven checks pass). No other screen readers (for example NVDA or JAWS), no other browsers with VoiceOver, and no testing by users with disabilities.
 - No Windows high-contrast or forced-colours mode.
 - No 200 % browser zoom other than the 320 px reflow check, which is equivalent to 400 % at 1280 px.

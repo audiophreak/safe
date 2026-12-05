@@ -421,6 +421,7 @@ def step(home: Path) -> int:
 
     n_next = 1 + max((int(e["n"]) for e in state["exports"]), default=0)
     imported = refused_bundles = 0
+    counts = {"accepted": 0, "refused": 0, "invalid": 0}  # individual responses, across all batches
     waiting: dict[str, str] = {}
     reconciliation: list[str] = []
     print("== Import answered requests")
@@ -482,8 +483,13 @@ def step(home: Path) -> int:
             res = S.import_result_bytes(engine, bundle["session"], json.dumps(doc).encode())
             bundle["imported"] = res["result"]
             bundle["import_counts"] = {k: res[k] for k in ("accepted", "refused", "invalid")}
+            for k in counts:
+                counts[k] += int(res[k])
             imported += 1
-            print(f"imported requests {bundle['numbers']}: {res['result']} {bundle['import_counts']}")
+            print(
+                f"import batch (requests {', '.join(f'{n:03d}' for n in bundle['numbers'])}): {res['result']}; "
+                f"responses accepted {res['accepted']}, model refusals {res['refused']}, failed schema {res['invalid']}"
+            )
         except Exception as exc:
             bundle["imported"] = f"REFUSED: {type(exc).__name__}: {str(exc)[:300]}"
             refused_bundles += 1
@@ -540,8 +546,12 @@ def step(home: Path) -> int:
         )
         state_file.write_text(json.dumps(state, indent=1))
 
-    result("imported_now", imported)
-    result("refused_imports_now", refused_bundles)
+    # A batch is one session's exported bundle; a response is one answered request inside it.
+    result("import_batches_now", imported)
+    result("import_batches_refused_by_safe_now", refused_bundles)
+    result("responses_accepted_now", counts["accepted"])
+    result("responses_recorded_as_model_refusals_now", counts["refused"])
+    result("responses_failed_schema_now", counts["invalid"])
     result("sessions_finished", f"{done}/{len(state['sessions'])}")
     result("requests_awaiting_answers", sum(1 for k in waiting if k.startswith("request-")))
     if waiting:

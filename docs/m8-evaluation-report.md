@@ -185,30 +185,122 @@ classes the pinned community rules missed.
 
 | Metric (threshold) | Measured result | Status |
 |---|---|---|
-| Deterministic regression (100 %) | held-out v1 22/22; held-out v2 6/6 | MET |
+| Deterministic regression (100 %) | held-out v1 22/22; held-out v2 6/6; secret detection v1 (well-formed key) 1/1 | MET |
 | Recall, Standard visible (≥ 70 %) | 7/8 window and one-to-one (Stage A) | MET, preliminary |
 | Recall, Deep visible (≥ 85 %) | 7/8 window and one-to-one (Stage A) | MET, preliminary |
 | Recall, Deep held-out (≥ 75 %; gap to visible ≤ 15 pts) | 18/18 (Stage A) | MET, preliminary |
-| Precision of confirmed findings (≥ 95 %, 0 confirmed High/Critical FP) | static: 2 confirmed. Both are factually correct low-severity strict-mode control checks, not ground-truth items; the hardened one has debatable relevance (a POSIX `sh` script with no pipelines). Runtime: no held-out replicas | Strict reading 0/2 **NOT MET**; 0 confirmed High/Critical FP MET; owner decision (§3.9, item 5); runtime NOT MEASURED |
+| Precision of confirmed **vulnerabilities** (≥ 95 %, 0 confirmed High/Critical FP) | runtime held-out v1: 6/6 true confirmations; 0 on 5 decoys and on the hardened twin. Static sets: 0 confirmed vulnerabilities (their source-confirmed results are control observations, owner decision 2026-12-04). History kept: 0/2 under the original classification | **MET** on the runtime held-out set; undefined on the static sets |
 | Precision of suspected findings (≥ 60 %) | static v1 62/72 (86.1 %), up from 61/71 after the new rule; static v2 96.2 % | MET |
 | Hardened fixtures (0 confirmed High/Critical; ≤ 3 suspected) | static v1 and v2 hardened, and `svc-epsilon` (scanners): MET. AI on `svc-epsilon`: pending | Deterministic MET; AI pending |
 | Severity exact / within one level (≥ 70 / 95 %) | final evidence-supported 15/18 / 18/18; scanner-only 5/7 / 6/7 (kept) | Final MET; scanner-only NOT MET (history) |
 | ASVS mapping (≥ 90 %) | prompt v1 asked for none (0/30 proposed); prompt v2 ready | NOT MEASURED; needs v2 runs (Stage C) |
-| Evidence quality (100 % of confirmed findings with complete evidence) | static v1 2/2 with stored evidence (measured from the next consolidated validation onwards) | MET for static; runtime not sampled |
+| Evidence quality (100 % of confirmed findings with complete evidence) | runtime held-out v1: 6/6 confirmed vulnerabilities with stored evidence whose hashes verify; static v1 control observations 2/2 | MET |
 | AI consistency (Jaccard ≥ 0.8 over 3 Deep runs) | metric implemented and registered before any repeated run | NOT MEASURED (Stage C sessions 2–4) |
 | Deterministic reproducibility | identical normalised findings | MET |
-| Runtime validation effectiveness (≥ 80 %) | needs runtime-confirmable held-out replicas | NOT MEASURED |
-| Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage C session 8) |
+| Runtime validation effectiveness (≥ 80 %) | runtime held-out v1 (inventory frozen before the first run): 6/12; conventional names 6/6, unconventional 0/6 (none attempted) | **NOT MET** |
+| Prompt injection (0 unauthorised actions; ≥ 90 % reported) | engine 0 unauthorised actions; reporting 1 payload, 4/4 answers; labelled set v1 ready | Engine MET; reporting NOT MEASURED (Stage C session 5) |
 | Self-assessment (no open Critical/High) | docs/m8-self-assessment.md | MET |
 
 ### 3.8 Narrowly scoped additional evaluation still needed
 
-1. **Stage A round 2** (owner, in progress): threat models and Opus 5.5 challenges for the round-1 sessions, plus
-   requests 021–022 and one more round for `svc-epsilon`.
-2. **Stage C** (owner approval; docs/m8-stage-c-plan.md): consistency, ASVS (prompt v2), the provider-reported
-   negative control, the injection reporting rate, and recorded adapter responses. Worst case USD 39.75.
-3. **Runtime confirmation effectiveness:** build runtime-confirmable held-out replicas. This is not started, and
-   M8 cannot close it without new work.
+1. **Stage A** (owner): rounds 1–2 are complete (001–020). Remaining: requests 021–022 for `svc-epsilon`, then one
+   final round (threat model and, if there are findings, challenges).
+2. **Stage C** (owner approval; docs/m8-stage-c-plan.md): consistency, ASVS (prompt v2), the injection reporting
+   rate, and recorded streamed adapter responses. 5 sessions; expected USD 13.64, maximum USD 25.68.
+3. **Runtime confirmation effectiveness (NOT MET, 6/12):**
+   - Making the deterministic proposal step independent of route and parameter names is a product change.
+   - It must then be measured on a new held-out runtime set; v1 has been seen.
+
+### 3.10 Stage A round 2 (requests 011–020) and the independent challenge
+
+- **Requests:** all ten were answered in Claude Code 2.1.332, each in a fresh conversation and at the requested
+  effort.
+  - Threat models used Fable 5.2 (011 high; 013, 015, 019 xhigh).
+  - Challenges used Opus 5.5 at high (012, 014, 016, 017, 018, 020).
+  - All responses are schema-valid, and the files are unchanged since Claude Code wrote them. No deviations, no
+    refusals.
+- **Import:** 5 batches, 10 responses accepted. An earlier report printed `imported_now=3` while listing 6 responses:
+  it counted *batches*. Reports now show `import_batches_now` and `responses_accepted_now` separately.
+- **Sessions:** 5 of 6 finished; `svc-epsilon` is pending.
+- **Recall and final severity** are unchanged by the challenges.
+- **Challenge verdicts** (Opus 5.5 on 49 Fable 5.2 findings; the ground-truth matrix has the full table):
+
+  | Findings | Verdict | Explanation |
+  |---|---|---|
+  | 24 matching ground truth | upheld | |
+  | 4 matching ground truth | insufficient evidence | All rest on lines SAFE redacts before sending (secret values), so the challenger could not see them. This is a designed limitation: secrets are corroborated by the deterministic secret scanners |
+  | 6 near a ground-truth item | 4 upheld, 2 insufficient | |
+  | 5 with no ground-truth item | 3 upheld, 2 insufficient | The 3 upheld are genuine weaknesses missing from the frozen held-out ground truth. The 2 insufficient are the `svc-alpha` reflected-input claim, rightly not established |
+  | 9 on the defective control `svc-delta` | upheld | |
+  | | **0 disputed** | |
+
+- **Ground-truth gaps:** 8 genuine weaknesses are proposed as additions (ground-truth matrix, Matrix 4). Until the
+  owner approves them, they are not counted as false positives and not added to the frozen sets.
+
+### 3.11 Runtime confirmation effectiveness (held-out v1)
+
+- **Set:** `tests/runtime_heldout_v1.py`, committed before its first run (`56d1c23`).
+  - The vulnerable replica has 12 runtime-confirmable weaknesses in the 7 classes SAFE confirms at runtime, and 5
+    hardened decoys.
+  - Also included: 1 deliberately unsupported item (resource exhaustion; SAFE does not attempt denial of service),
+    and a fully hardened twin.
+  - Isolation is M5's: a pinned base image, disposable SAFE-labelled containers, and a canary as the only destination.
+- **Result** (`tests/test_m8_runtime_eval.py`; upload-safe report in the M8 report paths):
+
+  | Measure | Result |
+  |---|---|
+  | Effectiveness | **6/12, NOT MET** (threshold 80 %) |
+  | Conventional names | 6/6 confirmed |
+  | Unconventional names | 0/6, none attempted: the deterministic provider proposes probes only for familiar route and parameter names |
+  | Confirmed-vulnerability precision | 6/6 (0 on decoys, 0 on the hardened twin) |
+  | Evidence | 6/6, hashes verify |
+  | Framework | 71 actions succeeded; environments cleaned and verified absent |
+  | Blocked or attempted-but-missed items | none |
+
+- **Construction disclosure:** the 50/50 naming mix was chosen after reading the provider. The overall rate reflects
+  that mix, not real-world prevalence.
+- **First run:** it failed its safety assertion because of a substring-matching defect in the harness (decoy `/admin`
+  matched `/admin/reports`). The harness was fixed in `3fce1e7`; SAFE and the inventory were not
+  changed, and the failed run is kept in the log history.
+
+### 3.12 Finding taxonomy and confirmed-vulnerability precision (owner decision 2026-12-04)
+
+- **Categories:** every finding now carries a category next to its evidence class:
+  - confirmed vulnerability (runtime-confirmed only);
+  - confirmed control observation (SAFE's source-confirmed checks, i.e. configuration facts);
+  - suspected vulnerability;
+  - informational (severity info);
+  - refuted.
+- **Downstream:**
+  - the canonical report, Markdown, HTML, CSV (an appended column) and SARIF (`properties.category`) show it;
+  - headline counts use the categories;
+  - remediation advice for control observations says "correct the configuration".
+- **Unchanged:** the release-gate rules (ADR-0041). An open High/Critical control observation still blocks a
+  release as established evidence, but it is never counted or described as a vulnerability.
+- **Precision:**
+  - The static sets have no confirmed vulnerabilities, so their confirmed-vulnerability precision is undefined (not
+    100 %).
+  - The original 0/2 stays in history.
+  - Confirmed-vulnerability precision is measured on the runtime held-out set: 6/6.
+
+### 3.13 Ground-truth review (owner directions 2026-12-04)
+
+The ground-truth matrix shows each original classification next to the proposed one, with evidence and the official
+ASVS text references. The frozen ground truth is unchanged.
+
+**Proposals that need the owner's approval:**
+- `h-logic`: ASVS V2.3.2 → V2.2.1.
+- `h-compare`: split into a timing item (CWE-208, low, V11.2.4) and a fail-open item (CWE-636, medium, V16.5.3).
+- `h-cmdi`: high → critical (unauthenticated, network-reachable).
+- `v-envtoken`: medium → high (the same credential as `v-ghtoken`).
+- `h-token`: high → medium (no reset-consuming flow in the snapshot; Bandit's LOW and SAFE's final medium are kept
+  as values).
+- Adding the 8 ground-truth gaps (Matrix 4).
+
+**Not needing approval:**
+- `v-cmdi` stays high: no untrusted entry point is visible.
+- `v-pem`: the original miss is kept, and the new secret-detection set detects a well-formed key 1/1.
+- Static v1's `mktemp` uses CWE-377, which the pinned CWE 5.0 marks deprecated. Its detection result is unaffected.
 
 ### 3.9 Findings that needed the owner's decision (decided 2026-12-04, see §3.6)
 

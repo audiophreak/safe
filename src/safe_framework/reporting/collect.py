@@ -24,6 +24,7 @@ from safe_framework.governance.model import (
     SEVERITY_ORDER,
     ConfirmationClass,
     Disposition,
+    categorize,
     classify_ai,
     classify_runtime,
     classify_static,
@@ -52,6 +53,7 @@ def collect_findings(conn: sqlite3.Connection, assessment_id: str) -> list[dict[
     out: list[dict[str, Any]] = []
 
     def add(item: dict[str, Any]) -> None:
+        item["category"] = categorize(item["confirmation_class"], item["severity"]).value
         h = history.get(item["ref"], [])
         item["disposition"] = h[-1]["disposition"] if h else Disposition.OPEN.value
         item["disposition_history"] = h

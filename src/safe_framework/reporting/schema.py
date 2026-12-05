@@ -13,6 +13,15 @@ SEVERITY = {"enum": ["critical", "high", "medium", "low", "info"]}
 CLASS = {
     "enum": ["runtime_confirmed", "source_confirmed", "source_supported", "model_corroborated", "suspected", "refuted"]
 }
+CATEGORY = {
+    "enum": [
+        "confirmed_vulnerability",
+        "confirmed_control_observation",
+        "suspected_vulnerability",
+        "informational",
+        "refuted",
+    ]
+}
 DECISION = {"enum": ["NOT_ASSESSED", "NO-GO", "INSUFFICIENT EVIDENCE", "CONDITIONAL GO", "GO"]}
 STR_OR_NULL = {"type": ["string", "null"]}
 SHA256 = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
@@ -26,6 +35,7 @@ FINDING: dict[str, Any] = {
         "title",
         "severity",
         "confirmation_class",
+        "category",
         "raw_status",
         "awaiting_validation",
         "disposition",
@@ -43,6 +53,7 @@ FINDING: dict[str, Any] = {
         "title": {"type": "string"},
         "severity": SEVERITY,
         "confirmation_class": CLASS,
+        "category": CATEGORY,
         "disposition": {"enum": ["open", "false_positive", "fix_claimed", "reopened"]},
         "awaiting_validation": {"type": "boolean"},
         "simulated": {"type": "boolean"},

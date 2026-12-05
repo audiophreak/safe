@@ -90,7 +90,8 @@ bash ~/Claude/safe-m8-stage-a.sh
 ## Stage C: official Anthropic API (automated; needs your budget approval)
 
 **Session plan, costs and controls:** docs/m8-stage-c-plan.md. The amounts below are placeholders until you approve
-them (proposal: SAFE ceiling USD 45, Console limit USD 50, 32,000 output tokens per request).
+them (final recommendation 2026-12-05: SAFE ceiling USD 30, Console limit USD 35, 32,000 output tokens per request;
+5 sessions, expected about USD 13.64, maximum USD 25.68).
 
 1. **Console.** In the Claude Console, create a dedicated workspace for SAFE. Set its monthly spend limit to the
    approved amount (proposed: USD 25), and create an API key in that workspace.
@@ -112,14 +113,14 @@ them (proposal: SAFE ceiling USD 45, Console limit USD 50, 32,000 output tokens 
          billing_kind: api_metered
          inference_authorized: true
          paid_usage_authorized: true
-         spend_limit_usd: "50"
+         spend_limit_usd: "35"
          limit_enforcement: safe_ledger_estimate
          authorized_by: "<your name>"
          authorized_at: "<date>"
      budget:
-       metered_authorization_usd: "45"
-       per_assessment_usd: "10"
-       monthly_usd: "45"
+       metered_authorization_usd: "30"
+       per_assessment_usd: "8"
+       monthly_usd: "30"
        max_output_tokens_per_request: 32000
        authorized_by: "<your name>"
        authorized_at: "<date>"
@@ -129,7 +130,7 @@ them (proposal: SAFE ceiling USD 45, Console limit USD 50, 32,000 output tokens 
    estimates each request, refuses anything over the remaining budget, and records provider-reported usage.
    These results validate the automated adapter.
 
-**Cost:** the worst case is USD 39.75 at SAFE's catalog list prices (docs/m8-stage-c-plan.md). The pilot gate stops
+**Cost:** expected about USD 13.64, worst case USD 25.68 at SAFE's catalog list prices (docs/m8-stage-c-plan.md). The pilot gate stops
 the run if the projected cost exceeds your ceiling, or if an answer is cut off at the output limit. Your Console is
 the authoritative figure; SAFE's ledger is an estimate.
 

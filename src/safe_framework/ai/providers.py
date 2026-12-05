@@ -704,15 +704,26 @@ class AnthropicApiProvider(Provider):
             return ProviderReply("unavailable", detail="API key could not be read")
         client = factory(api_key, req.timeout_s)
         del api_key  # kept only inside the SDK client for this request
+
+        def stopped() -> bool:  # re-read each time: another thread may cancel while the answer streams
+            return cancel.cancelled
+
         try:
-            resp = client.messages.create(
+            # Streamed (M8): long answers at high effort keep the connection active instead of waiting for one
+            # response at the read timeout, and a cancellation is seen between events. The final message is the
+            # same object a non-streaming call returns.
+            with client.messages.stream(
                 model=req.model,
                 max_tokens=req.max_output_tokens,
                 system=req.system,
                 messages=[{"role": "user", "content": req.user}],
                 output_config={"effort": req.effort, "format": {"type": "json_schema", "schema": req.output_schema}},
                 # never: fallbacks / server-side fallback betas (no silent model substitution)
-            )
+            ) as stream:
+                for _event in stream:
+                    if stopped():
+                        return ProviderReply("cancelled", detail=cancel.reason)  # leaving the block closes it
+                resp = stream.get_final_message()
         except Exception as exc:  # noqa: BLE001 - mapped below by status code / class name
             code = getattr(exc, "status_code", None)
             name = type(exc).__name__

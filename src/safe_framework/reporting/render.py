@@ -25,7 +25,7 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-from safe_framework.reporting.build import CLASS_LABELS
+from safe_framework.reporting.build import CATEGORY_LABELS, CLASS_LABELS
 
 SARIF_SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json"
 LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
@@ -94,6 +94,7 @@ def to_sarif(doc: dict[str, Any]) -> str:
                 "source": f["source"],
                 "severity": f["severity"],
                 "confirmationClass": f["confirmation_class"],
+                "category": f["category"],
                 "disposition": f["disposition"],
                 "validationState": f.get("validation_state"),
                 "awaitingValidation": f["awaiting_validation"],
@@ -191,6 +192,13 @@ def to_markdown(doc: dict[str, Any]) -> str:
     sel = doc["scope"]["selected_disciplines"]
     L.append(f"- Disciplines: {md(', '.join(sel)) if sel else 'all applicable'}")
     L.append(f"- Assessment: {md(a['mode'])}, depth {md(a['depth'])}, state {md(a['state'])}")
+    L.append("")
+    L.append("## Findings by category")
+    L.append("")
+    L.append("| Category | Open findings |")
+    L.append("|---|---|")
+    for cat, n in doc["findings_summary"]["by_category"].items():
+        L.append(f"| {md(CATEGORY_LABELS[cat])} | {n} |")
     L.append("")
     L.append("## Findings by evidence class")
     L.append("")
@@ -316,6 +324,11 @@ def to_html(doc: dict[str, Any]) -> str:
                 for t in doc["scope"]["targets"]
             ],
         ),
+        "<h2>Findings by category</h2>",
+        _table(
+            ["Category", "Open findings"],
+            [[CATEGORY_LABELS[c], n] for c, n in doc["findings_summary"]["by_category"].items()],
+        ),
         "<h2>Findings by evidence class</h2>",
         _table(
             ["Class", "Critical", "High", "Medium", "Low", "Info"],
@@ -420,6 +433,7 @@ CSV_COLUMNS = [
     "production_applicability",
     "tools",
     "evidence_ids",
+    "category",
 ]
 _FORMULA = re.compile(r"^[\s]*[=+\-@\t\r]")
 
@@ -455,6 +469,7 @@ def to_csv(doc: dict[str, Any]) -> str:
             f.get("production_applicability"),
             ";".join(f.get("tools", [])),
             ";".join(f.get("evidence_ids", [])),
+            f["category"],  # appended last so existing column positions stay stable
         ]
         w.writerow([cell(c) for c in row])
     return buf.getvalue()

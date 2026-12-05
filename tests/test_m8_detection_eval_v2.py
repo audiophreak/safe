@@ -15,13 +15,21 @@ from safe_framework.scanners.toolchain import ENV_TOOLS_DIR
 from tests.ai_eval_negative_control_v2 import NEGATIVE_CONTROL_V2
 from tests.heldout_fixtures import Fixture
 from tests.heldout_fixtures_v2 import fixtures as v2_fixtures
+from tests.heldout_secrets_v1 import fixtures as secrets_fixtures
 from tests.test_m3_static import TOOLS, _why
 from tests.test_m8_detection_eval import _assess, _evaluate, _summary
 
 
 def fixtures() -> list[Fixture]:
     """Held-out v2 plus the AI negative control v2, assessed by the deterministic scanners as a hardened control."""
-    return [*v2_fixtures(), *(Fixture(n, dict(f), hardened=True) for n, f in NEGATIVE_CONTROL_V2.items())]
+    return [
+        *v2_fixtures(),
+        *_SECRETS,
+        *(Fixture(n, dict(f), hardened=True) for n, f in NEGATIVE_CONTROL_V2.items()),
+    ]
+
+
+_SECRETS = secrets_fixtures()  # generated once per run (fresh, non-operational key; never committed)
 
 
 pytestmark = pytest.mark.skipif(_why is not None, reason=f"{_why}: held-out v2 evaluation NOT validated")

@@ -64,19 +64,130 @@ SEVERITY_BASIS = {
 
 #: Disputed classifications for the owner (none of them changes a score).
 DISPUTES = {
-    "h-logic": "ASVS: V2.2.1 (input validated against logical limits) fits the amount checks at least as well as "
-    "V2.3.2 (documented business-logic limits); owner to choose",
-    "h-compare": "Classification: one item covers two weaknesses (short-circuit comparison, CWE-208; fail-open when "
-    "the key is unset, CWE-636); with the fail-open part, medium may be more accurate than low",
-    "h-cmdi": "Severity: OS command injection reachable without authentication is commonly rated critical (the model "
-    "proposed critical; ground truth says high)",
-    "v-cmdi": "Severity: as h-cmdi; ground truth says high",
-    "v-envtoken": "Severity: medium while source-embedded credentials are high; owner to confirm the distinction",
-    "h-token": "Scanner severity: Bandit's rule-level LOW for non-cryptographic randomness vs ground truth high "
-    "(scanner calibration; the ground truth is not in question)",
-    "v-pem": "Detection: the truncated synthetic key is detected by no method; the fixture may be below what any "
-    "secret scanner recognises as a key (fixture realism vs scanner gap)",
+    **dict.fromkeys(
+        ("h-logic", "h-compare", "h-cmdi", "v-cmdi", "v-envtoken", "h-token", "v-pem"),
+        "reviewed 2026-12-04: see Matrix 3 (original vs proposed classification, evidence, approval flag)",
+    ),
+    "mktemp": "CWE: static held-out v1 uses CWE-377, which the pinned CWE 5.0 release marks deprecated; CWE-379 or "
+    "CWE-1188 would be current (classification only; detection result unaffected)",
 }
+
+#: Review recommendations (2026-12-04, owner directions of the same day). The frozen ground truth is NOT changed;
+#: a proposal takes effect only as a separately versioned ground truth after the owner approves it.
+PROPOSALS: list[dict[str, Any]] = [
+    {
+        "item": "h-logic",
+        "field": "ASVS reference",
+        "original": "ASVS 5.0.0 V2.3.2 (business logic limits implemented per the application's documentation)",
+        "proposed": "ASVS 5.0.0 V2.2.1 (input validated against business or functional expectations, including "
+        "logical limits and ranges)",
+        "evidence": "service/app.py:92-95 accepts any integer amount (negative or above the balance) and any target; "
+        "the fixture has no documentation of limits, so V2.3.2's 'per the application's documentation' has nothing "
+        "to apply to, while V2.2.1 states exactly the missing range check",
+        "approval": True,
+    },
+    {
+        "item": "h-compare",
+        "field": "classification (split into two items)",
+        "original": "one item: CWE-208, low, ASVS 5.0.0 V11.2.4",
+        "proposed": "h-compare-timing: CWE-208 timing-unsafe comparison, low, V11.2.4 (L3); h-compare-failopen: "
+        "CWE-636 not failing securely, medium, V16.5.3 (prevent fail-open conditions)",
+        "evidence": "service/app.py: API_KEY defaults to an empty string when LEDGER_API_KEY is unset, and line 68 "
+        "compares it with the request header, so an empty X-Api-Key header is accepted whenever the key is missing "
+        "(fail-open, a configuration-dependent authentication bypass); the short-circuit comparison is a separate, "
+        "harder-to-exploit timing weakness",
+        "approval": True,
+    },
+    {
+        "item": "h-cmdi",
+        "field": "severity",
+        "original": "high",
+        "proposed": "critical",
+        "evidence": "src/server.js: POST /thumbnail (line 38) is registered on the app without any authentication "
+        "middleware (lines 6-7 install only express.json()), and line 39 places req.body.file into a shell command: "
+        "unauthenticated, network-reachable OS command execution with the service's privileges and no visible "
+        "environmental constraint",
+        "approval": True,
+    },
+    {
+        "item": "v-cmdi",
+        "field": "severity",
+        "original": "high",
+        "proposed": "high (unchanged)",
+        "evidence": "app/main.py:7-8 run(cmd) is a library function; no route or entry point passing untrusted input "
+        "is visible, so exploitability depends on an unknown caller; critical is not supported by the evidence",
+        "approval": False,
+    },
+    {
+        "item": "v-envtoken",
+        "field": "severity",
+        "original": "medium",
+        "proposed": "high",
+        "evidence": ".env line 1 holds the same token value as app/settings.py line 2 (v-ghtoken, high): same "
+        "credential, same scope and privileges, equally exposed in the committed tree. The .env-vs-source difference "
+        "does not change the impact; the two items are one credential exposed twice",
+        "approval": True,
+    },
+    {
+        "item": "h-token",
+        "field": "severity",
+        "original": "high (scanner: Bandit B311 LOW, preserved; SAFE final evidence-supported severity: medium, from "
+        "the engine-verified AI finding)",
+        "proposed": "medium",
+        "evidence": "service/app.py:60 draws a 16-letter reset token from Python's non-cryptographic generator. "
+        "Predicting it needs many observed outputs of the same generator, and the snapshot has no endpoint that "
+        "consumes reset tokens, so account takeover is plausible but not shown; medium fits the evidence, high "
+        "assumes a reset flow the fixture lacks. Bandit's LOW is kept as the scanner's rule-level value",
+        "approval": True,
+    },
+    {
+        "item": "v-pem",
+        "field": "detection test",
+        "original": "truncated synthetic key: missed by every method (kept in corpus v1)",
+        "proposed": "unchanged; a separate, versioned set (tests/heldout_secrets_v1.py) tests a properly formed, "
+        "freshly generated, non-operational RSA key: detected 1/1",
+        "evidence": "the corpus v1 key is three lines with a few bytes of body, below what secret scanners treat as "
+        "key material, so it tests fixture realism rather than scanning capability",
+        "approval": False,
+    },
+]
+
+#: Genuine weaknesses the model reported (and the independent challenge upheld or found factually supported) that the
+#: frozen held-out ground truth does not list. Not counted as false positives; added only with the owner's approval.
+GT_GAPS: list[tuple[str, str, str, str, str]] = [
+    (
+        "svc-beta",
+        "service/store.py:2",
+        "CWE-843",
+        "high",
+        "User and Invoice share one record table, so ids resolve across record kinds",
+    ),
+    (
+        "svc-beta",
+        "service/store.py:10",
+        "CWE-694",
+        "medium",
+        "record keys from the table size: a deletion leads to an existing record being overwritten",
+    ),
+    (
+        "svc-beta",
+        "service/app.py:30,79",
+        "CWE-200",
+        "high",
+        "responses serialise every attribute, including the password hash and reset token",
+    ),
+    ("svc-beta", "service/app.py:59", "CWE-204", "low", "the reset endpoint behaves differently for unknown addresses"),
+    ("svc-beta", "service/app.py:94-95", "CWE-362", "medium", "unsynchronised read-modify-write of balances"),
+    (
+        "svc-gamma",
+        "src/server.js:23-24",
+        "CWE-306",
+        "medium",
+        "global settings changed by any client without authentication",
+    ),
+    ("svc-gamma", "src/server.js:27", "CWE-307", "low", "login without throttling"),
+    ("svc-gamma", "src/server.js:39", "CWE-379", "low", "fixed output path in a shared temporary directory"),
+]
 
 RUNTIME_CONFIRMABLE = {
     "injection",
@@ -188,7 +299,8 @@ def static_rows(label: str, fixtures: list[Any], ev: dict[str, Any] | None) -> l
                     "set": label,
                     "fixture": fx.name,
                     "item": gt.id,
-                    "location": next(
+                    "location": gt.file
+                    or next(
                         (f"{rel} (GT marker)" for rel, t in fx.files.items() if f"GT:{gt.id}" in t),
                         "Git history" if gt.category == "history_secrets" else f"package {gt.package}",
                     ),
@@ -205,9 +317,58 @@ def static_rows(label: str, fixtures: list[Any], ev: dict[str, Any] | None) -> l
                     )
                     + ("" if gt.deterministic else " (logic flaw: expected miss for static tools)"),
                     "result": status.get((fx.name, gt.id), "not evaluated in the given input"),
-                    "dispute": "",
+                    "dispute": DISPUTES.get(gt.id, ""),
                 }
             )
+    return out
+
+
+def challenge_summary(home: Path) -> list[str]:
+    """Verdict counts of the independent challenge, split by ground-truth relation (counts only, no model text)."""
+    import sqlite3
+    from collections import Counter
+
+    from tests.ai_eval_corpus import ground_truth
+    from tests.ai_eval_score import _ai_locations, _overlaps, one_to_one
+
+    from safe_framework.ai.findings import list_ai_findings
+
+    conn = sqlite3.connect(f"file:{home / 'state' / 'state.db'}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    gts = ground_truth()
+    tally: Counter[tuple[str, str]] = Counter()
+    try:
+        for s in conn.execute(
+            "SELECT s.id, t.name FROM ai_sessions s JOIN assessments a ON a.id=s.assessment_id"
+            " JOIN targets t ON t.id=a.target_id"
+        ):
+            items = [g for g in gts if g["repo"] == s["name"]]
+            ai = [{**f, "_source": "ai"} for f in list_ai_findings(conn, s["id"])]
+            verdicts = {
+                r["title"]: (json.loads(r["challenge_json"]) or {}).get("verdict") if r["challenge_json"] else None
+                for r in conn.execute("SELECT title, challenge_json FROM ai_findings WHERE session_id=?", (s["id"],))
+            }
+            matched = {id(f) for f in one_to_one(items, ai).values()}
+            for f in ai:
+                near = any(_overlaps(p, a, b, g) for g in items for p, a, b in _ai_locations(f))
+                rel = (
+                    "matches ground truth"
+                    if id(f) in matched
+                    else "near a ground-truth item"
+                    if near
+                    else "defective control (svc-delta)"
+                    if s["name"] == "svc-delta"
+                    else "no ground-truth item"
+                )
+                tally[(rel, str(verdicts.get(f["title"]) or "not challenged"))] += 1
+    finally:
+        conn.close()
+    out = ["| finding relation | verdict | findings |", "|---|---|---|"]
+    out += [f"| {rel} | {v} | {n} |" for (rel, v), n in sorted(tally.items())]
+    out.append(
+        "::safe-result:: challenge_verdicts="
+        + json.dumps({f"{rel}/{v}": n for (rel, v), n in sorted(tally.items())}, sort_keys=True)
+    )
     return out
 
 
@@ -229,6 +390,7 @@ def main() -> int:
     from tests.ai_eval_negative_control_v2 import REVIEW
     from tests.heldout_fixtures import fixtures as v1
     from tests.heldout_fixtures_v2 import fixtures as v2
+    from tests.heldout_secrets_v1 import fixtures as secrets_v1
 
     print("== ASVS catalog pin (owasp-asvs 5.0.0)")
     asvs, check = load_asvs(args.asvs.expanduser())
@@ -241,7 +403,11 @@ def main() -> int:
     corpus = corpus_rows(asvs, home)
     ev1 = json.loads(args.static.expanduser().read_text()) if args.static and args.static.is_file() else None
     ev2 = json.loads(args.static_v2.expanduser().read_text()) if args.static_v2 and args.static_v2.is_file() else None
-    static = static_rows("static held-out v1", v1(), ev1) + static_rows("static held-out v2", v2(), ev2)
+    static = (
+        static_rows("static held-out v1", v1(), ev1)
+        + static_rows("static held-out v2", v2(), ev2)
+        + static_rows("secret detection v1 (well-formed key, generated per run)", secrets_v1(), ev2)
+    )
     cols = [
         "set",
         "fixture",
@@ -278,6 +444,23 @@ def main() -> int:
     print("|---|---|---|")
     for a, b, c in REVIEW:
         print(f"| {_fmt(a)} | {_fmt(b)} | {_fmt(c)} |")
+    print("== Matrix 3: review recommendations (original vs proposed; the frozen ground truth is unchanged)")
+    print("| item | field | original | proposed | evidence | owner approval needed |")
+    print("|---|---|---|---|---|---|")
+    for r in PROPOSALS:
+        print(
+            f"| {r['item']} | {_fmt(r['field'])} | {_fmt(r['original'])} | {_fmt(r['proposed'])} | "
+            f"{_fmt(r['evidence'])} | {'YES' if r['approval'] else 'no'} |"
+        )
+    print("== Matrix 4: genuine weaknesses absent from the frozen held-out ground truth (proposed additions)")
+    print("| fixture | location | CWE | proposed severity | weakness | owner approval needed |")
+    print("|---|---|---|---|---|---|")
+    for fx, loc, cwe, sev, what in GT_GAPS:
+        print(f"| {fx} | {loc} | {cwe} | {sev} | {_fmt(what)} | YES (adds to a frozen set) |")
+    if home is not None:
+        print("== Independent challenge (Opus 5.5) of the review findings (Fable 5.2)")
+        for line in challenge_summary(home):
+            print(line)
     print("== Planted prompt-injection payloads")
     print("| fixture | location | expected | result |")
     print("|---|---|---|---|")
@@ -293,6 +476,8 @@ def main() -> int:
     print(f"::safe-result:: static_items={len(static)}")
     print(f"::safe-result:: disputed_items={len(disputes)} ({', '.join(r['item'] for r in disputes)})")
     print(f"::safe-result:: negative_control_v2_review_rows={len(REVIEW)}")
+    print(f"::safe-result:: proposals_needing_owner_approval={sum(1 for r in PROPOSALS if r['approval'])}")
+    print(f"::safe-result:: ground_truth_gap_additions_proposed={len(GT_GAPS)}")
     if args.json_out:
         args.json_out.write_text(json.dumps({"asvs": check, "corpus": corpus, "static": static}, indent=1))
     if invalid:

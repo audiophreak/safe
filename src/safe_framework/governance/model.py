@@ -115,6 +115,38 @@ def classify_runtime(status: str) -> ConfirmationClass:
     return ConfirmationClass.SUSPECTED  # observed, suspected, inconclusive
 
 
+class FindingCategory(StrEnum):
+    """What a finding *is*, orthogonal to its evidence class (owner decision 2026-12-04).
+
+    A source-confirmed SAFE check states a configuration fact about a control (for example "shell strict mode
+    incomplete" or "image runs as root"). It is a confirmed **control observation**, never a confirmed
+    **vulnerability**: only runtime confirmation under the M5 evidence rules establishes a vulnerability. The
+    evidence class and the release-gate rules are unchanged; categories keep counts, metrics and conclusions from
+    presenting control observations or informational findings as vulnerabilities.
+    """
+
+    CONFIRMED_VULNERABILITY = "confirmed_vulnerability"
+    CONFIRMED_CONTROL_OBSERVATION = "confirmed_control_observation"
+    SUSPECTED_VULNERABILITY = "suspected_vulnerability"
+    INFORMATIONAL = "informational"
+    REFUTED = "refuted"
+
+
+CATEGORY_ORDER = [c.value for c in FindingCategory]
+
+
+def categorize(confirmation_class: str, severity: str) -> FindingCategory:
+    if confirmation_class == ConfirmationClass.REFUTED:
+        return FindingCategory.REFUTED
+    if confirmation_class == ConfirmationClass.RUNTIME_CONFIRMED:
+        return FindingCategory.CONFIRMED_VULNERABILITY
+    if confirmation_class == ConfirmationClass.SOURCE_CONFIRMED:
+        return FindingCategory.CONFIRMED_CONTROL_OBSERVATION
+    if severity == "info":
+        return FindingCategory.INFORMATIONAL
+    return FindingCategory.SUSPECTED_VULNERABILITY
+
+
 AWAITING_VALIDATION_STATES = frozenset({"NOT_REQUESTED", "AWAITING_APPROVAL", "APPROVED", "VALIDATING", "INCONCLUSIVE"})
 
 
