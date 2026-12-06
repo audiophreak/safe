@@ -49,6 +49,24 @@ personal data, data files or infrastructure configuration; credentials are alway
 globs. Every AI session shows exactly what it would transmit (`safe ai manifest`) and sends nothing until you
 approve that exact manifest hash ([AI providers](ai-providers.md)).
 
+Two more owner decisions are made per target (1.1.0):
+
+```bash
+safe target ai-permission example-app --allow     # you type the target name; --deny withdraws it at once
+safe target context example-app --exposure local_only --authentication required --data-sensitivity internal
+```
+
+- **AI permission** (`--ai-allowed` at registration, or `ai-permission` later) decides whether any provider other
+  than the offline fake may see the target; the disclosure policy above still applies on top. Withdrawing it takes
+  effect before the next AI request.
+- **Deployment context** is your statement of how the target runs: `exposure` (`local_only`, `adjacent`,
+  `internet`), `authentication` (`none`, `required`) and `data_sensitivity` (`public` … `regulated`); `unspecified`
+  by default. It only ever **lowers** contextual severities to what that deployment allows (for example a
+  network-delivered weakness on a `local_only` target) and is shown beside every severity it changed. Gates keep
+  using the original severity.
+
+Both are recorded in the governance audit.
+
 ## Testing policies P1–P5
 
 Dynamic testing is governed by an aggressiveness policy. The **effective** level is the lowest of the policy you

@@ -25,6 +25,9 @@ class Limits:
     output_bytes: int = 512 * 1024 * 1024  # whole output directory
     nofile: int = 1024
     wall_seconds: float = 1200.0
+    #: M11 C6 (G-08): resident memory of the tool's process tree, sampled every second (macOS does not enforce
+    #: RLIMIT_AS); exceeding it stops the tool and the scan is reported as limited, never as clean
+    memory_bytes: int = 4 * 1024 * 1024 * 1024
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -32,6 +35,7 @@ class Limits:
             "file_bytes": self.file_bytes,
             "output_bytes": self.output_bytes,
             "nofile": self.nofile,
+            "memory_bytes": self.memory_bytes,
         }
 
 

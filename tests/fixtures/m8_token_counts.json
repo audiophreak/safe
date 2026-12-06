@@ -1,0 +1,347 @@
+{
+ "description": "Recorded synthetic M8 Stage C-E requests (held-out synthetic corpora only): SAFE's bytes/3 estimate of the request text and the provider-reported input tokens. Counts only; no content. Used once to calibrate SAFE's conservative input-token bound (M11 C2, AC-M11-07).",
+ "requests": [
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 3709,
+   "provider_input_tokens": 5095
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 6235,
+   "provider_input_tokens": 6801
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 4060,
+   "provider_input_tokens": 5643
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 4655,
+   "provider_input_tokens": 5788
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 6715,
+   "provider_input_tokens": 9585
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 11146,
+   "provider_input_tokens": 13214
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 7062,
+   "provider_input_tokens": 10132
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 4935,
+   "provider_input_tokens": 6170
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 3087,
+   "provider_input_tokens": 4135
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 6715,
+   "provider_input_tokens": 9585
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 10944,
+   "provider_input_tokens": 13082
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 7062,
+   "provider_input_tokens": 10132
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 4850,
+   "provider_input_tokens": 6116
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 3144,
+   "provider_input_tokens": 4191
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 6715,
+   "provider_input_tokens": 9585
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 11226,
+   "provider_input_tokens": 13301
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 7062,
+   "provider_input_tokens": 10132
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 4652,
+   "provider_input_tokens": 5756
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 3067,
+   "provider_input_tokens": 4111
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 3529,
+   "provider_input_tokens": 4905
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 4592,
+   "provider_input_tokens": 5262
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 3836,
+   "provider_input_tokens": 5407
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 2869,
+   "provider_input_tokens": 3821
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 6715,
+   "provider_input_tokens": 9585
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 10986,
+   "provider_input_tokens": 13050
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 7062,
+   "provider_input_tokens": 10132
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 16937,
+   "provider_input_tokens": 19326
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 11343,
+   "provider_input_tokens": 13128
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 10574,
+   "provider_input_tokens": 14389
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 10939,
+   "provider_input_tokens": 12639
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 10919,
+   "provider_input_tokens": 14934
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 20577,
+   "provider_input_tokens": 24163
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 6203,
+   "provider_input_tokens": 7783
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 7331,
+   "provider_input_tokens": 9950
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 8848,
+   "provider_input_tokens": 9928
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 7678,
+   "provider_input_tokens": 10496
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 19130,
+   "provider_input_tokens": 22185
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 3887,
+   "provider_input_tokens": 5088
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 12105,
+   "provider_input_tokens": 16839
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 13016,
+   "provider_input_tokens": 15750
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 12449,
+   "provider_input_tokens": 17383
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 21045,
+   "provider_input_tokens": 24473
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 6672,
+   "provider_input_tokens": 8259
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 6715,
+   "provider_input_tokens": 9585
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 11167,
+   "provider_input_tokens": 13287
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 7062,
+   "provider_input_tokens": 10132
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 17769,
+   "provider_input_tokens": 20574
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 9795,
+   "provider_input_tokens": 11775
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 17061,
+   "provider_input_tokens": 22967
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 17394,
+   "provider_input_tokens": 23496
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 22225,
+   "provider_input_tokens": 26166
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 16855,
+   "provider_input_tokens": 19987
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "architecture",
+   "bytes3_estimate": 12448,
+   "provider_input_tokens": 16572
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "threat_model",
+   "bytes3_estimate": 14665,
+   "provider_input_tokens": 16380
+  },
+  {
+   "model": "claude-fable-5-2",
+   "phase": "ai_review",
+   "bytes3_estimate": 12781,
+   "provider_input_tokens": 17105
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 21429,
+   "provider_input_tokens": 25101
+  },
+  {
+   "model": "claude-opus-5-5",
+   "phase": "challenge",
+   "bytes3_estimate": 18908,
+   "provider_input_tokens": 22459
+  }
+ ]
+}

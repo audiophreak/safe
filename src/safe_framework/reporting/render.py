@@ -217,7 +217,7 @@ def to_markdown(doc: dict[str, Any]) -> str:
     L.append("|---|---|---|---|---|---|---|")
     for f in doc["findings"]:
         L.append(
-            f"| `{md(f['ref'], 120)}` | {md(f['confirmation_class'])} | {md(f['severity'])} | {md(f['disposition'])} |"
+            f"| `{md(f['ref'], 120)}` | {md(f['confirmation_class'])} | {md(_sev(f))} | {md(f['disposition'])} |"
             f" {md(f['title'], 200)} | {md(f.get('location'), 200)} | {md(', '.join(f.get('cwe', [])), 100)} |"
         )
     L.append("")
@@ -354,7 +354,7 @@ def to_html(doc: dict[str, Any]) -> str:
                 [
                     f["ref"],
                     f["confirmation_class"],
-                    f["severity"],
+                    _sev(f),
                     f["disposition"],
                     f.get("validation_state") or "",
                     f["title"],
@@ -434,6 +434,8 @@ CSV_COLUMNS = [
     "tools",
     "evidence_ids",
     "category",
+    "contextual_severity",
+    "contextual_basis",
 ]
 _FORMULA = re.compile(r"^[\s]*[=+\-@\t\r]")
 
@@ -470,9 +472,17 @@ def to_csv(doc: dict[str, Any]) -> str:
             ";".join(f.get("tools", [])),
             ";".join(f.get("evidence_ids", [])),
             f["category"],  # appended last so existing column positions stay stable
+            f.get("contextual_severity") or f["severity"],  # M11 C3: appended after category, same reason
+            f.get("contextual_basis") or "",
         ]
         w.writerow([cell(c) for c in row])
     return buf.getvalue()
+
+
+def _sev(f: dict[str, Any]) -> str:
+    """Severity, with the contextual severity beside it when the declared deployment context changes it."""
+    cs = f.get("contextual_severity")
+    return f["severity"] if not cs or cs == f["severity"] else f"{f['severity']} (in context: {cs})"
 
 
 RENDERERS = {"json": to_json, "sarif": to_sarif, "md": to_markdown, "html": to_html, "csv": to_csv}

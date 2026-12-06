@@ -205,6 +205,44 @@ def dyn_start(
     out(st, as_json, _print_session)
 
 
+@dynamic_app.command("native-start")
+@handle
+def native_start(
+    assessment: Annotated[str, typer.Argument(help="Completed static assessment of an artifact (.app) target.")],
+    native_spec: Annotated[str, typer.Option("--native-spec", help="Native runtime specification (YAML).")],
+    manifest: Annotated[str, typer.Option("--manifest", help="Authorization manifest v2: macos_native, I3 (YAML).")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Create a native macOS runtime session. Refused unless the manifest authorizes a disposable macOS VM (I3)."""
+    from safe_framework.dynamic import native
+
+    st = native.start_native_session(
+        engine(), assessment, dyn.load_manifest(manifest), native.load_native_spec(dyn._read_owner_file(native_spec))
+    )
+    out(st, as_json)
+
+
+@dynamic_app.command("native-run")
+@handle
+def native_run(
+    session_id: Annotated[str, typer.Argument(help="READY native session ID.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Run a native session in the foreground: fresh VM clone, isolation verified in the guest, typed observation
+    operations, evidence, findings, verified clone removal."""
+    from safe_framework.dynamic import native
+
+    res = native.run_native_session(engine(), session_id)
+
+    def human(d: dict[str, Any]) -> None:
+        typer.echo(f"{d['session_id']}: {d['state']}" + (f" — {d['error']}" if d["error"] else ""))
+        for f in d["findings"]:
+            typer.echo(f"  {f['status']:18} {f['cwe']:9} {f['location']}  {f['title']}")
+        typer.echo(f"  clone removed and verified: {d['cleanup'].get('verified_absent')}")
+
+    out(res, as_json, human)
+
+
 @dynamic_app.command("run")
 @handle
 def dyn_run(

@@ -969,7 +969,26 @@ V8 = Migration(
     ),
 )
 
-MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5, V6, V7, V8)
+#: M11 C2 (AC-M11-09): owner-approved replan amendments of an AI session (split or re-run of settled units). Each
+#: amendment changes the disclosure manifest, so it needs a new approval bound to the new manifest hash.
+#: M11 C3: session-independent AI finding identity (G-16) and the owner-declared deployment context of a target
+#: (G-17). M11 C6: controlled deletion records (purged assessments keep their record; their evidence is quarantined).
+V9 = Migration(
+    version=9,
+    name="M11 replan amendments, AI finding identities, deployment context, purge records",
+    statements=(
+        "ALTER TABLE ai_sessions ADD COLUMN replan_json TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE ai_findings ADD COLUMN identity_key TEXT",
+        "ALTER TABLE targets ADD COLUMN deployment_context_json TEXT",
+        """CREATE TABLE purged_assessments (
+            assessment_id TEXT PRIMARY KEY REFERENCES assessments(id),
+            quarantine_path TEXT NOT NULL,
+            purged_at TEXT NOT NULL
+        )""",
+    ),
+)
+
+MIGRATIONS: tuple[Migration, ...] = (V1, V2, V3, V4, V5, V6, V7, V8, V9)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 BOOKKEEPING = """CREATE TABLE IF NOT EXISTS schema_migrations (

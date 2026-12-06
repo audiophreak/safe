@@ -7,37 +7,47 @@ SAFE keeps everything in two private directories. Back up both together, while S
 | `~/Library/Application Support/SAFE/` | `config.yaml`, `state.db` (plus its `-wal` and `-shm` files), logs, migration backups, imported catalogs, the tools directory (reinstallable) |
 | `~/SecurityAssessments/` | Evidence and reports |
 
-SAFE 1.0.0 has no backup command. Use your normal backup (for example Time Machine to an encrypted disk), or copy the
-directories yourself.
+## Backup commands (1.1.0)
 
-## Making a consistent copy
+```bash
+safe backup create /Volumes/Backup/SAFE-2026-12-06
+safe backup verify /Volumes/Backup/SAFE-2026-12-06
+```
 
-1. **Stop all activity.** Run `safe status` and wait for, or stop, running assessments. Then run
-   `safe console stop`.
-2. **Copy both directories** with their permissions to private, encrypted storage:
+- **create** writes a consistent copy of the database (SQLite online backup, safe while the console runs), the
+  configuration, the imported standards catalogs and all evidence into a **new** private directory (0700/0600), with a
+  SHA-256 manifest. The destination must be outside SAFE's own directories. The CLI token and the reinstallable tools
+  are not copied.
+- **verify** checks every file against the manifest and the database's integrity; it fails if anything changed.
+- The backup contains confidential assessment material: target snapshots, findings and AI exchanges. Keep it on
+  private, encrypted storage.
 
-   ```bash
-   ditto ~/Library/Application\ Support/SAFE /Volumes/Backup/SAFE-2026-12-06/state
-   ditto ~/SecurityAssessments /Volumes/Backup/SAFE-2026-12-06/evidence
-   ```
+## Restoring
 
-3. **Optionally verify the copy** by running `safe verify` against it after a restore test.
+```bash
+safe console stop
+safe backup restore /Volumes/Backup/SAFE-2026-12-06
+```
 
-The backup contains confidential assessment material: target snapshots, findings and AI exchanges. Never put it on
-shared or public storage.
+You type `RESTORE` to confirm. SAFE refuses while the console or an assessment runs, and refuses a backup that does
+not verify. Your current database, configuration, catalogs and evidence are **moved** to
+`<state>/quarantine/before-restore-<time>/`, never deleted. Run `safe verify asm_…` for the assessments you rely on
+afterwards. Emptying the quarantine is your own decision.
+
+## Controlled deletion
+
+```bash
+safe assessment purge asm_…
+```
+
+You type the assessment ID to confirm. A finished assessment's evidence is moved to `<state>/quarantine/`; its record
+stays and is marked purged (`safe verify` reports it as purged). The action is recorded in the governance audit.
 
 ## Automatic database backups
 
 Before SAFE migrates a database that holds data to a newer schema, for example during an upgrade, it writes an
 online backup to `backups/state-v<from>-<timestamp>.db` (0600) in the state directory. That backup is what a
 rollback restores ([Upgrade and uninstall](upgrade-uninstall.md)).
-
-## Restoring
-
-1. Stop SAFE (`safe console stop`).
-2. Put the state directory and the evidence directory back in place, with mode 0700 for the directories and 0600
-   for the files.
-3. Run `safe doctor`, then `safe verify asm_…` for the assessments you rely on.
 
 ## Recovering from interruptions
 

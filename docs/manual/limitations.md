@@ -1,6 +1,6 @@
 # Known limitations and accepted risks
 
-SAFE 1.0.0 was accepted for release with the limitations below. They are stated here so that you can decide how much
+SAFE 1.1.0 carries the limitations below (1.0.0's, updated by the M11 framework completion). They are stated here so that you can decide how much
 weight to give each result. The complete record, with the evaluation evidence, is
 [`docs/known-limitations.md`](https://github.com/audiophreak/safe/blob/main/docs/known-limitations.md) and the
 [M8 closure matrix](https://github.com/audiophreak/safe/blob/main/docs/m8-closure-matrix.md).
@@ -31,6 +31,9 @@ weight to give each result. The complete record, with the evaluation evidence, i
   - An AI finding missing from a later run is not evidence of a fix.
   - Confirmed findings are unaffected: model output cannot create, upgrade or select them, and their confirmed sets
     were identical across runs (Jaccard 1.0). The consistency requirement was accepted on that condition.
+  - **1.1.0:** `safe ai compare` normalizes AI findings (weakness family, path, nearby lines) before matching. On the
+    same three recorded runs this gives a matched-finding Jaccard of 0.895 (one synthetic target, one model family).
+    It is bookkeeping for comparison, never evidence.
 - **ASVS mapping has known gaps.**
   - Grounded mapping met its criterion on the independent set (29/30) but maps only to requirements its retrieval
     offers.
@@ -59,29 +62,37 @@ weight to give each result. The complete record, with the evaluation evidence, i
   - Phases that depend on a refused unit are not produced. The session is `COMPLETED_WITH_LIMITATIONS`.
 - **Incomplete AI phases.** A response truncated at the output-token limit is rejected as invalid output, and it is
   charged. One threat model was lost this way in M8.
-  - A missing phase is reported as a limitation, never silently skipped.
-  - Review and challenge still ran in every evaluated session.
+  - A missing phase is reported as a limitation, never silently skipped; `safe ai coverage` and every report list
+    the files the AI review did not see.
+  - 1.1.0: `safe ai replan` splits or re-runs such a unit under a new manifest you approve again; nothing is retried
+    automatically.
+- **Token counts are bounds.** SAFE cannot count provider tokens offline; it plans and checks requests with a
+  conservative bound (calibrated on 57 recorded synthetic requests), never presented as a measurement.
 - **Structured-output limits are enforced by SAFE, not the provider.** Answers that violate SAFE's schemas are
   discarded as invalid output, and their consumption still counts.
 - **Financial control depends on facts you verify.** For included credits, SAFE relies on your verification that the
   purchased balance is 0, auto-reload is off and billing is not by invoice. It cannot read your Console.
   - Its ledger is an estimate; the Claude Console is authoritative.
-  - `manifest_sha256` in the included-credit record is recorded, but requests are not compared against it.
-- **No guided API setup.** Configuring the official API provider is a manual `config.yaml` edit
-  ([AI providers](ai-providers.md#configuring-the-official-api-provider)). The metered (paid) billing path was not
-  exercised live.
+  - 1.1.0: authorizations recorded with `safe ai billing authorize-included` are bound to one manifest and checked
+    on every request; records written by the retired M8 evaluation tooling are not compared per request.
+- **The metered (paid) billing path** stays disabled by default and was never exercised live.
 - **Automated Claude Code (`claude -p`) is not supported.** The manual workflow cannot verify which model answered;
   its results are labelled operator-declared.
 
-## Capabilities not in 1.0.0
+## Capabilities and their limits in 1.1.0
 
 - **Dynamic testing scope.** Replicas build only from one allowlisted base image (nginx-unprivileged with njs).
-  Proposals come from SAFE's deterministic synthetic provider, not a live model. Production testing is limited to
-  P1/P2.
-- **No native macOS runtime testing** through `safe dynamic`. The I3 VM controls were validated with repository
-  tooling only.
+  Proposals come from SAFE's deterministic synthetic provider, not a live model; model-directed proposals were not
+  delivered in 1.1.0 (the owner decides their scope). Production testing is limited to P1/P2.
+- **Native macOS runtime** is observation only, in a disposable I3 VM you provision once: no exploit validation, GUI
+  automation or fuzzing; one VM at a time; validated on a purpose-built synthetic app.
+- **Swift/Objective-C rules** found 26 of 29 conditions on an independent held-out set (below the 90 % target) and
+  flagged one hardened file; Objective-C rules are text matches. Known misses: one Swift fixed-/tmp form, Objective-C
+  hard-coded secrets, one Swift permission form.
+- **Deployment context** only lowers contextual severities to what your declaration allows; whether it improves
+  severity accuracy with a live model is not measured.
 - **Not implemented:** requirement-level verification as a separate phase, attack-chain analysis, IAST, fuzzing,
-  denial-of-service and load testing, Terraform/Kubernetes/cloud IaC rules, PDF reports, and a backup command.
+  denial-of-service and load testing, PDF reports, memory-pressure pausing.
 - **Platform.** macOS on Apple silicon only. Linux and Windows are not supported.
 
 ## Accepted security risks

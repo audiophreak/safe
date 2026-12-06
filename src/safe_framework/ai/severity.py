@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any, Final
 
 from safe_framework.errors import ValidationFailed
+from safe_framework.policy.context import DeploymentContext, adjust_metrics, as_record
 from safe_framework.standards import cvss4
 
 RUBRIC: Final = "safe.severity-rubric.v1"
@@ -57,8 +58,12 @@ def assess(
     model: str,
     unit_key: str,
     tables: cvss4.CvssTables | None,
+    context: DeploymentContext | None = None,
 ) -> dict[str, Any]:
-    """A rubric assessment record. ``valid`` is False (with ``reason``) when SAFE cannot derive a severity."""
+    """A rubric assessment record. ``valid`` is False (with ``reason``) when SAFE cannot derive a severity.
+
+    M11 C3 (AC-M11-12): an owner-declared deployment context adjusts the answered metrics before the vector is built
+    (it only ever lowers reachability or impact); the model's answers are kept as ``metrics_as_answered``."""
     rec: dict[str, Any] = {
         "rubric": RUBRIC,
         "method": METHOD,
@@ -76,6 +81,16 @@ def assess(
     if not metrics:
         rec["reason"] = "the challenge answer has no rubric metrics"
         return rec
+    ctx = context or DeploymentContext()
+    rec["context"] = as_record(ctx)
+    if ctx.specified:
+        adjusted, notes = adjust_metrics(dict(metrics), ctx)
+        rec["metrics_as_answered"] = dict(metrics)
+        rec["context_adjustments"] = notes
+        rec["metrics"] = adjusted
+        metrics = adjusted
+    else:
+        rec["context_adjustments"] = []
     try:
         vec = vector(metrics)
     except ValidationFailed as exc:

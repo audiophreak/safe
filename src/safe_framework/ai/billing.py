@@ -141,7 +141,10 @@ def authorize_request(
     effort: str,
     est_input_tokens: int,
     max_output_tokens: int,
+    session_manifest_sha256: str | None = None,
 ) -> Authorization:
+    """``est_input_tokens`` is SAFE's conservative *bound* on the complete serialized request (M11 C2), and
+    ``session_manifest_sha256`` the session's approved disclosure manifest (bound to included-credit records)."""
     bc = billing_class(ai, provider)
     zero = Decimal(0)
 
@@ -165,6 +168,12 @@ def authorize_request(
         return deny(f"request context ({est_input_tokens} estimated tokens) exceeds the per-request limit", owner=False)
     if max_output_tokens > spec.max_output_tokens:
         return deny(f"max output tokens exceed the {spec.model_id} limit", owner=False)
+    if est_input_tokens + max_output_tokens > spec.context_tokens:
+        return deny(
+            f"request bound ({est_input_tokens} input + {max_output_tokens} reserved output tokens) exceeds the "
+            f"{spec.model_id} context window",
+            owner=False,
+        )
     used = conn.execute(
         f"SELECT count(*) FROM ai_requests WHERE session_id=? AND state IN ({','.join('?' * len(COUNTED_STATES))})",  # noqa: S608
         (session_id, *COUNTED_STATES),
@@ -191,6 +200,12 @@ def authorize_request(
         return deny(f"billing attribution for {provider} cannot be established ({bc}); refusing (fail closed)")
     cost = estimate_cost_usd(spec, est_input_tokens, max_output_tokens)
     if bc == "included_credits":
+        ic = rec.included_credits
+        if ic is not None and ic.manifest_binding == "session" and session_manifest_sha256 != ic.manifest_sha256:
+            return deny(
+                "the included-credit authorization covers a different disclosure manifest than this session's approved "
+                "one; nothing is sent (re-authorize with `safe ai billing authorize-included --session …`)"
+            )
         return _authorize_included(conn, ai, rec, cost, deny)
     s = spent(conn, assessment_id=assessment_id)
     b = ai.budget

@@ -63,6 +63,8 @@ FINDING: dict[str, Any] = {
         "location": STR_OR_NULL,
         "production_applicability": STR_OR_NULL,
         "validation_state": STR_OR_NULL,
+        "contextual_severity": SEVERITY,
+        "contextual_basis": STR_OR_NULL,
     },
 }
 

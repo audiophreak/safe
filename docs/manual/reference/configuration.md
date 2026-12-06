@@ -74,6 +74,7 @@ created by `safe init`. Unknown keys are rejected. Explanations and safe-use gui
 | `ai.billing.<provider>.included_credits.consumption_authorized_at` | str (optional) | unset |  |
 | `ai.billing.<provider>.included_credits.manifest_sha256` | str (optional) | unset | pattern `^[0-9a-f]{64}$` |
 | `ai.billing.<provider>.included_credits.ceiling_window_start` | str (optional) | unset |  |
+| `ai.billing.<provider>.included_credits.manifest_binding` | `session` or `evaluation` | `session` |  |
 | `ai.routes` | map of sections (`ai.routes.<role>.*` below) | standard_review: manual:claude-fable-5-2:high; deep_review: manual:claude-fable-5-2:high; complex_reasoning: manual:claude-fable-5-2:xhigh; challenge: manual:claude-opus-5-5:high | |
 | `ai.routes.<role>.provider` | `fake` or `manual` or `claude_code` or `anthropic_api` | `required` |  |
 | `ai.routes.<role>.model` | str | `required` | pattern `^[a-z0-9][a-z0-9._-]{1,63}$` |
@@ -85,6 +86,7 @@ created by `safe init`. Unknown keys are rejected. Explanations and safe-use gui
 | `ai.budget.max_input_tokens_per_request` | int | `120000` | ≥ 1000, ≤ 1000000 |
 | `ai.budget.max_output_tokens_per_request` | int | `16000` | ≥ 256, ≤ 128000 |
 | `ai.budget.max_retries` | int | `2` | ≥ 0, ≤ 3 |
+| `ai.budget.context_safety_margin_tokens` | int | `4000` | ≥ 0, ≤ 200000 |
 | `ai.budget.request_timeout_seconds` | float | `600.0` | ≥ 1, ≤ 7200 |
 | `ai.budget.authorized_by` | str (optional) | unset |  |
 | `ai.budget.authorized_at` | str (optional) | unset |  |

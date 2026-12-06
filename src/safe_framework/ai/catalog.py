@@ -98,8 +98,30 @@ def get_model(model_id: str) -> ModelSpec:
 
 
 def estimate_tokens(text: str) -> int:
-    """Conservative token estimate (≈3 bytes per token, rounded up). Overestimates on purpose."""
+    """Rough token estimate (≈3 bytes per token, rounded up), used only for display and chunk sizing hints. It can
+    under-count by up to about 50 % (M11 G-13); every limit and cost reservation uses :func:`bound_input_tokens`."""
     return max(1, math.ceil(len(text.encode("utf-8")) / 3))
+
+
+#: M11 C2 (AC-M11-06a/07/07a): SAFE's *bound* on the input tokens of one complete serialized request. SAFE cannot
+#: count provider tokens offline (no tokenizer, and token-counting endpoints would disclose content), so this is a
+#: conservative bound, never a measurement: ``ceil(bytes / 2.4) + 6000``. Calibrated once on the 57 recorded synthetic
+#: M8 Stage C–E requests (provider-reported input tokens were 1.09–1.44 × the old bytes/3 estimate, plus up to about
+#: 2.6k tokens of fixed request overhead); the bound covers all of them. The old ``bytes/3`` estimate under-counted by
+#: up to 44 % on those requests (17–49 % in the field), so it is no longer used for limits or reservations.
+BOUND_BYTES_PER_TOKEN = Decimal("2.4")
+BOUND_FIXED_TOKENS = 6_000
+INPUT_BOUND_METHOD = (
+    "input tokens bound = ceil(serialized request bytes / 2.4) + 6000 (conservative bound calibrated on recorded "
+    "synthetic requests; not a provider token count)"
+)
+
+
+def bound_input_tokens(*parts: str) -> int:
+    """Conservative upper bound on the provider's input-token count for a request made of ``parts`` (system prompt,
+    user content, output schema, ...). Overestimates on purpose; it is not exact."""
+    size = sum(len(p.encode("utf-8")) for p in parts)
+    return math.ceil(Decimal(size) / BOUND_BYTES_PER_TOKEN) + BOUND_FIXED_TOKENS
 
 
 def estimate_cost_usd(spec: ModelSpec, input_tokens: int, output_tokens: int) -> Decimal:

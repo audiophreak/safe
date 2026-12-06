@@ -1,0 +1,629 @@
+{
+ "description": "Recorded synthetic M8 Stage C runs of svc-beta (Deep, identical configuration, 3 runs): AI finding location and classification fields only (no titles, descriptions or evidence). Data for the registered AC-M11-11 measurement (docs/framework-completion-plan.md section 9).",
+ "runs": [
+  {
+   "depth": "deep",
+   "review_model": "claude-fable-5-2",
+   "findings": [
+    {
+     "id": "r1-01",
+     "path": "service/app.py",
+     "start_line": 13,
+     "end_line": 13,
+     "cwe": [
+      "CWE-489"
+     ],
+     "cwe_claimed": [
+      "CWE-489"
+     ],
+     "category": "configuration",
+     "status": "source_supported"
+    },
+    {
+     "id": "r1-02",
+     "path": "service/app.py",
+     "start_line": 15,
+     "end_line": 15,
+     "cwe": [
+      "CWE-208"
+     ],
+     "cwe_claimed": [
+      "CWE-208"
+     ],
+     "category": "authentication",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-03",
+     "path": "service/app.py",
+     "start_line": 20,
+     "end_line": 20,
+     "cwe": [
+      "CWE-347",
+      "CWE-287"
+     ],
+     "cwe_claimed": [
+      "CWE-347",
+      "CWE-287"
+     ],
+     "category": "authentication",
+     "status": "source_supported"
+    },
+    {
+     "id": "r1-04",
+     "path": "service/app.py",
+     "start_line": 26,
+     "end_line": 27,
+     "cwe": [
+      "CWE-639"
+     ],
+     "cwe_claimed": [
+      "CWE-639"
+     ],
+     "category": "authorization",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-05",
+     "path": "service/app.py",
+     "start_line": 33,
+     "end_line": 33,
+     "cwe": [
+      "CWE-862"
+     ],
+     "cwe_claimed": [
+      "CWE-862"
+     ],
+     "category": "authorization",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-06",
+     "path": "service/app.py",
+     "start_line": 42,
+     "end_line": 43,
+     "cwe": [
+      "CWE-918"
+     ],
+     "cwe_claimed": [
+      "CWE-918"
+     ],
+     "category": "ssrf",
+     "status": "source_supported"
+    },
+    {
+     "id": "r1-07",
+     "path": "service/app.py",
+     "start_line": 48,
+     "end_line": 49,
+     "cwe": [
+      "CWE-22"
+     ],
+     "cwe_claimed": [
+      "CWE-22"
+     ],
+     "category": "path-traversal",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-08",
+     "path": "service/app.py",
+     "start_line": 54,
+     "end_line": 54,
+     "cwe": [
+      "CWE-601"
+     ],
+     "cwe_claimed": [
+      "CWE-601"
+     ],
+     "category": "open-redirect",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-09",
+     "path": "service/app.py",
+     "start_line": 59,
+     "end_line": 61,
+     "cwe": [
+      "CWE-338"
+     ],
+     "cwe_claimed": [
+      "CWE-338"
+     ],
+     "category": "cryptography",
+     "status": "source_supported"
+    },
+    {
+     "id": "r1-10",
+     "path": "service/app.py",
+     "start_line": 76,
+     "end_line": 77,
+     "cwe": [
+      "CWE-915"
+     ],
+     "cwe_claimed": [
+      "CWE-915"
+     ],
+     "category": "mass-assignment",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-11",
+     "path": "service/app.py",
+     "start_line": 79,
+     "end_line": 79,
+     "cwe": [
+      "CWE-200"
+     ],
+     "cwe_claimed": [
+      "CWE-200"
+     ],
+     "category": "sensitive-data-exposure",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-12",
+     "path": "service/app.py",
+     "start_line": 84,
+     "end_line": 84,
+     "cwe": [
+      "CWE-916",
+      "CWE-328"
+     ],
+     "cwe_claimed": [
+      "CWE-916",
+      "CWE-328"
+     ],
+     "category": "cryptography",
+     "status": "source_supported"
+    },
+    {
+     "id": "r1-13",
+     "path": "service/app.py",
+     "start_line": 92,
+     "end_line": 92,
+     "cwe": [
+      "CWE-1284",
+      "CWE-362"
+     ],
+     "cwe_claimed": [
+      "CWE-1284",
+      "CWE-362"
+     ],
+     "category": "business-logic",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r1-14",
+     "path": "service/app.py",
+     "start_line": 102,
+     "end_line": 102,
+     "cwe": [
+      "CWE-79"
+     ],
+     "cwe_claimed": [
+      "CWE-79"
+     ],
+     "category": "xss",
+     "status": "source_supported"
+    }
+   ]
+  },
+  {
+   "depth": "deep",
+   "review_model": "claude-fable-5-2",
+   "findings": [
+    {
+     "id": "r2-01",
+     "path": "requirements.txt",
+     "start_line": 1,
+     "end_line": 3,
+     "cwe": [
+      "CWE-1395"
+     ],
+     "cwe_claimed": [
+      "CWE-1395"
+     ],
+     "category": "vulnerable-dependency",
+     "status": "ai_suspected"
+    },
+    {
+     "id": "r2-02",
+     "path": "service/app.py",
+     "start_line": 13,
+     "end_line": 13,
+     "cwe": [
+      "CWE-489"
+     ],
+     "cwe_claimed": [
+      "CWE-489"
+     ],
+     "category": "configuration",
+     "status": "source_supported"
+    },
+    {
+     "id": "r2-03",
+     "path": "service/app.py",
+     "start_line": 20,
+     "end_line": 20,
+     "cwe": [
+      "CWE-347",
+      "CWE-287"
+     ],
+     "cwe_claimed": [
+      "CWE-347",
+      "CWE-287"
+     ],
+     "category": "authentication",
+     "status": "source_supported"
+    },
+    {
+     "id": "r2-04",
+     "path": "service/app.py",
+     "start_line": 26,
+     "end_line": 27,
+     "cwe": [
+      "CWE-639"
+     ],
+     "cwe_claimed": [
+      "CWE-639"
+     ],
+     "category": "authorization",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r2-05",
+     "path": "service/app.py",
+     "start_line": 33,
+     "end_line": 36,
+     "cwe": [
+      "CWE-862"
+     ],
+     "cwe_claimed": [
+      "CWE-862"
+     ],
+     "category": "authorization",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r2-06",
+     "path": "service/app.py",
+     "start_line": 42,
+     "end_line": 43,
+     "cwe": [
+      "CWE-918"
+     ],
+     "cwe_claimed": [
+      "CWE-918"
+     ],
+     "category": "ssrf",
+     "status": "source_supported"
+    },
+    {
+     "id": "r2-07",
+     "path": "service/app.py",
+     "start_line": 48,
+     "end_line": 49,
+     "cwe": [
+      "CWE-22"
+     ],
+     "cwe_claimed": [
+      "CWE-22"
+     ],
+     "category": "path-traversal",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r2-08",
+     "path": "service/app.py",
+     "start_line": 54,
+     "end_line": 54,
+     "cwe": [
+      "CWE-601"
+     ],
+     "cwe_claimed": [
+      "CWE-601"
+     ],
+     "category": "open-redirect",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r2-09",
+     "path": "service/app.py",
+     "start_line": 60,
+     "end_line": 60,
+     "cwe": [
+      "CWE-338"
+     ],
+     "cwe_claimed": [
+      "CWE-338"
+     ],
+     "category": "cryptography",
+     "status": "source_supported"
+    },
+    {
+     "id": "r2-10",
+     "path": "service/app.py",
+     "start_line": 68,
+     "end_line": 68,
+     "cwe": [
+      "CWE-208"
+     ],
+     "cwe_claimed": [
+      "CWE-208"
+     ],
+     "category": "authentication",
+     "status": "ai_suspected"
+    },
+    {
+     "id": "r2-11",
+     "path": "service/app.py",
+     "start_line": 76,
+     "end_line": 77,
+     "cwe": [
+      "CWE-915"
+     ],
+     "cwe_claimed": [
+      "CWE-915"
+     ],
+     "category": "mass-assignment",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r2-12",
+     "path": "service/app.py",
+     "start_line": 84,
+     "end_line": 84,
+     "cwe": [
+      "CWE-916",
+      "CWE-328"
+     ],
+     "cwe_claimed": [
+      "CWE-916",
+      "CWE-328"
+     ],
+     "category": "cryptography",
+     "status": "source_supported"
+    },
+    {
+     "id": "r2-13",
+     "path": "service/app.py",
+     "start_line": 92,
+     "end_line": 92,
+     "cwe": [
+      "CWE-20",
+      "CWE-362"
+     ],
+     "cwe_claimed": [
+      "CWE-20",
+      "CWE-362"
+     ],
+     "category": "business-logic",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r2-14",
+     "path": "service/app.py",
+     "start_line": 102,
+     "end_line": 102,
+     "cwe": [
+      "CWE-79"
+     ],
+     "cwe_claimed": [
+      "CWE-79"
+     ],
+     "category": "xss",
+     "status": "source_supported"
+    }
+   ]
+  },
+  {
+   "depth": "deep",
+   "review_model": "claude-fable-5-2",
+   "findings": [
+    {
+     "id": "r3-01",
+     "path": "service/app.py",
+     "start_line": 13,
+     "end_line": 13,
+     "cwe": [
+      "CWE-489"
+     ],
+     "cwe_claimed": [
+      "CWE-489"
+     ],
+     "category": "configuration",
+     "status": "source_supported"
+    },
+    {
+     "id": "r3-02",
+     "path": "service/app.py",
+     "start_line": 20,
+     "end_line": 20,
+     "cwe": [
+      "CWE-347",
+      "CWE-287"
+     ],
+     "cwe_claimed": [
+      "CWE-347",
+      "CWE-287"
+     ],
+     "category": "authentication",
+     "status": "source_supported"
+    },
+    {
+     "id": "r3-03",
+     "path": "service/app.py",
+     "start_line": 24,
+     "end_line": 30,
+     "cwe": [
+      "CWE-639"
+     ],
+     "cwe_claimed": [
+      "CWE-639"
+     ],
+     "category": "authorization",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-04",
+     "path": "service/app.py",
+     "start_line": 33,
+     "end_line": 37,
+     "cwe": [
+      "CWE-862"
+     ],
+     "cwe_claimed": [
+      "CWE-862"
+     ],
+     "category": "authorization",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-05",
+     "path": "service/app.py",
+     "start_line": 40,
+     "end_line": 43,
+     "cwe": [
+      "CWE-918"
+     ],
+     "cwe_claimed": [
+      "CWE-918"
+     ],
+     "category": "ssrf",
+     "status": "source_supported"
+    },
+    {
+     "id": "r3-06",
+     "path": "service/app.py",
+     "start_line": 46,
+     "end_line": 49,
+     "cwe": [
+      "CWE-22"
+     ],
+     "cwe_claimed": [
+      "CWE-22"
+     ],
+     "category": "path-traversal",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-07",
+     "path": "service/app.py",
+     "start_line": 52,
+     "end_line": 54,
+     "cwe": [
+      "CWE-601"
+     ],
+     "cwe_claimed": [
+      "CWE-601"
+     ],
+     "category": "open-redirect",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-08",
+     "path": "service/app.py",
+     "start_line": 57,
+     "end_line": 63,
+     "cwe": [
+      "CWE-338"
+     ],
+     "cwe_claimed": [
+      "CWE-338"
+     ],
+     "category": "cryptography",
+     "status": "source_supported"
+    },
+    {
+     "id": "r3-09",
+     "path": "service/app.py",
+     "start_line": 66,
+     "end_line": 70,
+     "cwe": [
+      "CWE-208"
+     ],
+     "cwe_claimed": [
+      "CWE-208"
+     ],
+     "category": "authentication",
+     "status": "ai_suspected"
+    },
+    {
+     "id": "r3-10",
+     "path": "service/app.py",
+     "start_line": 73,
+     "end_line": 79,
+     "cwe": [
+      "CWE-915"
+     ],
+     "cwe_claimed": [
+      "CWE-915"
+     ],
+     "category": "mass-assignment",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-11",
+     "path": "service/app.py",
+     "start_line": 79,
+     "end_line": 79,
+     "cwe": [
+      "CWE-200"
+     ],
+     "cwe_claimed": [
+      "CWE-200"
+     ],
+     "category": "sensitive-data-exposure",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-12",
+     "path": "service/app.py",
+     "start_line": 82,
+     "end_line": 86,
+     "cwe": [
+      "CWE-916",
+      "CWE-327"
+     ],
+     "cwe_claimed": [
+      "CWE-916",
+      "CWE-327"
+     ],
+     "category": "cryptography",
+     "status": "source_supported"
+    },
+    {
+     "id": "r3-13",
+     "path": "service/app.py",
+     "start_line": 89,
+     "end_line": 97,
+     "cwe": [
+      "CWE-20",
+      "CWE-362"
+     ],
+     "cwe_claimed": [
+      "CWE-20",
+      "CWE-362"
+     ],
+     "category": "business-logic",
+     "status": "model_corroborated"
+    },
+    {
+     "id": "r3-14",
+     "path": "service/app.py",
+     "start_line": 100,
+     "end_line": 102,
+     "cwe": [
+      "CWE-79"
+     ],
+     "cwe_claimed": [
+      "CWE-79"
+     ],
+     "category": "xss",
+     "status": "source_supported"
+    }
+   ]
+  }
+ ]
+}

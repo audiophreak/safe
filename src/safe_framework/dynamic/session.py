@@ -213,8 +213,8 @@ def start_session(
             )
         if env.environment_class is EnvironmentClass.MACOS_NATIVE:
             raise AuthorizationDenied(
-                "native macOS dynamic testing is not available: it needs a disposable macOS "
-                "VM (I3), which this host does not provide (see `safe runtime check`)"
+                "native macOS runtime sessions use `safe dynamic native-start` (typed observation in a disposable "
+                "macOS VM, isolation I3); web/API sessions cannot target a macos_native environment"
             )
         if env.environment_class is not EnvironmentClass.ISOLATED_REPLICA and manifest.destinations is None:
             raise AuthorizationDenied("staging/production sessions need manifest destinations")

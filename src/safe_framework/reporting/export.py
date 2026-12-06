@@ -134,6 +134,14 @@ def verify_assessment(engine: Engine, assessment_id: str) -> dict[str, Any]:
     conn = engine.conn()
     try:
         gov._assessment(conn, assessment_id)
+        purged = conn.execute(
+            "SELECT quarantine_path, purged_at FROM purged_assessments WHERE assessment_id=?", (assessment_id,)
+        ).fetchone()
+        if purged is not None:  # M11 C6: controlled deletion is reported, never mistaken for tampering or success
+            problems.append(
+                f"assessment purged by the owner at {purged['purged_at']}; its evidence is in the quarantine "
+                "and is not verified here"
+            )
         root = engine.layout.assessment_dir(assessment_id)
         for e in conn.execute(
             "SELECT id, relpath, sha256, size_bytes FROM evidence WHERE assessment_id=? ORDER BY id", (assessment_id,)

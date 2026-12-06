@@ -55,13 +55,21 @@ safe findings import-sarif asm_… results.sarif
 SARIF 2.1.0 from another tool is validated and stored as scanner observations. Imported results are never confirmed
 findings.
 
-## What the scanners do not cover in 1.0.0
+## Swift and Objective-C (1.1.0)
 
-- No Terraform, Kubernetes or cloud infrastructure-as-code rules (the configuration checks cover macOS configuration,
-  Dockerfiles and compose files).
+SAFE adds its own rule pack, `safe-swift-objc.yaml`, because the pinned community registry has no Swift rules. It
+covers ten weakness classes (see [Native macOS testing](macos-testing.md)). Objective-C has no Semgrep parser, so its
+rules match text (regex) and are weaker than the Swift rules. Measured once on an independently written held-out set:
+26 of 29 planted conditions found and one false positive on hardened code, below the 90 % target; the misses are
+listed in [Limitations](limitations.md). No compiler-based analysis (SAFE does not build targets).
+
+## What the scanners do not cover
+
+- Infrastructure as code is covered for Dockerfiles, Compose, Kubernetes and Terraform (`semgrep-iac`); RPM-based and
+  unknown distributions, Windows images and images in registries are reported UNSUPPORTED (never clean).
 - No IAST or fuzzing.
-- Scanner severities are the tools' own rule severities. They are not calibrated to your context
-  ([Findings and severity](findings.md)).
+- Scanner severities are the tools' own rule severities. A declared deployment context adds a contextual severity
+  beside them for network-delivered weaknesses on local-only targets ([Targets and authorization](targets-and-authorization.md)).
 
 Full inventory with sources and integrity data:
 [`scanner-inventory.md`](https://github.com/audiophreak/safe/blob/main/docs/scanner-inventory.md).

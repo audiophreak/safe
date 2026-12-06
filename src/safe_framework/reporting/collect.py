@@ -16,6 +16,7 @@ import json
 import sqlite3
 from typing import Any
 
+from safe_framework.ai import normalize
 from safe_framework.ai.findings import list_ai_findings
 from safe_framework.dynamic import session as dyn_session
 from safe_framework.governance.model import (
@@ -29,6 +30,7 @@ from safe_framework.governance.model import (
     classify_runtime,
     classify_static,
 )
+from safe_framework.policy.context import DeploymentContext, contextual_scanner_severity
 from safe_framework.scanners.findings import findings_document
 from safe_framework.standards.assessment import assessment_coverage
 from safe_framework.standards.store import CatalogStore, pinned_catalogs
@@ -51,9 +53,26 @@ def collect_findings(conn: sqlite3.Connection, assessment_id: str) -> list[dict[
     simulated = a is not None and a["mode"] == "simulated"
     history = latest_dispositions(conn, assessment_id)
     out: list[dict[str, Any]] = []
+    trow = conn.execute(
+        "SELECT t.deployment_context_json FROM assessments a JOIN targets t ON t.id = a.target_id WHERE a.id=?",
+        (assessment_id,),
+    ).fetchone()
+    deployment = DeploymentContext.from_json(trow[0] if trow is not None else None)
 
     def add(item: dict[str, Any]) -> None:
         item["category"] = categorize(item["confirmation_class"], item["severity"]).value
+        # M11 C3 (AC-M11-12): severity in the owner-declared deployment context, shown beside the original
+        if item["source"] == "static":
+            cs, basis = contextual_scanner_severity(
+                item["severity"], {normalize.family(item.get("cwe") or [], item.get("discipline"))}, deployment
+            )
+        else:
+            sa = (item.get("severity_basis") or {}) if isinstance(item.get("severity_basis"), dict) else {}
+            notes = sa.get("context_adjustments") or []
+            cs, basis = item["severity"], ("; ".join(notes) if notes else None)
+        item["contextual_severity"] = cs
+        item["contextual_basis"] = basis
+        item["deployment_context"] = deployment.model_dump() if deployment.specified else None
         h = history.get(item["ref"], [])
         item["disposition"] = h[-1]["disposition"] if h else Disposition.OPEN.value
         item["disposition_history"] = h
@@ -271,5 +290,7 @@ def _severity_basis(f: dict[str, Any]) -> dict[str, Any]:
             if a
             else None
         ),
+        # M11 C3: what the owner-declared deployment context changed in the answered metrics (already in the level)
+        "context_adjustments": list(a.get("context_adjustments") or []),
         "note": "rubric vector is SAFE's internal severity derivation, not a CVSS score of the finding",
     }

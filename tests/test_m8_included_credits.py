@@ -92,6 +92,7 @@ def _auth(ai: Any, conn: sqlite3.Connection | None = None, out: int = 32_000) ->
         effort="high",
         est_input_tokens=30_000,
         max_output_tokens=out,
+        session_manifest_sha256="a" * 64,  # M11: the session's approved manifest is the authorized one
     )
 
 

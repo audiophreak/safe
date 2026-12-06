@@ -95,47 +95,43 @@ deliberate edit of `config.yaml`.
 ### Option A: included API credits (no additional expenditure)
 
 If your Claude subscription includes monthly API credits, SAFE can consume **only** those credits, under a ceiling
-you set, with additional expenditure staying USD 0:
+you set, for **one approved disclosure manifest**, with additional expenditure staying USD 0. Start the AI session
+first (nothing is sent), check what it would transmit, then record the authorization at your terminal:
 
-```yaml
-ai:
-  enabled_providers: [fake, manual, anthropic_api]
-  budget:
-    max_retries: 0                       # required: every retry would be a new billable request
-  billing:
-    anthropic_api:
-      billing_kind: included_credits
-      limit_enforcement: safe_ledger_estimate
-      inference_authorized: true
-      authorized_by: "your name"
-      authorized_at: "2026-12-06T12:00:00Z"
-      included_credits:
-        workspace: "SAFE"                          # the dedicated Console workspace
-        verified_included_balance_usd: "100.00"    # what Console Billing shows as included (promotional) credits
-        included_credits_expire_at: "2027-01-01"
-        purchased_credit_balance_usd: "0"          # must be 0
-        auto_reload_enabled: false                 # must be false
-        invoiced_billing: false                    # must be false
-        workspace_spend_limit_usd: "45"
-        verified_by: "your name"
-        verified_at: "2026-12-06T12:00:00Z"        # re-verify at least every 72 hours
-        consumption_ceiling_usd: "40.00"           # SAFE's cumulative ceiling; at most the verified balance
-        consumption_authorized: true
-        consumption_authorized_by: "your name"
-        consumption_authorized_at: "2026-12-06T12:00:00Z"   # valid for 7 days
-        manifest_sha256: "<64 hex characters>"     # identifies the bounded work you authorize (see below)
+```bash
+safe ai start asm_… --provider anthropic_api --depth deep
+safe ai manifest ais_…
+safe ai billing authorize-included --session ais_… --workspace "SAFE" --balance 100.00 --expires 2027-01-01 --ceiling 16.00 --spend-limit 45
+safe ai approve ais_… <manifest sha256>
+safe ai run ais_…
 ```
 
-- **Refused combinations.** SAFE refuses this record if the purchased balance is not 0, auto-reload is on, billing is
-  by invoice, the ceiling exceeds the verified balance, or any additional (metered) authorization is configured at
-  the same time.
+`authorize-included` asks you to confirm three Console facts (purchased balance 0, auto-reload off, no invoiced
+billing) and to type `AUTHORIZE <first 12 characters of the manifest hash> USD <ceiling>`. It enables the provider,
+sets `max_retries: 0`, keeps the previous configuration in `backups/` and records the decision in the governance
+audit. `safe ai billing show` and `safe ai providers` show the state (`authorized_included`, `not_authorized`, …);
+`safe ai billing revoke anthropic_api` withdraws it before the next request.
+
+- **Refused combinations.** The purchased balance must be 0, auto-reload off, billing not by invoice, the ceiling at
+  most the verified balance, and no additional (metered) authorization configured at the same time.
 - **Expiry.** Your verification expires after **72 hours**, the consumption authorization after **7 days**, and both
-  stop at the credits' expiry date. Re-verify in the Console and update the record.
-- **`manifest_sha256`.** It names the bounded piece of work you authorize, for example the disclosure manifest hash
-  of the AI session (`safe ai manifest`). SAFE requires it and records it with the authorization, but in 1.0.0 it
-  does not compare it with the requests it sends. The ceiling and the expiries are what bound consumption.
-- **Facts SAFE cannot see.** SAFE cannot read your Console billing page. Those facts are your verification,
-  recorded with who and when.
+  stop at the credits' expiry date.
+- **Bound to the manifest.** Every request is checked against the authorization's manifest hash: a request from any
+  other session, or a session whose plan changed (for example after `safe ai replan`), is refused until you authorize
+  the new manifest.
+- **Facts SAFE cannot see.** SAFE cannot read your Console billing page; those facts are your verification, recorded
+  with who and when. The ledger is SAFE's estimate; the Console is authoritative.
+
+### Size bounds, coverage and recovery
+
+SAFE cannot count provider tokens offline. It plans and checks every request with a conservative **bound**
+(`ceil(serialized bytes / 2.4) + 6000` tokens) plus the reserved output and a safety margin
+(`ai.budget.context_safety_margin_tokens`); a plan that cannot fit is refused before approval, and every request is
+bounded again just before it is sent. `safe ai coverage ais_…` lists the files the AI review did not see and why.
+If a unit was refused, truncated or denied, `safe ai replan ais_… --unit rev-003` splits or re-runs it under a new
+manifest that you approve (and, for included credits, authorize) again — nothing is retried automatically.
+`safe ai compare ais_A ais_B` matches two sessions' AI findings by weakness family and location; it is informational
+(an unmatched AI finding is neither fixed nor new).
 
 ### Option B: metered API usage (additional expenditure)
 

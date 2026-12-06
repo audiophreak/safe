@@ -156,6 +156,12 @@ class IncludedCredits(_Strict):
     #: authorization under this ceiling. A later authorization for another manifest keeps it, so the ceiling stays
     #: cumulative; empty = the window starts at ``consumption_authorized_at`` (Stage C records)
     ceiling_window_start: str | None = None
+    #: M11 C2 (AC-M11-07a/10): what ``manifest_sha256`` names. ``session`` (default, written by
+    #: ``safe ai billing authorize-included``): the approved disclosure manifest of one AI session; every request is
+    #: refused unless its session's approved manifest is exactly this one. ``evaluation``: a bounded multi-session
+    #: evaluation manifest written by the retired M8 evaluation tooling; it is recorded but cannot be compared per
+    #: request (documented limitation).
+    manifest_binding: Literal["session", "evaluation"] = "session"
 
     @property
     def ceiling_window(self) -> str | None:
@@ -289,6 +295,9 @@ class AIBudget(_Strict):
     max_input_tokens_per_request: int = Field(default=120_000, ge=1_000, le=1_000_000)
     max_output_tokens_per_request: int = Field(default=16_000, ge=256, le=128_000)
     max_retries: int = Field(default=2, ge=0, le=3)
+    #: M11 C2: planning keeps this many tokens free below the per-request input limit, on top of the conservative
+    #: token bound, so an approved plan is never refused for its size at run time (AC-M11-06a)
+    context_safety_margin_tokens: int = Field(default=4_000, ge=0, le=200_000)
     request_timeout_seconds: float = Field(default=600.0, ge=1, le=7200)
     authorized_by: str | None = None
     authorized_at: str | None = None

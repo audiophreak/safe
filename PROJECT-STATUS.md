@@ -15,9 +15,9 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M7 state | **Accepted** 2026-12-03 (M8 assignment) |
 | M1 state | **Accepted** 2026-12-02 (exception: hosted CI / Linux validation still pending) |
 | M2 state | **Accepted** 2026-12-02; AC-M2-03 closed on the independently executed FIRST reference comparison (the original disputed example and all differential regression tests are preserved) |
-| M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 open only for the owner's review of the 46 SAFE-authored controls (docs/ac-m3-11-owner-review.md) |
-| M4 state | **Conditionally accepted** 2026-12-02; open exceptions: AC-M4-01 (live Claude Code validation), AC-M4-08 (real-model recall), D3/D5 (live inference, billing, integration) |
-| M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6 (browser/ZAP containment, HTTPS identity); AC-M5-06/17 open (no I3 VM; native macOS runtime validation outstanding); R-44 not accepted → mitigated in M6 |
+| M3 state | **Conditionally accepted** 2026-12-02; AC-M3-11 later met (owner review closed 2026-12-04, baselines 1.2.1) |
+| M4 state | **Conditionally accepted** 2026-12-02; later closed: AC-M4-01 met for the API adapter (live, Stages C–E; the Claude Code adapter is deferred scope, owner decision 2026-12-06), AC-M4-08 met on Stage A evidence with recorded deviations, D3/D5 decided (included credits; metered spending off) |
+| M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6; AC-M5-06 and AC-M5-17 met 2026-12-04 in the owner-provisioned I3 VM; R-44 mitigated in M6 |
 | M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (met in M7, except UI-02 and the WCAG audit). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
 | Next milestone | None after M11: framework completion with release 1.1.0, then maintenance only |
 | Version | **`1.0.0` published** 2026-12-06 (tag `v1.0.0` on `1659913`; https://github.com/audiophreak/safe/releases/tag/v1.0.0) |

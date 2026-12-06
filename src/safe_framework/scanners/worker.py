@@ -8,7 +8,8 @@ reports JSON-lines records on stdout:
 * ``{"type": "result", "exit_code", "signal", "stdout": {...}, "stderr": {...}, "limit": ...,
   "escaped": [...]}`` once the tool has ended.
 
-Limits: RLIMIT_CPU (CPU seconds), RLIMIT_FSIZE (largest file the tool may write), RLIMIT_NOFILE,
+Limits: RLIMIT_CPU (CPU seconds), RLIMIT_FSIZE (largest file the tool may write), RLIMIT_NOFILE, resident memory
+of the tool's process tree (sampled each second; M11),
 no core dumps, and an output-directory size cap enforced by polling (exceeding it kills the tool).
 After the tool exits, any process still running an executable from the tool's installation that
 started during the job is terminated and reported (``escaped``) — the runner records that too.
@@ -151,6 +152,9 @@ def run_job(job: dict[str, Any]) -> int:
             _emit({"type": "progress", "step": "running", "of": None})
             if _dir_size(out_dir) > int(limits["output_bytes"]):
                 limit_hit = "output_bytes"
+                _kill_tree(proc.pid)
+            elif "memory_bytes" in limits and procinfo.tree_rss_bytes(proc.pid) > int(limits["memory_bytes"]):
+                limit_hit = "memory_bytes"  # M11 C6: memory limit by sampling (reported, never clean)
                 _kill_tree(proc.pid)
     rc = proc.wait()
     escaped = _sweep_escaped(token, proc.pid)

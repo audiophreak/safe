@@ -36,6 +36,7 @@ import json
 import sqlite3
 from typing import Any
 
+from safe_framework.ai import normalize
 from safe_framework.ai import severity as rubric
 from safe_framework.ai.context import Chunk
 from safe_framework.ai.schemas import (
@@ -46,6 +47,7 @@ from safe_framework.ai.schemas import (
     ProposedFinding,
     ReviewResponse,
 )
+from safe_framework.policy.context import DeploymentContext
 from safe_framework.redaction import redact_text
 from safe_framework.scanners.findings import validate_cwes
 from safe_framework.schemas.common import canonical_json
@@ -182,8 +184,8 @@ def persist_review(
             "INSERT INTO ai_findings(id, session_id, assessment_id, fingerprint, stable_id, status, title, category,"
             " proposed_severity, confidence, path, start_line, end_line, cwe_claimed_json, cwe_json, cwe_status,"
             " requirements_json, evidence_json, corroborated_by_json, conflicts_json, challenge_json, cvss_json,"
-            " simulated, observations_json, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,?,?)",
+            " simulated, observations_json, created_at, updated_at, identity_key)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,?,?,?)",
             (
                 fid,
                 session_id,
@@ -209,6 +211,7 @@ def persist_review(
                 canonical_json([obs]),
                 now,
                 now,
+                normalize.identity_key(path, normalize.family([*cwes, *f.cwe], f.category), lo),
             ),
         )
         stats["rejected" if errors else "new"] += 1
@@ -248,6 +251,7 @@ def persist_challenge(
     standards: dict[str, list[dict[str, Any]]] | None = None,
     requirements_catalog: NormalizedCatalog | None = None,
     cvss_tables: cvss4.CvssTables | None = None,
+    deployment_context: DeploymentContext | None = None,
 ) -> dict[str, int]:
     stats = {"upheld": 0, "disputed": 0, "insufficient_evidence": 0, "ignored": 0}
     mapped_stats = {f"mapping_{k}": 0 for k in (MAPPED, NOT_APPLICABLE, UNRESOLVED, UNSUPPORTED)}
@@ -289,6 +293,7 @@ def persist_challenge(
                 model=model,
                 unit_key=unit_key,
                 tables=cvss_tables,
+                context=deployment_context,
             )
             challenge["severity"] = assessment
             key = "severity_rubric_valid" if assessment["valid"] else "severity_rubric_invalid"
@@ -335,6 +340,8 @@ def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str
         out.append(
             {
                 "id": r["stable_id"],
+                # M11 C3: session-independent identity for cross-run comparison (bookkeeping, never evidence)
+                "identity_key": r["identity_key"],
                 "status": r["status"],
                 "title": r["title"],
                 "category": r["category"],

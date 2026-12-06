@@ -262,6 +262,14 @@ def list_targets(conn: sqlite3.Connection) -> list[Target]:
     return [Target.from_row(r) for r in conn.execute("SELECT * FROM targets WHERE status='active' ORDER BY name")]
 
 
+def set_deployment_context(conn: sqlite3.Connection, ref: str, ctx: Any) -> tuple[Target, dict[str, Any] | None]:
+    """Record the owner-declared deployment context (M11 C3); the caller holds the transaction and audits."""
+    t = get_target(conn, ref)
+    prev = conn.execute("SELECT deployment_context_json FROM targets WHERE id=?", (t.id,)).fetchone()[0]
+    conn.execute("UPDATE targets SET deployment_context_json=? WHERE id=?", (ctx.model_dump_json(), t.id))
+    return t, (json.loads(prev) if prev else None)
+
+
 def set_ai_permission(conn: sqlite3.Connection, ref: str, allowed: bool) -> tuple[Target, bool]:
     """Change whether AI providers other than the offline fake may see the target (M11 G-24). The caller holds the
     write transaction and records the owner audit entry; returns the target and the previous value. Withdrawing the

@@ -581,5 +581,5 @@ def test_category_is_in_every_format(engine: Engine, tmp_path: Path) -> None:
     sarif = json.loads(to_sarif(doc))
     assert all("category" in r["properties"] for r in sarif["runs"][0]["results"])
     rows = list(csv.reader(io.StringIO(to_csv(doc))))
-    assert rows[0][-1] == "category" and rows[0][7] == "title"  # appended; existing positions unchanged
+    assert rows[0][-3:] == ["category", "contextual_severity", "contextual_basis"] and rows[0][7] == "title"  # appended
     assert "Findings by category" in to_markdown(doc) and "Findings by category" in to_html(doc)

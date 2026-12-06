@@ -729,7 +729,9 @@ def test_api_provider_with_mocked_transport(
 def test_budget_exhaustion_waits_and_resumes_from_checkpoint(
     engine: Engine, aid: str, configure: ConfigWriter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    eng = api_config(configure, per_assessment_usd="0.1")  # Fable 5.2 prices: some units fit, the rest do not
+    eng = api_config(
+        configure, per_assessment_usd="0.125"
+    )  # Fable 5.2 prices with the M11 bound: the challenge does not fit
     monkeypatch.setenv("SAFE_TEST_API_KEY", "test-key-not-real-0123456789")
     client = FakeAnthropic()
     st = approve_and_run(eng, S.start_session(eng, aid, provider="anthropic_api"), client)
@@ -908,7 +910,7 @@ def test_context_limits_chunk_split_and_truncate(engine: Engine, aid: str, confi
     eng = configure(
         ai={
             "context": {"max_chunk_tokens": 500, "max_total_bytes": 65536, "max_file_bytes": 1024},
-            "budget": {"max_input_tokens_per_request": 3000},
+            "budget": {"max_input_tokens_per_request": 24_000},  # M11: requests carry a 6k-token fixed bound
         }
     )
     conn = eng.conn()
@@ -923,12 +925,15 @@ def test_context_limits_chunk_split_and_truncate(engine: Engine, aid: str, confi
     assert len([u for u in m["work_plan"] if u["phase"] == "ai_review"]) >= 1
 
 
-def test_oversized_request_fails_unit_not_session(engine: Engine, aid: str, configure: ConfigWriter) -> None:
+def test_oversized_request_is_refused_before_approval(engine: Engine, aid: str, configure: ConfigWriter) -> None:
+    """M11 C2 changed this on purpose: 1.0.0 planned units that the send-time check then refused (the unit failed,
+    the session completed with limitations). Plans are now sized on the complete request, so a plan that cannot fit
+    is refused before anything is approved or sent. The send-time refusal of a single unit is covered in
+    tests/test_m11_c2.py."""
     eng = configure(ai={"budget": {"max_input_tokens_per_request": 1000}})
-    st = S.run_session(eng, S.start_session(eng, aid, provider="fake")["session_id"])
-    failed = [u for u in st["work_units"] if u["state"] == "FAILED"]
-    assert failed and all("exceeds the per-request limit" in (u["error"] or "") for u in failed)
-    assert st["state"] == "COMPLETED_WITH_LIMITATIONS"
+    with pytest.raises(ValidationFailed, match="exceed"):
+        S.start_session(eng, aid, provider="fake")
+    assert rows(eng, "SELECT count(*) AS n FROM ai_sessions WHERE state='READY'")[0]["n"] == 0
 
 
 def test_large_files_and_total_cap_are_reported(

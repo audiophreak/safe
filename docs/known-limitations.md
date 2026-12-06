@@ -1,4 +1,4 @@
-# Known limitations and open security concerns (M1–M9, v1.0.0)
+# Known limitations and open security concerns (M1–M11, v1.1.0)
 
 Status as of 2026-12-03. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
@@ -34,16 +34,12 @@ claim. Items marked **[future]** are planned for a later milestone.
 
      A distribution database older than 7 days gives PARTIAL. Not matched: images in registries (SAFE
      scans only local OCI layouts and never pulls).
-2. **AI review has run against a live model only through the manual workflow** (Stage A, 2026-12-04: Fable 5.2,
-   operator-operated; see the M8 section below). The automated adapters have never run live.
-   - Operational providers: the offline **fake** provider (a deterministic pattern stub, labelled
-     SIMULATED, not AI analysis) and the **manual** owner-operated workflow.
-   - The **Claude Code** and **API** adapters are implemented but disabled. They were tested only
-     against a local stub executable and an SDK-shaped fake client, which is not live validation.
-     The API adapter also needs the official SDK, which is not a SAFE dependency in M4.
-   - Not measured: behaviour on real Claude Code output streams (AC-M4-01, second half) and
-     structured-output schema compatibility with each automated provider. Real-model recall is measured only
-     from Stage A manual results (docs/m8-evaluation-report.md).
+2. **AI providers (status 1.1.0).** Operational: the offline **fake** provider (deterministic stub, labelled SIMULATED,
+   not AI analysis), the owner-operated **manual** workflow, and the official **API** adapter, validated live in the M8
+   Stages C–E (57 requests on included credits) and used once in an operational run before M10 was suspended. The
+   **Claude Code** adapter is implemented but disabled and not live-validated (deferred scope, owner decision
+   2026-12-06). Metered (paid) API spending stays disabled by default and was never exercised live. Model-directed
+   effectiveness of AI review is measured only on SAFE's synthetic corpora (docs/m8-evaluation-report.md).
 2a. **AI trust boundary residuals.**
    - Redaction is pattern-based, so unknown secret formats can pass. The **scanner-flagged** lines
      are always redacted.
@@ -94,46 +90,34 @@ claim. Items marked **[future]** are planned for a later milestone.
      removed with `safe runtime tools remove`.
    - The pinned base image and tool images are used only if already present (`--pull never`).
    - Provider-side and kernel-level escape risks are out of scope.
-2d. **SAFE Console (M6).**
-   - Settings are read-only; configuration changes go through the CLI or `config.yaml`.
-   - The console does not yet provide:
-     - model/reasoning selection (real inference is disabled);
-     - AI session start;
-     - multi-target roles;
-     - per-discipline selection;
-     - P5 rule display;
-     - per-phase retry;
-     - exports;
-     - release gate (M7).
-   - Accessibility: audited against WCAG 2.2 AA in M8 (docs/wcag-2.2-audit.md): automated axe-core rules
-     on every route in both colour schemes and at 320 px, plus scripted keyboard, focus and reflow checks
-     and a manual review. Not tested with a real screen reader by a disabled user.
-   - Owner visual acceptance (AC-M6-07) is pending.
+2d. **SAFE Console.** Settings that change providers, budgets or billing authorizations are CLI-only (owner
+    commands); the console shows them. Native runtime sessions, backups and purges are CLI-only. Accessibility was
+    audited against WCAG 2.2 AA in M8 (docs/wcag-2.2-audit.md); not tested with a screen reader by a disabled user.
 
-3. **Assessment-level approvals** (`WAITING_FOR_APPROVAL`, `safe approve/reject`) exist in the
-   state machine only; no code path requests one. AI sessions (M4) have their own approvals:
-   - disclosure-manifest approval;
-   - an owner decision after budget, authorization or model-availability stops.
-
-   Exploit-validation approvals are implemented for dynamic sessions (M5) and in the console (M6).
+3. **Assessment-level approvals** (`WAITING_FOR_APPROVAL` on the assessment, `safe approve/reject`) are a reserved
+   state: no code path requests one, by design (M11 decision G-20). Approvals that exist and are enforced: the AI
+   disclosure-manifest approval (bound to its hash), included-credit authorizations bound to one manifest, owner
+   re-approval after an AI replan, and exploit-validation approvals for dynamic sessions (CLI and console).
 4. **Snapshots** contain committed content only; Git LFS objects are snapshotted as pointer files;
    submodules are recorded but not fetched; symlinks are recorded but not materialized.
 5. **SAFE Console** replaced the M1 temporary monitoring page in M6 (see 2d for its gaps).
-6. **CPU/memory watchdogs and macOS memory-pressure pausing** are designed (resource-management §2)
-   but not implemented; only disk safeguards are. Sleep prevention (RES-02) is not implemented. **[future]**
-7. **JSON Schemas** are generated (M2) for the amendment, manifest and catalog models only; the
-   finding/report interchange schemas follow with findings in M7. Fixtures are validated through
-   Pydantic (source of truth); no independent JSON Schema validator is installed. **[future: M7]**
-8. **JSONL mirror of the event log** in the evidence directory (lifecycle §5) is not implemented;
-   the SQLite event log is the single source. **[future: M7]**
-9. **No LaunchAgent**, `safe migrate`, `backup/restore`, `data purge`, `uninstall`. Migrations run
-   automatically (with backup) when SAFE opens the database. **[future: M6/M9]**
-
-10a. **Targets, testing policies and exploit-validation approvals** (TGT, CAP, POL, APR, AIDYN, NET,
-    ENV, ISO): the **schemas and pure decision functions exist (M2)**; nothing operational does. SAFE
-    still registers source repositories only, runs no runtime testing, requests no approvals and
-    the engine accepts only v1 manifests for assessments (v2 is a validated schema, not yet wired
-    into assessment creation). Operations M3–M7, validation M8. **[future]**
+6. **Resource limits.** Scanner tools run with CPU-time, file-size, open-file and output limits and, since M11, a
+   resident-memory limit for the tool's whole process tree (sampled each second; macOS does not enforce RLIMIT_AS);
+   any limit reached makes the scan a tool error, never clean. Disk safeguards apply to every assessment. Not
+   implemented: macOS memory-pressure *pausing* (optional, backlog). Sleep prevention is opt-in and
+   assessment-scoped (RES-02).
+7. **JSON Schemas** are generated for the interchange models (`safe schemas`, `schemas/`); Pydantic stays the source of
+   truth, and the report format is validated against `safe-report/1` (and official SARIF 2.1.0 when installed).
+8. **No JSONL mirror of the event log**: the SQLite event log is the single source (accepted design; backups copy it
+   consistently).
+9. **No LaunchAgent and no background service** are installed. Data operations exist since M11: `safe backup
+   create/verify/restore` (online SQLite backup, SHA-256 manifest; restore quarantines the previous data) and owner-only
+   `safe assessment purge` (evidence moved to the quarantine, record kept and marked). Emptying the quarantine is the
+   owner's own action. Migrations run automatically, with a backup, when SAFE opens the database.
+10a. **Targets, policies and approvals** are operational for web/API replicas, staging and production-class
+    destinations (M5–M7) and, since M11, for native macOS runtime observation in a disposable I3 VM
+    (`safe dynamic native-start/native-run`). Native exploit validation and GUI automation are deferred (owner
+    decision 2026-12-06).
 10b. **Official standards catalogs are imported only by the owner** (`safe standards import`), from
     files acquired with the reviewed fetcher or with `--fetch`. Ten descriptors are hash-pinned
     (m2-requirements-reconciliation §2). Limitations: the CWE, CWE Top 25, FIRST examples and MASVS
@@ -147,8 +131,8 @@ claim. Items marked **[future]** are planned for a later milestone.
     content, not official standards and not Apple or OWASP certification. Version 1.2.0 implements the
     independent AC-M3-11 review (docs/ac-m3-11-change-matrix.md); 1.1.0 stays reproducible. Only SIGN-3 and
     SIGN-4 have `full` checks; most controls need dynamic or manual verification.
-10e. **CWE classifications are validated only on request** (`safe standards cwe`). No findings exist
-    before M3, so validation on finding creation is gated by AC-M3-10. **[future: M3]**
+10e. **CWE classifications** of findings are validated against the pinned CWE catalog when findings are created (M3,
+    AC-M3-10); unknown CWEs are recorded as such, never silently accepted.
 10c. **CWE XML hardening** uses the standard-library parser with DTD/entity declarations refused
     before parsing (no `defusedxml` dependency). **[accepted for M2]**
 
@@ -356,3 +340,40 @@ The user-facing summary is docs/manual/limitations.md. Added or made explicit du
 - **Fresh-machine installation** was validated in a clean, temporary home and environment on the development Mac, not
   in a separate macOS user account (docs/m9-release-readiness.md).
 
+
+## M11 framework completion (v1.1.0, 2026-12-06)
+
+Each item is in exactly one class: implemented and validated; implemented with offline or synthetic evidence only;
+live-model effectiveness unmeasured; accepted limitation; deferred.
+
+- **AI token accounting (implemented, synthetic evidence).** SAFE cannot count provider tokens offline. Every limit and
+  reservation uses a conservative bound, `ceil(serialized bytes / 2.4) + 6000`, calibrated once on 57 recorded synthetic
+  requests (all covered). It is a bound, not a measurement. Plans are sized on the complete rendered request with an
+  output reservation and a safety margin, and every request is bounded and checked again immediately before sending;
+  requests outside the approved manifest are refused. Included-credit authorizations written by the retired M8
+  tooling (`manifest_binding: evaluation`) are recorded but cannot be compared per request.
+- **AI coverage and recovery (implemented, offline evidence).** Files a denied, refused, truncated or skipped unit did
+  not review are listed per session (`safe ai coverage`) and in every report. Recovery is an owner replan
+  (`safe ai replan`) under a new manifest and a new approval; nothing is retried automatically.
+- **AI finding identities (implemented; one registered measurement).** Normalized cross-run matching reached a mean
+  Jaccard of 0.895 on three recorded synthetic runs (one target, one model family). It is bookkeeping for comparison:
+  a matched AI finding is not more true, and an unmatched one is neither fixed nor new.
+- **Deployment context (implemented, deterministic tests; live accuracy unmeasured).** Owner-declared exposure,
+  authentication and data sensitivity only ever lower contextual severities, are shown beside the original, and do not
+  change gates. Whether they improve severity accuracy with a live model is not measured.
+- **Swift/Objective-C static rules (implemented; AC-M11-14 NOT MET).** On the independently authored held-out set the
+  pack detected 26 of 29 planted conditions (89.7 %, below the 90 % threshold) and produced one finding on a hardened
+  file (a TLS rule cannot see that the trust was evaluated before `URLCredential(trust:)`). Misses: a Swift fixed-/tmp
+  path form, Objective-C hard-coded secrets (no ObjC secret rule) and one Swift permission form. Objective-C rules are
+  regex rules (Semgrep has no Objective-C parser) and are weaker than the Swift rules. No compiler-based analysis
+  (SAFE does not build targets).
+- **Native macOS runtime (implemented; validated on a purpose-built synthetic app).** Observation only, in a fresh
+  clone of the owner-provisioned golden image with isolation verified first: file modes, symlink following, fixed
+  temporary paths, listeners, launchd jobs and Mach services, crashes on declared inputs. Not done: exploit
+  validation, GUI automation, fuzzing (deferred by owner decision). Needs the owner-provisioned I3 image; one clone at
+  a time; not concurrent with Docker-based sessions.
+- **Model-directed dynamic proposals (AC-M11-18 not delivered; owner scope decision requested).** The adaptive loop
+  still uses the deterministic synthetic proposal provider. Routing proposals through the AI provider abstraction needs
+  a billed, ledgered request path and a manual export/import cycle for dynamic rounds; without authorized live
+  inference it could only be exercised with the deterministic stub, which demonstrates nothing beyond the existing
+  synthetic provider. Proposed disposition: defer with the live-model campaigns.

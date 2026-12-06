@@ -23,7 +23,7 @@ paths).
 
 AI assessment sessions: providers, disclosure, ledger.
 
-Subcommands: `approve`, `billing`, `export`, `findings`, `import`, `ledger`, `list`, `manifest`, `policy`, `providers`, `resume`, `run`, `start`, `status`, `stop`.
+Subcommands: `approve`, `billing`, `compare`, `coverage`, `export`, `findings`, `import`, `ledger`, `list`, `manifest`, `policy`, `providers`, `replan`, `resume`, `run`, `start`, `status`, `stop`.
 
 ### `safe ai approve`
 
@@ -71,6 +71,25 @@ Recorded billing facts and the current authorization state per provider (no requ
 
 | Parameter | Kind | Meaning |
 |---|---|---|
+| `--json` | flag |  |
+
+### `safe ai compare`
+
+Normalize and match two sessions' AI findings (weakness family, path, nearby lines). Informational only: an unmatched AI finding is neither a fix nor a regression.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `SESSION_A` | argument, required | First AI session ID. |
+| `SESSION_B` | argument, required | Second AI session ID. |
+| `--json` | flag |  |
+
+### `safe ai coverage`
+
+Which files the AI review saw and which it did not, with the reason (excluded, failed, refused, denied).
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `SESSION_ID` | argument, required | AI session ID. |
 | `--json` | flag |  |
 
 ### `safe ai export`
@@ -164,6 +183,17 @@ Provider availability and authorization. Never runs a model or contacts a servic
 | Parameter | Kind | Meaning |
 |---|---|---|
 | `--json` | flag | Machine-readable JSON output on stdout. |
+
+### `safe ai replan`
+
+Owner recovery for failed, refused, truncated (invalid) or skipped units: split or re-run them under a NEW disclosure manifest. Nothing is sent until you approve it (and, for included credits, re-authorize it).
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `SESSION_ID` | argument, required | AI session ID. |
+| `--unit` | option, repeatable, required | Work unit to re-plan (repeatable). |
+| `--no-split` | flag | Re-run review units whole instead of halving. |
+| `--json` | flag |  |
 
 ### `safe ai resume`
 
@@ -297,6 +327,54 @@ Create and start an assessment (idempotent).
 | `--applicability-profile` | option | Bind a SAFE applicability profile (`safe standards profiles`); its catalogs must be pinned. |
 | `--json` | flag | Machine-readable JSON output on stdout. |
 
+### `safe assessment`
+
+Owner operations on recorded assessments.
+
+Subcommands: `purge`.
+
+### `safe assessment purge`
+
+Move a finished assessment's evidence to the quarantine (controlled deletion). The record stays and is marked purged. You type the assessment ID to confirm.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `ASSESSMENT_ID` | argument, required | Assessment ID. |
+| `--json` | flag |  |
+
+### `safe backup`
+
+Back up, verify and restore SAFE's private data.
+
+Subcommands: `create`, `restore`, `verify`.
+
+### `safe backup create`
+
+Consistent copy of the database (online backup), configuration and evidence, with a SHA-256 manifest.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `DEST` | argument, required | New directory for the backup. |
+| `--json` | flag |  |
+
+### `safe backup restore`
+
+Replace SAFE's data with a verified backup. The current data is moved to the quarantine, never deleted. Stop the service first. You type RESTORE to confirm.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `PATH` | argument, required | Backup directory. |
+| `--json` | flag |  |
+
+### `safe backup verify`
+
+Check every file against the backup manifest and the database's integrity.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `PATH` | argument, required | Backup directory. |
+| `--json` | flag |  |
+
 ### `safe console`
 
 SAFE Console: `safe console` starts the service if needed and opens the console; `safe console stop` stops it.
@@ -330,7 +408,7 @@ Read-only environment and prerequisite check (exit 5 if a mandatory check fails)
 
 Dynamic assessment sessions.
 
-Subcommands: `correlate`, `finish`, `list`, `resume`, `run`, `start`, `status`, `stop`.
+Subcommands: `correlate`, `finish`, `list`, `native-run`, `native-start`, `resume`, `run`, `start`, `status`, `stop`.
 
 ### `safe dynamic correlate`
 
@@ -356,6 +434,26 @@ Finish while validations are still pending (they are cancelled; findings keep th
 | Parameter | Kind | Meaning |
 |---|---|---|
 | `ASSESSMENT` | argument |  |
+| `--json` | flag | Machine-readable JSON output on stdout. |
+
+### `safe dynamic native-run`
+
+Run a native session in the foreground: fresh VM clone, isolation verified in the guest, typed observation operations, evidence, findings, verified clone removal.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `SESSION_ID` | argument, required | READY native session ID. |
+| `--json` | flag | Machine-readable JSON output on stdout. |
+
+### `safe dynamic native-start`
+
+Create a native macOS runtime session. Refused unless the manifest authorizes a disposable macOS VM (I3).
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `ASSESSMENT` | argument, required | Completed static assessment of an artifact (.app) target. |
+| `--native-spec` | option, required | Native runtime specification (YAML). |
+| `--manifest` | option, required | Authorization manifest v2: macos_native, I3 (YAML). |
 | `--json` | flag | Machine-readable JSON output on stdout. |
 
 ### `safe dynamic resume`
@@ -869,7 +967,7 @@ Stop an assessment: no further work is dispatched; owned workers end gracefully,
 
 Register and manage authorized target repositories.
 
-Subcommands: `add`, `ai-permission`, `list`, `remove`, `show`.
+Subcommands: `add`, `ai-permission`, `context`, `list`, `remove`, `show`.
 
 ### `safe target add`
 
@@ -894,6 +992,18 @@ Owner decision: whether AI providers other than the offline fake may see this ta
 |---|---|---|
 | `REF` | argument, required | Target name or ID. |
 | `--allow` / `--deny` | flag | Permit or withdraw AI providers' view of the target. |
+| `--json` | flag | Machine-readable JSON output on stdout. |
+
+### `safe target context`
+
+Declare (or show) how the target is deployed. Your statement, never inferred: it lowers contextual severities to what the declared deployment allows and is shown with every severity it changed.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `REF` | argument, required | Target name or ID. |
+| `--exposure` | option | unspecified \| local_only \| adjacent \| internet |
+| `--authentication` | option | unspecified \| none \| required |
+| `--data-sensitivity` | option | unspecified \| public \| internal \| confidential \| regulated |
 | `--json` | flag | Machine-readable JSON output on stdout. |
 
 ### `safe target list`

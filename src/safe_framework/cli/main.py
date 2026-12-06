@@ -19,6 +19,7 @@ from typing import Annotated, Any
 import typer
 
 from safe_framework.cli.common import CTX, FINAL, JsonOpt, engine, handle, out
+from safe_framework.cli.data_cmd import assessment_app, backup_app
 from safe_framework.engine import controller
 from safe_framework.engine.states import AssessmentState
 from safe_framework.errors import (
@@ -186,6 +187,57 @@ def target_show(ref: Annotated[str, typer.Argument(help="Target name or ID.")], 
         out(get_target(conn, ref).public_dict(), as_json)
     finally:
         conn.close()
+
+
+@target_app.command("context")
+@handle
+def target_context_cmd(
+    ref: Annotated[str, typer.Argument(help="Target name or ID.")],
+    exposure: Annotated[
+        str | None, typer.Option("--exposure", help="unspecified | local_only | adjacent | internet")
+    ] = None,
+    authentication: Annotated[
+        str | None, typer.Option("--authentication", help="unspecified | none | required")
+    ] = None,
+    data_sensitivity: Annotated[
+        str | None,
+        typer.Option("--data-sensitivity", help="unspecified | public | internal | confidential | regulated"),
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Declare (or show) how the target is deployed. Your statement, never inferred: it lowers contextual severities
+    to what the declared deployment allows and is shown with every severity it changed."""
+    from safe_framework.governance import store as gov
+    from safe_framework.policy.context import DeploymentContext, as_record
+    from safe_framework.policy.targets import get_target, set_deployment_context
+    from safe_framework.store.db import write_tx
+    from safe_framework.store.repo import append_event
+
+    eng = engine()
+    conn = eng.conn()
+    try:
+        t = get_target(conn, ref)
+        raw = conn.execute("SELECT deployment_context_json FROM targets WHERE id=?", (t.id,)).fetchone()[0]
+        current = DeploymentContext.from_json(raw)
+        if exposure is None and authentication is None and data_sensitivity is None:
+            out({"target": t.name, **as_record(current)}, as_json)
+            return
+        try:
+            new = DeploymentContext(
+                exposure=exposure or current.exposure,  # type: ignore[arg-type]
+                authentication=authentication or current.authentication,  # type: ignore[arg-type]
+                data_sensitivity=data_sensitivity or current.data_sensitivity,  # type: ignore[arg-type]
+            )
+        except ValueError as exc:
+            raise ValidationFailed(f"invalid deployment context: {exc}") from exc
+        with write_tx(conn):
+            _t, before = set_deployment_context(conn, ref, new)
+            payload = {"deployment_context": new.model_dump(), "previous": before}
+            append_event(conn, None, "security", {"action": "target_deployment_context", "target_id": t.id, **payload})
+            gov.append_audit(conn, gov.OwnerActor("cli"), "target.deployment_context", t.id, payload, target_id=t.id)
+    finally:
+        conn.close()
+    out({"target": t.name, **as_record(new)}, as_json, lambda d: typer.echo(f"{d['target']}: {new.model_dump()}"))
 
 
 @target_app.command("ai-permission")
@@ -838,6 +890,8 @@ app.add_typer(schemas_app, name="schemas")
 app.add_typer(gate_app, name="gate")
 app.add_typer(risk_app, name="risk")
 app.add_typer(remediation_app, name="remediation")
+app.add_typer(backup_app, name="backup")
+app.add_typer(assessment_app, name="assessment")
 app.command("report")(report)
 app.command("verify")(verify)
 findings_app.command("disposition")(disposition)

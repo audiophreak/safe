@@ -108,6 +108,58 @@ def _darwin_info(pid: int) -> ProcInfo | None:
     )
 
 
+_PROC_PIDTASKINFO = 4
+
+
+class _ProcTaskInfo(ctypes.Structure):
+    _fields_ = [
+        ("pti_virtual_size", ctypes.c_uint64),
+        ("pti_resident_size", ctypes.c_uint64),
+        ("pti_total_user", ctypes.c_uint64),
+        ("pti_total_system", ctypes.c_uint64),
+        ("pti_threads_user", ctypes.c_uint64),
+        ("pti_threads_system", ctypes.c_uint64),
+        ("pti_policy", ctypes.c_int32),
+        ("pti_faults", ctypes.c_int32),
+        ("pti_pageins", ctypes.c_int32),
+        ("pti_cow_faults", ctypes.c_int32),
+        ("pti_messages_sent", ctypes.c_int32),
+        ("pti_messages_received", ctypes.c_int32),
+        ("pti_syscalls_mach", ctypes.c_int32),
+        ("pti_syscalls_unix", ctypes.c_int32),
+        ("pti_csw", ctypes.c_int32),
+        ("pti_threadnum", ctypes.c_int32),
+        ("pti_numrunning", ctypes.c_int32),
+        ("pti_priority", ctypes.c_int32),
+    ]
+
+
+def _darwin_rss(pid: int) -> int | None:
+    info = _ProcTaskInfo()
+    n = _libproc().proc_pidinfo(pid, _PROC_PIDTASKINFO, 0, ctypes.byref(info), ctypes.sizeof(info))
+    return int(info.pti_resident_size) if n == ctypes.sizeof(info) else None
+
+
+def _linux_rss(pid: int) -> int | None:
+    try:
+        with open(f"/proc/{pid}/statm") as fh:
+            return int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def rss_bytes(pid: int) -> int | None:
+    """Resident memory of one process (M11 C6 memory limit); None when it cannot be read (gone, not ours)."""
+    return _darwin_rss(pid) if sys.platform == "darwin" else _linux_rss(pid)
+
+
+def tree_rss_bytes(root_pid: int) -> int:
+    """Resident memory of a process and all its descendants (best effort, like descendant tracking)."""
+    table = process_table()
+    pids = [root_pid, *(p.pid for p in descendants(root_pid, table))]
+    return sum(r for p in pids if (r := rss_bytes(p)) is not None)
+
+
 def _darwin_exe(pid: int) -> str | None:
     buf = ctypes.create_string_buffer(4096)
     n = _libproc().proc_pidpath(pid, buf, ctypes.sizeof(buf))

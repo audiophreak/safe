@@ -155,6 +155,7 @@ def verify(home: Path, read: Any = input) -> int:
             "verified_at": _now(),
             "consumption_ceiling_usd": str(ceiling),
             "consumption_authorized": False,
+            "manifest_binding": "evaluation",
             **({"ceiling_window_start": window} if window else {}),
         },
     }
@@ -234,6 +235,8 @@ def authorize(home: Path, read: Any = input, stage: str = "c") -> int:
             "consumption_authorized_at": now,
             "manifest_sha256": digest,
             "ceiling_window_start": window or now,
+            # M11: an M8 evaluation manifest spans several sessions; it is recorded, not compared per request
+            "manifest_binding": "evaluation",
         }
     )
     _save(cfg_path, doc)

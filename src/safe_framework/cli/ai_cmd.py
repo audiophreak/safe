@@ -106,6 +106,67 @@ def policy_set(
     out({"target": target, **policy.model_dump(mode="json"), "policy_sha256": policy.sha256}, as_json)
 
 
+@ai_app.command("replan")
+@handle
+def replan(
+    session_id: Annotated[str, typer.Argument(help="AI session ID.")],
+    units: Annotated[list[str], typer.Option("--unit", help="Work unit to re-plan (repeatable).")],
+    no_split: Annotated[bool, typer.Option("--no-split", help="Re-run review units whole instead of halving.")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Owner recovery for failed, refused, truncated (invalid) or skipped units: split or re-run them under a NEW
+    disclosure manifest. Nothing is sent until you approve it (and, for included credits, re-authorize it)."""
+    st = ai_session.replan_session(engine(), session_id, units, split=not no_split)
+    out(st, as_json, lambda d: typer.echo(f"{d['session_id']}: {d['state']} — {d['state_reason']}"))
+
+
+@ai_app.command("coverage")
+@handle
+def coverage(
+    session_id: Annotated[str, typer.Argument(help="AI session ID.")],
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Which files the AI review saw and which it did not, with the reason (excluded, failed, refused, denied)."""
+    data = ai_session.session_coverage(engine(), session_id)
+
+    def human(d: dict[str, Any]) -> None:
+        typer.echo(f"reviewed {d['files_reviewed']} of {d['files_in_review_plan']} planned files")
+        for f in d["files_not_fully_reviewed"]:
+            typer.echo(f"  NOT reviewed: {f['path']}: {'; '.join(f['reasons'])}")
+        if d["excluded_from_ai_context"]:
+            typer.echo(f"  {len(d['excluded_from_ai_context'])} paths excluded from the AI context (see the manifest)")
+
+    out(data, as_json, human)
+
+
+@ai_app.command("compare")
+@handle
+def compare(
+    session_a: Annotated[str, typer.Argument(help="First AI session ID.")],
+    session_b: Annotated[str, typer.Argument(help="Second AI session ID.")],
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Normalize and match two sessions' AI findings (weakness family, path, nearby lines). Informational only: an
+    unmatched AI finding is neither a fix nor a regression."""
+    from safe_framework.ai.normalize import diff_sessions
+
+    eng = engine()
+    conn = eng.conn()
+    try:
+        a = list_ai_findings(conn, session_a)
+        b = list_ai_findings(conn, session_b)
+    finally:
+        conn.close()
+    supported = ("source_supported", "model_corroborated", "ai_suspected")
+    d = diff_sessions([f for f in a if f["status"] in supported], [f for f in b if f["status"] in supported])
+
+    def human(x: dict[str, Any]) -> None:
+        typer.echo(f"matched {len(x['matched'])}, only in A {len(x['only_in_a'])}, only in B {len(x['only_in_b'])}")
+        typer.echo(x["note"])
+
+    out(d, as_json, human)
+
+
 @ai_app.command("providers")
 @handle
 def providers(as_json: JsonOpt = False) -> None:

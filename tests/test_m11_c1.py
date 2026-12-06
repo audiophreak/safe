@@ -15,7 +15,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
 from typer.testing import CliRunner
 
@@ -71,8 +70,8 @@ def _with_api(engine: Engine, rec: dict[str, Any] | None, enabled: bool = True) 
     return controller.open_engine()
 
 
-def _jrun(*args: str, input: str | None = None) -> tuple[int, Any]:
-    r = runner.invoke(app, [*args, "--json"], input=input, catch_exceptions=False)
+def _jrun(*args: str, stdin: str | None = None) -> tuple[int, Any]:
+    r = runner.invoke(app, [*args, "--json"], input=stdin, catch_exceptions=False)
     text = r.stdout
     start = 0 if text.startswith("{") else text.find("\n{") + 1  # interactive prompts precede the JSON document
     return r.exit_code, (json.loads(text[start:]) if start or text.startswith("{") else text)
@@ -198,20 +197,14 @@ def _fake_session(monkeypatch: Any, provider: str = "anthropic_api") -> str:
 
 def _authorize_args() -> list[str]:
     exp = (datetime.now(UTC) + timedelta(days=20)).strftime("%Y-%m-%d")
-    return ["ai", "billing", "authorize-included", "--session", "ais_test", "--workspace", "SAFE eval"] + [
-        "--balance",
-        "40.00",
-        "--expires",
-        exp,
-        "--ceiling",
-        "5.00",
-    ]
+    head = ["ai", "billing", "authorize-included", "--session", "ais_test", "--workspace", "SAFE eval"]
+    return [*head, "--balance", "40.00", "--expires", exp, "--ceiling", "5.00"]
 
 
 def test_authorize_included_requires_a_terminal(engine: Engine, monkeypatch: Any) -> None:
     _fake_session(monkeypatch)
     monkeypatch.delenv("SAFE_TEST_ALLOW_NONINTERACTIVE_OWNER_PROMPTS", raising=False)
-    code, data = _jrun(*_authorize_args(), input="y\ny\ny\nx\n")
+    code, data = _jrun(*_authorize_args(), stdin="y\ny\ny\nx\n")
     assert code != 0 and "interactive terminal" in json.dumps(data)
     assert "billing" not in ((yaml.safe_load(engine.layout.config_file.read_text()) or {}).get("ai") or {})
 
@@ -219,12 +212,12 @@ def test_authorize_included_requires_a_terminal(engine: Engine, monkeypatch: Any
 def test_authorize_included_records_a_bound_authorization(engine: Engine, monkeypatch: Any) -> None:
     manifest = _fake_session(monkeypatch)
     monkeypatch.setenv("SAFE_TEST_ALLOW_NONINTERACTIVE_OWNER_PROMPTS", "1")
-    code, _ = _jrun(*_authorize_args(), input="y\ny\ny\nAUTHORIZE wrong USD 5.00\n")
+    code, _ = _jrun(*_authorize_args(), stdin="y\ny\ny\nAUTHORIZE wrong USD 5.00\n")
     assert code != 0  # wrong phrase: nothing recorded
     assert load_config(engine.layout.config_file).ai.billing.get("anthropic_api") is None
-    code, _ = _jrun(*_authorize_args(), input="y\nn\n")
+    code, _ = _jrun(*_authorize_args(), stdin="y\nn\n")
     assert code != 0  # a Console fact not confirmed
-    code, data = _jrun(*_authorize_args(), input=f"y\ny\ny\nAUTHORIZE {manifest[:12]} USD 5.00\n")
+    code, data = _jrun(*_authorize_args(), stdin=f"y\ny\ny\nAUTHORIZE {manifest[:12]} USD 5.00\n")
     assert code == 0 and data["manifest_sha256"] == manifest
     from safe_framework.engine import controller
 
@@ -240,12 +233,12 @@ def test_authorize_included_refuses_ceiling_above_balance_and_metered_sessions(
 ) -> None:
     _fake_session(monkeypatch, provider="fake")
     monkeypatch.setenv("SAFE_TEST_ALLOW_NONINTERACTIVE_OWNER_PROMPTS", "1")
-    code, _ = _jrun(*_authorize_args(), input="y\ny\ny\nx\n")
+    code, _ = _jrun(*_authorize_args(), stdin="y\ny\ny\nx\n")
     assert code != 0
     _fake_session(monkeypatch)
     args = _authorize_args()
     args[args.index("--ceiling") + 1] = "41.00"
-    code, _ = _jrun(*args, input="y\ny\ny\nx\n")
+    code, _ = _jrun(*args, stdin="y\ny\ny\nx\n")
     assert code != 0
 
 
@@ -261,10 +254,10 @@ def test_billing_commands_cannot_enable_metered_spending() -> None:
 def test_target_ai_permission_change_is_owner_confirmed_and_audited(engine: Engine, target: str) -> None:
     code, data = _jrun("target", "show", target)
     assert data["ai_allowed"] is False
-    code, _ = _jrun("target", "ai-permission", target, "--allow", input="wrong-name\n")
+    code, _ = _jrun("target", "ai-permission", target, "--allow", stdin="wrong-name\n")
     assert code != 0
     assert _jrun("target", "show", target)[1]["ai_allowed"] is False
-    code, data = _jrun("target", "ai-permission", target, "--allow", input=f"{target}\n")
+    code, data = _jrun("target", "ai-permission", target, "--allow", stdin=f"{target}\n")
     assert code == 0 and data["ai_allowed"] is True and data["previous"] is False
     code, data = _jrun("target", "ai-permission", target, "--deny")  # withdrawing needs no confirmation
     assert code == 0 and data["ai_allowed"] is False
