@@ -273,14 +273,24 @@ claim. Items marked **[future]** are planned for a later milestone.
       `not_applicable` instead of `unresolved` (`iota-10`; also `h-logic` in the regression set);
     - it adds secondary ids beside the primary one (id-level precision 86.8 %), at least one of them loose;
     - it does not verify requirements: ASVS requirements stay NOT TESTED in the coverage matrix.
-  - **Final severity is under-calibrated on unfamiliar code:** exact agreement 16/34 (47.1 %) on the independent set,
-    always within one level, mostly one level lower than the set's author; for IDOR, open redirect and prototype
-    pollution also lower than the owner-reviewed corpus v1. Treat SAFE's final severity as approximate (±1 level).
-    Root cause: no severity rubric (docs/m8-severity-root-cause.md); a blind rubric reading agreed with that set's
-    author on only 12/34, so the reference is itself noisy. ADR-0047 adds a CVSS v4.0 rubric answered by the
-    challenge and scored by SAFE. Until its independent evaluation (Stage E) is done, the corrected method is
-    unvalidated. The rubric sees the finding's description and cited excerpts (±3 lines), not whole files; where the
-    material is silent, the stated deployment assumptions apply.
+  - **Final severity is approximate (±1 level).**
+    - **Before the correction (set B):** 16/34 exact (47.1 %), mostly one level lower than the set's author. Root
+      cause: no severity rubric, and noisy single-author references (docs/m8-severity-root-cause.md).
+    - **The corrected method (ADR-0047, CVSS v4.0 rubric answered by the challenge and scored by SAFE) met the
+      registered criterion on the independent set S** (docs/m8-stage-e-results.md): 22/31 exact (71.0 %), 31/31
+      within one. The qualifications:
+      - The margin is one item.
+      - The set has a single low reference and no informational one, so the low end is effectively unmeasured.
+      - On the same findings, the reviewer's unguided proposal also scores 22/30. A gain over the old method is not
+        demonstrated; the errors move from under-rating to over-rating.
+      - On the owner-reviewed corpus v1 `svc-beta` the rubric over-rates: 10/13 exact and 12/13 within one, against
+        Stage D's 12/13 and 13/13. `h-debug` (debug mode) goes from medium to critical.
+    - **Expect a tendency to rate one level high** for injection, path traversal and prototype pollution when the
+      deployment is not described. The rubric then assumes network reachability and no unseen protections.
+    - The rubric sees the finding's description and cited excerpts (±3 lines), not whole files. Where the material is
+      silent, the stated deployment assumptions apply.
+    - Every final AI severity shows its basis (rubric or proposal) and the CVSS v4.0 vector it came from. The vector is
+      never a CVSS score of the finding.
   - **AI finding inventories are not reproducible between runs** (supported-finding Jaccard 0.505 over three
     identical runs). The same weaknesses are found, but extra findings, granularity, CWE labels and lines vary. Do not
     diff AI findings between runs or use them as a baseline. Confirmed findings are unaffected: model output cannot

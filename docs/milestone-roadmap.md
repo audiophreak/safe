@@ -170,6 +170,14 @@ flowchart LR
 
 These are improvements, not acceptance criteria. Mandatory M8 work is in docs/m8-closure-matrix.md.
 
+- **Severity calibration on owner-reviewed sets (from Stage E, 2026-12-06):** the ADR-0047 rubric met the independent
+  criterion, but over-rates on corpus v1. The unguided proposal matches it on set S. Candidates:
+  - deployment context declared per target;
+  - more low and informational references;
+  - an owner-reviewed severity set for the next measurement.
+
+  Any change needs a new registered evaluation.
+
 - **Console:** show finding categories (ADR-0041) next to evidence classes. The reports already do.
 - **Reports:** a product-level, weakness-grouped final severity that merges scanner and AI findings. The evaluation
   derives it today (ADR-0040).

@@ -300,6 +300,19 @@ docs/m8-consistency-disposition.md. §3.7 above is the earlier snapshot; this ta
 The identifier-normalization defect is reconciled in docs/m8-stage-d-results.md §2.4: it mislabelled stored records
 (57/57 proposed ids "unknown", corrected 57/57 valid) and changed no reported score (38/44 recomputes identically).
 
+### 3.18 Stage E: severity rubric (2026-12-06)
+
+Stage E evaluated the contextual severity rubric (ADR-0047) under the registered plan
+(docs/m8-severity-evaluation-plan.md). It sent 14 requests on included credits: 12 succeeded, 1 was refused by the
+provider (an architecture request) and 1 threat model was truncated. Cost: USD 8.91; cumulative USD 29.48 of USD 40;
+additional USD 0. Full results: docs/m8-stage-e-results.md.
+
+| Metric (threshold) | Result | Status |
+|---|---|---|
+| Final severity, independent set S (≥ 70 / 95 %, n ≥ 20) | **22/31 (71.0 %) / 31/31 (100 %)**; under 3, over 6; High/Critical under 2/16; unguided proposal on the same findings 22/30 | **MET** (one-item margin; rubric gain over the old method not demonstrated) |
+| Final severity, corpus v1 `svc-beta` regression (not independent) | 10/13 / 12/13 (Stage D 12/13 / 13/13); three rubric over-ratings | reported |
+| Grounded ASVS, `svc-beta` regression | 11/13 (Stage D 12/13; `h-compare` varies between runs) | reported; row 6 rests on set B |
+
 ### 3.10 Stage A round 2 (requests 011–020) and the independent challenge
 
 - **Requests:** all ten were answered in Claude Code 2.1.332, each in a fresh conversation and at the requested
