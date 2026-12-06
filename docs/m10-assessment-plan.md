@@ -1,6 +1,9 @@
 # M10 — Claude Status operational assessment: plan and preparation
 
-Status: **prepared 2026-12-06; the AI phase awaits the owner's authorization.** Findings, evidence and host-specific
+Status: **suspended indefinitely by the owner on 2026-12-06** (see [framework-completion-plan.md](framework-completion-plan.md)).
+The owner-authorized AI phase ran before the suspension; its results are preserved privately, not adjudicated and not
+reported, and the unused remainder of the included-credit authorization was revoked locally. The rest of this document
+records the plan as prepared. Findings, evidence and host-specific
 facts stay in the private M10 workspace (`~/SecurityAssessments/m10-claude-status/`) and are never committed.
 Governing rules: [security-and-rules-of-engagement.md](security-and-rules-of-engagement.md) §4,
 [macos-assessment-profile.md](macos-assessment-profile.md) §2–3, and AC-M10-01…04.

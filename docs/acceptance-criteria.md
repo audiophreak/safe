@@ -195,18 +195,32 @@ the model and native-runtime criteria need owner decisions (docs/m8-owner-decisi
 | AC-M9-05 | Upgrade from a pre-release DB and uninstall procedures tested | **Met:** upgrade from the pre-release database (`bf529ba` build) with automatic backup, verify, self-test and rollback (release dry run on the RC); uninstall per the manual with no command, data, process or launch agent left (install check) |
 | AC-M9-06 | Owner authorization to publish recorded | **Met:** authorized by the owner on 2026-12-06; v1.0.0 published and verified (PROJECT-STATUS ledger) |
 
-## M10–M12
+## M10 and M12 (suspended and deferred, 2026-12-06)
 
-| ID | Criterion |
+Operational assessments of real applications are no longer prerequisites for framework completion (owner
+instruction, 2026-12-06). These criteria are kept for the record and apply only if the owner explicitly authorizes
+such an assessment again.
+
+| ID | Criterion | Status |
+|---|---|---|
+| AC-M10-01 | Assessment ran on a snapshot; no modification of Claude Status repo, installed app, hooks, LaunchAgent or `~/.claude/settings.json` (before/after hashes) | Suspended. Non-interference checks before and after the AI phase passed (private evidence) |
+| AC-M10-02 | No signals to non-owned processes (supervision audit log) | Suspended |
+| AC-M10-03 | Requested and effective model recorded; spend within authorized cap | Suspended. Requested and effective model recorded on every request; consumption within the authorized ceiling; the unused remainder revoked |
+| AC-M10-04 | Report with coverage, limitations and gate recommendation accepted by owner | Suspended: no report is produced and findings are not adjudicated |
+| AC-M12-01 | No access to production infrastructure or data, provider credentials or external provider endpoints (egress log) | Deferred indefinitely |
+| AC-M12-02 | Isolated stack created and fully cleaned up | Deferred indefinitely |
+| AC-M12-03 | ASVS L2 coverage matrix for applicable web requirements produced | Deferred indefinitely |
+| AC-M12-04 | Report and gate recommendation accepted by owner | Deferred indefinitely |
+
+## M11 — Framework completion (proposed 2026-12-06)
+
+The criteria AC-M11-01…23 are defined in [framework-completion-plan.md](framework-completion-plan.md) §5. They
+replace the earlier operational-refinement criteria; their content is kept within them:
+
+| Earlier criterion | Now covered by |
 |---|---|
-| AC-M10-01 | Assessment ran on a snapshot; no modification of Claude Status repo, installed app, hooks, LaunchAgent or `~/.claude/settings.json` (before/after hashes) |
-| AC-M10-02 | No signals to non-owned processes (supervision audit log) |
-| AC-M10-03 | Requested and effective model recorded; spend within authorized cap |
-| AC-M10-04 | Report with coverage, limitations and gate recommendation accepted by owner |
-| AC-M11-01 | Every SAFE defect found in M10 has a regression test |
-| AC-M11-02 | Fixture/metric suite still meets thresholds |
-| AC-M11-03 | Release tagged per SemVer with changelog |
-| AC-M12-01 | No access to production infrastructure or data, provider credentials or external provider endpoints (egress log) |
-| AC-M12-02 | Isolated stack created and fully cleaned up |
-| AC-M12-03 | ASVS L2 coverage matrix for applicable web requirements produced |
-| AC-M12-04 | Report and gate recommendation accepted by owner |
+| Defect regression tests | AC-M11-01 |
+| Fixture and metric thresholds | AC-M11-22 |
+| SemVer release | AC-M11-23 |
+
+Status: proposed, not yet approved by the owner.

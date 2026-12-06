@@ -19,10 +19,19 @@ flowchart LR
     M7 --> M8[M8 Validation]
     M6 --> M8
     M8 --> M9[M9 Docs & v1.0.0]
-    M9 --> M10[M10 Claude Status]
-    M10 --> M11[M11 Refinements]
-    M11 --> M12[M12 Target B]
+    M9 --> M11["M11 Framework completion<br/>(v1.1.0)"]
+    M9 -.-> M10["M10 Claude Status<br/>(suspended)"]
+    M9 -.-> M12["M12 Target B<br/>(deferred)"]
 ```
+
+**Scope correction (owner, 2026-12-06).** The objective is a finished, reusable, standalone framework. v1.0.0 is
+the baseline, not the end of development.
+
+- Operational assessments of real applications are not prerequisites for completion.
+- M10 is suspended indefinitely and M12 deferred indefinitely. Neither resumes without a new, explicit owner
+  authorization.
+- Completion is M11, defined in [framework-completion-plan.md](framework-completion-plan.md), and is validated only
+  with synthetic fixtures, purpose-built test applications and isolated environments.
 
 ## M0 — Architecture and requirements (this milestone)
 
@@ -147,33 +156,49 @@ flowchart LR
 - **Status:** **closed 2026-12-06.** v1.0.0 published from `1659913` with verified attestations
   (docs/m9-release-readiness.md).
 
-## M10 — Claude Status operational assessment
+## M10 — Claude Status operational assessment (suspended)
 
-- Deep assessment of a tagged Claude Status snapshot under the rules in
+- **Original scope:** a Deep assessment of a tagged Claude Status snapshot under the rules in
   [security-and-rules-of-engagement.md](security-and-rules-of-engagement.md) §4 and
-  [macos-assessment-profile.md](macos-assessment-profile.md) §3, with the owner-selected
-  high-reasoning model. Deliverable: private report + gate recommendation; no changes to Claude Status.
-- **Acceptance:** AC-M10-01…04.
-- **Status (2026-12-06):** prepared with the published SAFE 1.0.0 against Claude Status v1.2.0; the AI phase awaits the
-  owner's authorization (docs/m10-assessment-plan.md). Runtime disciplines are not supported in 1.0.0 and are reported
-  NOT TESTED; SAFE defects found are M11 backlog.
+  [macos-assessment-profile.md](macos-assessment-profile.md) §3.
+- **Status: suspended indefinitely by the owner on 2026-12-06.**
+  - Preparation and the owner-authorized AI phase had run with the published SAFE 1.0.0 on v1.2.0
+    (docs/m10-assessment-plan.md), and the non-interference checks passed.
+  - Findings are not adjudicated, no report is produced and nothing is remediated.
+  - Private evidence is preserved, and the unused remainder of the included-credit authorization was revoked
+    locally.
+- **Effect on the framework:** the SAFE defects found are carried into M11 (G-12, G-13, G-22, G-24, G-25 and G-26 in
+  the completion plan).
 
-## M11 — Operational refinements
+## M11 — Framework completion (proposed; replaces "Operational refinements")
 
-- Lessons learned, SAFE defect fixes, new regression tests and fixtures generalized from (not
-  copying) Claude Status observations; release v1.1.0 (or patch per SemVer).
-- **Acceptance:** AC-M11-01…03.
+- **Scope:** close every Required gap in [framework-completion-plan.md](framework-completion-plan.md), in six stages:
+  - C1: correctness, honesty and documentation;
+  - C2: AI planning, authorization binding and recovery;
+  - C3: AI finding quality;
+  - C4: Swift/Objective-C static coverage;
+  - C5: native macOS runtime assessment in the I3 VM;
+  - C6: operability and the release.
+- **Release:** v1.1.0.
+- **Validation:** synthetic fixtures and purpose-built test applications only. USD 0 additional AI expenditure, and
+  no live inference without explicit authorization.
+- **Owner checkpoints:** approval of the plan, then the release authorization (with any optional decisions
+  consolidated into it).
+- **Acceptance:** AC-M11-01…23.
+- **After M11:** maintenance only, unless the owner authorizes a new scope.
 
-## M12 — Target B operational assessment
+## M12 — Target B operational assessment (deferred)
 
-- Deep assessment of the second real-world application (a private full-stack web application)
-  from a tagged snapshot in an isolated container stack with synthetic data; no production
-  infrastructure, production data, provider credentials or external provider calls.
-- **Acceptance:** AC-M12-01…04.
+- **Original scope:** a Deep assessment of a second real-world application in an isolated container stack with
+  synthetic data.
+- **Status:** deferred indefinitely by the owner on 2026-12-06. It is not a prerequisite for completion.
+- **Acceptance (if ever resumed):** AC-M12-01…04.
 
 ## Backlog recorded during M8 (not M8 requirements)
 
-These are improvements, not acceptance criteria. Mandatory M8 work is in docs/m8-closure-matrix.md.
+These are improvements, not acceptance criteria. Items now required for completion are classified in
+framework-completion-plan.md §4 (AI finding normalization → G-16; contextual severity → G-17; console finding
+categories → G-33); the rest stay optional. Mandatory M8 work is in docs/m8-closure-matrix.md.
 
 - **Severity calibration on owner-reviewed sets (from Stage E, 2026-12-06):** the ADR-0047 rubric met the independent
   criterion, but over-rates on corpus v1. The unguided proposal matches it on set S. Candidates:
