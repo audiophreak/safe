@@ -1,7 +1,8 @@
 # M9 — v1.0.0 release readiness
 
-Status: **release candidate prepared; not tagged, not published.** Publication requires the owner's authorization
-(AC-M9-06). M10 does not begin before v1.0.0 is published.
+Status: **published 2026-12-06.** The owner authorized publication (AC-M9-06), and `v1.0.0` was tagged on `1659913`, attested,
+verified and published (https://github.com/audiophreak/safe/releases/tag/v1.0.0). This document records the state before
+publication; the publication results are in the PROJECT-STATUS ledger. M9 is closed.
 
 ## Release candidate
 

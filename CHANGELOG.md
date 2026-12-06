@@ -3,7 +3,7 @@
 All notable changes to SAFE are recorded here. The project follows [Semantic Versioning](https://semver.org/).
 Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
-## 1.0.0 — release candidate prepared 2026-12-06
+## 1.0.0 — 2026-12-06
 
 The first release. The release date is the date of the GitHub release.
 Release notes: [docs/manual/release-notes.md](docs/manual/release-notes.md).

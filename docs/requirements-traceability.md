@@ -76,7 +76,7 @@ hosted CI has not run.
 | DATA-03 | evidence-and-data-model §7 | M1, M7 | AC-M7-04 | **Verified (local, M7):** redaction in every report profile; shareable profile; exports local-only (0700/0600, contained); retention/backup M9 |
 | DATA-04 | threat-model T16 | M6/M7 | AC-M6-04 | **Verified (local, M7):** console (M6) and exports: HTML escaped with CSP and no scripts, Markdown escaped, CSV formula-neutralised; downloads sandboxed attachments |
 | DATA-05 | — | M4 | — | Designed |
-| PUB-01…03 | public-repository-governance | M0 (tool), M1 (CI), M9 | AC-M0-05, AC-M1-13, AC-M9-03, AC-M9-06 | Partial — check passes on tree, history, metadata and release artifacts (M9); release workflow rehearsed; v1.0.0 publication awaits the owner's authorization (AC-M9-06) |
+| PUB-01…03 | public-repository-governance | M0 (tool), M1 (CI), M9 | AC-M0-05, AC-M1-13, AC-M9-03, AC-M9-06 | Verified (M9) — check passes on tree, history, metadata and release artifacts; v1.0.0 published with signed build-provenance and SBOM attestations (2026-12-06) |
 | RES-01 | resource-management | M1, M5 | AC-M1-12 | Partial — disk/concurrency/output; CPU/memory M3 |
 | RES-02/03 | resource-management §4–5, runtime/keepawake.py | M5 | AC-M5-06 | Partial — assessment-scoped idle-sleep assertion (`caffeinate -i -w <pid>`, opt-in) implemented and tested; macOS permission/lock preflight implemented (WAITING reasons) and exercised on real guest facts in the I3 VM (AC-M5-06 met 2026-12-04); memory-pressure pausing not implemented |
 | CLI-01 | cli-design | M1–M7 | AC-M1-10 | Partial — M1 commands |
