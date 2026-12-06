@@ -328,3 +328,22 @@ authorization are critical controls. In addition to AC-M11-06…10:
 
 Offline validation is never presented as proof of live-model effectiveness.
 
+
+## 9. Registered measurement for AC-M11-11 (written 2026-12-06, before any computation)
+
+This registration is committed before the normalization code is run on the data. The threshold and method below are
+not changed after the result is known; a miss is reported and dispositioned, not tuned.
+
+- **Data:** the three recorded synthetic M8 Stage C runs of `svc-beta` (Deep, Fable 5.2, review prompt v2, identical
+  configuration) — the same runs behind the preserved supported-finding Jaccard of 0.505. Only finding fields are used:
+  path, start and end line, claimed and validated CWEs, category and status. No new inference.
+- **Population:** findings with status `source_supported` or `model_corroborated` (the population of the 0.505 figure).
+- **Normalization (per run):** each finding gets a weakness family from its CWEs through SAFE's fixed CWE-to-family
+  table (unknown CWE: the CWE itself; no CWE: the normalized category). Findings of one run with the same path and
+  family whose line ranges overlap or lie within 10 lines of each other are merged into one normalized finding.
+- **Matching (per pair of runs):** one-to-one; two normalized findings match when path and family are equal and their
+  line ranges overlap or lie within 10 lines; greedy by smallest line distance, ties by path order.
+- **Metric:** matched / (|A| + |B| − matched) per pair, mean over the 3 pairs.
+- **Threshold:** mean ≥ 0.80 → AC-M11-11 met for the measurement; otherwise NOT MET, reported as such.
+- **Independence caveat (stated in advance):** the family table is written by the implementer from CWE definitions
+  without looking at the svc-beta findings; the data was produced by one model family.
