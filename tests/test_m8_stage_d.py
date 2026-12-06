@@ -102,8 +102,13 @@ def test_stage_d_runs_only_under_its_own_authorization_with_a_cumulative_ceiling
     monkeypatch.setenv("SAFE_STATE_DIR", str(home / "state"))
     monkeypatch.setenv("SAFE_EVIDENCE_DIR", str(home / "evidence"))
     controller.initialize()
-    # Stage C as it happened (its machinery with the current prompts; the real Stage C stays frozen)
-    monkeypatch.setattr(m8_stage_c, "STAGE_C_PROMPTS", dict(m8_stage_d.STAGE_D_PROMPTS))
+    # Stage C and D machinery with the current prompts (the real Stages C and D stay frozen at theirs: a closed
+    # stage never runs with later prompt versions)
+    from safe_framework.ai.prompts import PROMPTS
+
+    current = {ph: p.ref for ph, p in PROMPTS.items()}
+    monkeypatch.setattr(m8_stage_d, "STAGE_D_PROMPTS", current)
+    monkeypatch.setattr(m8_stage_c, "STAGE_C_PROMPTS", dict(current))
     answers = iter(["SAFE eval", "100", "2099-01-31", "0", "no", "no", "45"])
     assert m8_credit_setup.verify(home, read=lambda _p: next(answers)) == 0
     c_phrase = f"AUTHORIZE 40.00 {m8_stage_c.manifest_sha256()[:12]}"
@@ -182,7 +187,7 @@ def test_stage_d_runs_only_under_its_own_authorization_with_a_cumulative_ceiling
     assert "final_severity_exact" in ind and "recall_ai_only_1to1" in ind
     if "asvs_grounded_accuracy_1to1" in ind:  # present once an attributed finding carries a grounded mapping
         assert ind["asvs_grounded_accuracy_1to1"]["denominator"] <= 30  # applicable items only
-    assert all(r["challenge_prompts"] == ["safe.challenge.v2"] for r in out["runs"] if r["challenge_prompts"])
+    assert all(r["challenge_prompts"] == [current["challenge"]] for r in out["runs"] if r["challenge_prompts"])
     ev = json.loads((home / "results" / "stage-d-adapter-evidence.json").read_text())
     assert ev["requests"] == ev["answered"] == ev["model_identity_match"] and ev["usage_anomalies"] == []
     assert ev["inference_requests"] <= m8_stage_d.LIMITS["max_requests"]

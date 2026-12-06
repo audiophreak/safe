@@ -300,8 +300,7 @@ def findings(session: Annotated[str, typer.Argument()], as_json: JsonOpt = False
         for f in d["findings"]:
             sim = "  [simulated]" if f["simulated"] else ""
             typer.echo(
-                f"{f['id']}  {f['status']:25} {f['proposed_severity']:8} {f['path']}:{f['start_line']}  "
-                f"{f['title']}{sim}"
+                f"{f['id']}  {f['status']:25} {f['severity']:8} {f['path']}:{f['start_line']}  {f['title']}{sim}"
             )
 
     out({"session_id": session, "findings": rows}, as_json, human)

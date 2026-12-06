@@ -108,7 +108,9 @@ def _candidates(f: dict[str, Any]) -> dict[str, Any]:
     if f.get("_source") == "ai":
         locs = _ai_locations(f)
         cls = AI_CLASS.get(str(f["status"]), "refuted")
-        sev = f["proposed_severity"]
+        # SAFE's final severity of the AI finding (ADR-0047: rubric level when valid, else the reviewer's proposal).
+        # Sessions without a rubric assessment (everything before challenge v3) score exactly as before.
+        sev = f.get("severity") or f["proposed_severity"]
     else:
         locs = [(f.get("path"), f.get("start_line"), f.get("end_line"))]
         cls = STATIC_CLASS.get(str(f.get("kind")), "suspected")
@@ -252,6 +254,15 @@ def score(
                         f"{_candidates(final_1[g['id']])['source']}/{_candidates(final_1[g['id']])['class']}"
                         if g["id"] in final_1
                         else None
+                    ),
+                    # where the final severity came from (ADR-0047): scanner, AI rubric or AI proposal
+                    "final_severity_basis": (
+                        (final_1[g["id"]].get("severity_source") or "proposed")
+                        if g["id"] in final_1 and final_1[g["id"]].get("_source") == "ai"
+                        else ("scanner" if g["id"] in final_1 else None)
+                    ),
+                    "ai_rubric_severity_1to1": (
+                        ((ai_1[g["id"]].get("severity_assessment") or {}).get("level")) if g["id"] in ai_1 else None
                     ),
                 }
             )

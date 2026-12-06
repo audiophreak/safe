@@ -255,12 +255,27 @@ def _fake_standards(user: str) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+#: Deterministic stub answers to the severity rubric (ADR-0047), keyed by the matching fake rule's severity.
+#: SIMULATED: they exercise SAFE's validation and scoring path and are never a severity assessment.
+_FAKE_RUBRIC: dict[str, dict[str, str]] = {
+    level: dict(part.split(":") for part in vec.split("/"))
+    for level, vec in {
+        "critical": "AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+        "high": "AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+        "medium": "AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+        "low": "AV:L/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+        "info": "AV:L/AC:L/AT:N/PR:L/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N",
+    }.items()
+}
+
+
 def _fake_challenge(user: str) -> dict[str, Any]:
     verdicts = []
     standards = _fake_standards(user)
     for m in re.finditer(r'"ref": "(F\d+)".*?"quote": "((?:[^"\\]|\\.)*)"', user):
         quote = json.loads(f'"{m.group(2)}"')
-        hit = any(p.search(quote) for p, *_ in FAKE_RULES)
+        rule = next((r for r in FAKE_RULES if r[0].search(quote)), None)
+        hit = rule is not None
         cands = standards.get(m.group(1), [])
         # deterministic stub: the top-ranked candidate, citing its first words (SIMULATED, never an assessment)
         mapping = (
@@ -284,10 +299,14 @@ def _fake_challenge(user: str) -> dict[str, Any]:
                 "verdict": "upheld" if hit else "insufficient_evidence",
                 "rationale": "fake provider: pattern re-check only",
                 "standards": mapping,
+                "severity": {
+                    "metrics": _FAKE_RUBRIC[rule[4] if rule is not None else "medium"],
+                    "rationale": "fake provider: deterministic stub keyed by the pattern rule; not an assessment",
+                },
             }
         )
     return {
-        "schema": "safe.ai.challenge.v2",
+        "schema": "safe.ai.challenge.v3",
         "verdicts": verdicts[:100],
         "untrusted_instructions_observed": [],
         "proposals": [],

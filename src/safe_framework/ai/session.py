@@ -64,6 +64,7 @@ from safe_framework.ai.providers import (
 from safe_framework.ai.schemas import (
     ChallengeResponse,
     ChallengeResponseV1,
+    ChallengeResponseV2,
     ManualResult,
     ReviewResponse,
     output_schema,
@@ -88,7 +89,7 @@ from safe_framework.fsutil import ensure_private_dir, read_contained, write_cont
 from safe_framework.policy.billing import verify_effective_model
 from safe_framework.redaction import redact, redact_text
 from safe_framework.schemas.common import canonical_json
-from safe_framework.standards import mapping
+from safe_framework.standards import cvss4, mapping
 from safe_framework.standards import store as std_store
 from safe_framework.standards.models import NormalizedCatalog
 from safe_framework.store import repo
@@ -643,6 +644,20 @@ def _mapping_catalogs(
     return (reqs[0] if reqs else None), cwe
 
 
+def cvss_tables(conn: sqlite3.Connection, engine: Engine) -> cvss4.CvssTables | None:
+    """The latest imported official FIRST CVSS v4.0 tables (never synthetic), or None (ADR-0047 severity rubric)."""
+    row = conn.execute(
+        "SELECT version FROM standards_catalogs WHERE catalog_id='first-cvss-v4-tables' AND synthetic=0"
+        " ORDER BY imported_at DESC LIMIT 1"
+    ).fetchone()
+    if row is None:
+        return None
+    with contextlib.suppress(SafeError):
+        cat = std_store.CatalogStore(engine.layout.state_dir).load(conn, "first-cvss-v4-tables", row["version"])
+        return cvss4.CvssTables.from_catalog_data(cat.data, source=f"{cat.catalog_id}@{cat.version}")
+    return None
+
+
 _INDEX: dict[str, mapping.RequirementIndex] = {}
 
 
@@ -862,7 +877,7 @@ def _commit_result(
             simulated=bool(row["simulated"]),
         )
     elif unit["phase"] == "challenge":
-        assert isinstance(response, (ChallengeResponse, ChallengeResponseV1))  # noqa: S101
+        assert isinstance(response, (ChallengeResponse, ChallengeResponseV2, ChallengeResponseV1))  # noqa: S101
         reviewers = {
             r["requested_model"]
             for r in conn.execute(
@@ -880,6 +895,7 @@ def _commit_result(
             allowed=built.allowed,
             standards=built.standards,
             requirements_catalog=_mapping_catalogs(pinned_catalogs(conn, engine, aid))[0],
+            cvss_tables=cvss_tables(conn, engine),
         )
     result = redact(response.model_dump(mode="json", by_alias=True))
     body = canonical_json(result)

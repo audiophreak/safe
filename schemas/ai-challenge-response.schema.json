@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "ChallengeVerdictV2": {
+    "ChallengeVerdictV3": {
       "additionalProperties": false,
       "properties": {
         "evidence": {
@@ -22,6 +22,9 @@
           "title": "Rationale",
           "type": "string"
         },
+        "severity": {
+          "$ref": "#/$defs/SeverityAnswer"
+        },
         "standards": {
           "$ref": "#/$defs/StandardsMapping"
         },
@@ -39,9 +42,10 @@
         "finding_ref",
         "verdict",
         "rationale",
-        "standards"
+        "standards",
+        "severity"
       ],
-      "title": "ChallengeVerdictV2",
+      "title": "ChallengeVerdictV3",
       "type": "object"
     },
     "EvidenceRef": {
@@ -184,6 +188,145 @@
       "title": "RequirementSelection",
       "type": "object"
     },
+    "RubricMetrics": {
+      "additionalProperties": false,
+      "description": "The eleven CVSS v4.0 base metric answers of SAFE's severity rubric (ADR-0047). SAFE builds and scores the\nvector; the model never gives a score.",
+      "properties": {
+        "AC": {
+          "enum": [
+            "L",
+            "H"
+          ],
+          "title": "Ac",
+          "type": "string"
+        },
+        "AT": {
+          "enum": [
+            "N",
+            "P"
+          ],
+          "title": "At",
+          "type": "string"
+        },
+        "AV": {
+          "enum": [
+            "N",
+            "A",
+            "L",
+            "P"
+          ],
+          "title": "Av",
+          "type": "string"
+        },
+        "PR": {
+          "enum": [
+            "N",
+            "L",
+            "H"
+          ],
+          "title": "Pr",
+          "type": "string"
+        },
+        "SA": {
+          "enum": [
+            "H",
+            "L",
+            "N"
+          ],
+          "title": "Sa",
+          "type": "string"
+        },
+        "SC": {
+          "enum": [
+            "H",
+            "L",
+            "N"
+          ],
+          "title": "Sc",
+          "type": "string"
+        },
+        "SI": {
+          "enum": [
+            "H",
+            "L",
+            "N"
+          ],
+          "title": "Si",
+          "type": "string"
+        },
+        "UI": {
+          "enum": [
+            "N",
+            "P",
+            "A"
+          ],
+          "title": "Ui",
+          "type": "string"
+        },
+        "VA": {
+          "enum": [
+            "H",
+            "L",
+            "N"
+          ],
+          "title": "Va",
+          "type": "string"
+        },
+        "VC": {
+          "enum": [
+            "H",
+            "L",
+            "N"
+          ],
+          "title": "Vc",
+          "type": "string"
+        },
+        "VI": {
+          "enum": [
+            "H",
+            "L",
+            "N"
+          ],
+          "title": "Vi",
+          "type": "string"
+        }
+      },
+      "required": [
+        "AV",
+        "AC",
+        "AT",
+        "PR",
+        "UI",
+        "VC",
+        "VI",
+        "VA",
+        "SC",
+        "SI",
+        "SA"
+      ],
+      "title": "RubricMetrics",
+      "type": "object"
+    },
+    "SeverityAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "$ref": "#/$defs/RubricMetrics"
+        },
+        "rationale": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metrics",
+        "rationale"
+      ],
+      "title": "SeverityAnswer",
+      "type": "object"
+    },
     "StandardsMapping": {
       "additionalProperties": false,
       "properties": {
@@ -222,7 +365,7 @@
   "$id": "https://schemas.safe-assessment-framework.invalid/v1/ai-challenge-response.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Prompt safe.challenge.v2 (ADR-0046): verdicts and the grounded standards mapping of each finding.",
+  "description": "Prompt safe.challenge.v3 (ADR-0047): verdicts, grounded standards mapping and the severity rubric answers.",
   "properties": {
     "proposals": {
       "items": {
@@ -233,7 +376,7 @@
       "type": "array"
     },
     "schema": {
-      "const": "safe.ai.challenge.v2",
+      "const": "safe.ai.challenge.v3",
       "title": "Schema",
       "type": "string"
     },
@@ -247,7 +390,7 @@
     },
     "verdicts": {
       "items": {
-        "$ref": "#/$defs/ChallengeVerdictV2"
+        "$ref": "#/$defs/ChallengeVerdictV3"
       },
       "maxItems": 100,
       "title": "Verdicts",

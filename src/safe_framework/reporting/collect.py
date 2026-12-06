@@ -109,7 +109,9 @@ def collect_findings(conn: sqlite3.Connection, assessment_id: str) -> list[dict[
                     "id": f["id"],
                     "session_id": s["id"],
                     "title": f["title"],
-                    "severity": f["proposed_severity"],
+                    "severity": f["severity"],
+                    # ADR-0047: where the severity came from; the reviewer's proposal is kept beside it
+                    "severity_basis": _severity_basis(f),
                     "confirmation_class": cls.value,
                     "raw_status": f["status"],
                     "validation_state": None,
@@ -256,3 +258,18 @@ def verification_totals(controls: dict[str, Any]) -> tuple[int, int]:
 
 def json_dumps(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _severity_basis(f: dict[str, Any]) -> dict[str, Any]:
+    """Severity provenance of an AI finding (ADR-0047): rubric level or reviewer proposal; never a CVSS score."""
+    a = f.get("severity_assessment") or {}
+    return {
+        "source": f["severity_source"],
+        "proposed": f["proposed_severity"],
+        "rubric": (
+            {k: a.get(k) for k in ("rubric", "valid", "vector", "score", "level", "model", "tables", "reason")}
+            if a
+            else None
+        ),
+        "note": "rubric vector is SAFE's internal severity derivation, not a CVSS score of the finding",
+    }

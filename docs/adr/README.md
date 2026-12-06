@@ -48,5 +48,6 @@
 | [ADR-0044](0044-included-api-credits.md) | Consuming subscription-included API credits without additional expenditure (billing class, verification, bounded authorization) | Accepted for M8 |
 | [ADR-0045](0045-provider-wire-schemas.md) | Provider wire schemas for structured output (canonical validation kept) and bounded pilot recovery | Accepted for M8 |
 | [ADR-0046](0046-standards-grounded-mapping.md) | Standards-grounded requirement mapping (pinned-catalog retrieval, cited selection, deterministic validation) and a cumulative included-credit ceiling | Accepted for M8 |
+| [ADR-0047](0047-contextual-severity-rubric.md) | Contextual severity rubric for AI findings: challenge answers CVSS v4.0 base metrics; SAFE builds and scores the vector; proposed, rubric and final severity kept apart | Accepted for M8 |
 
 Template: copy any ADR; sections Context, Decision, Consequences; status Proposed → Accepted → Superseded.

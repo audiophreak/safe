@@ -22,6 +22,11 @@ dynamic finding, never by changing an AI finding's status to "verified".
 There is no "verified vulnerability" status in M4 (the database refuses one): runtime
 confirmation needs M5 evidence rules. AI findings never carry CVSS scores (column constrained to
 NULL): SAFE computes CVSS only from publisher-supplied vectors.
+
+Severity (ADR-0047): the reviewer's ``proposed_severity`` is kept unchanged. The challenge (prompt v3) answers SAFE's
+severity rubric; :mod:`safe_framework.ai.severity` validates the answers, builds and scores the vector with the pinned
+FIRST tables and stores the assessment in the challenge record. The finding's ``severity`` is the rubric level when
+that assessment is valid, otherwise the proposal; ``severity_source`` says which. Severity never changes a status.
 """
 
 from __future__ import annotations
@@ -31,10 +36,12 @@ import json
 import sqlite3
 from typing import Any
 
+from safe_framework.ai import severity as rubric
 from safe_framework.ai.context import Chunk
 from safe_framework.ai.schemas import (
     ChallengeResponse,
     ChallengeResponseV1,
+    ChallengeResponseV2,
     EvidenceRef,
     ProposedFinding,
     ReviewResponse,
@@ -42,7 +49,7 @@ from safe_framework.ai.schemas import (
 from safe_framework.redaction import redact_text
 from safe_framework.scanners.findings import validate_cwes
 from safe_framework.schemas.common import canonical_json
-from safe_framework.standards import mapping
+from safe_framework.standards import cvss4, mapping
 from safe_framework.standards.mapping import (
     MAPPED,
     NOT_APPLICABLE,
@@ -235,11 +242,12 @@ def persist_challenge(
     unit_key: str,
     model: str,
     reviewer_models: set[str],
-    response: ChallengeResponse | ChallengeResponseV1,
+    response: ChallengeResponse | ChallengeResponseV2 | ChallengeResponseV1,
     refs: dict[str, str],
     allowed: dict[str, Chunk],
     standards: dict[str, list[dict[str, Any]]] | None = None,
     requirements_catalog: NormalizedCatalog | None = None,
+    cvss_tables: cvss4.CvssTables | None = None,
 ) -> dict[str, int]:
     stats = {"upheld": 0, "disputed": 0, "insufficient_evidence": 0, "ignored": 0}
     mapped_stats = {f"mapping_{k}": 0 for k in (MAPPED, NOT_APPLICABLE, UNRESOLVED, UNSUPPORTED)}
@@ -273,6 +281,18 @@ def persist_challenge(
             if v.verdict == "disputed" and corroborated
             else None,
         }
+        sev = getattr(v, "severity", None)
+        if sev is not None:
+            assessment = rubric.assess(
+                sev.metrics.model_dump(),
+                rationale=redact_text(sev.rationale, max_len=4000),
+                model=model,
+                unit_key=unit_key,
+                tables=cvss_tables,
+            )
+            challenge["severity"] = assessment
+            key = "severity_rubric_valid" if assessment["valid"] else "severity_rubric_invalid"
+            stats[key] = stats.get(key, 0) + 1
         requirements = json.loads(row["requirements_json"])
         sm = getattr(v, "standards", None)
         if sm is not None:
@@ -309,6 +329,9 @@ def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str
         "SELECT * FROM ai_findings WHERE session_id=? ORDER BY status, path, start_line, fingerprint", (session_id,)
     ):
         obs = json.loads(r["observations_json"])
+        challenge = json.loads(r["challenge_json"]) if r["challenge_json"] else None
+        assessment = (challenge or {}).get("severity")
+        severity, severity_source = rubric.final_severity(r["proposed_severity"], assessment)
         out.append(
             {
                 "id": r["stable_id"],
@@ -316,7 +339,10 @@ def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str
                 "title": r["title"],
                 "category": r["category"],
                 "description": obs[0]["description"] if obs else "",
+                "severity": severity,
+                "severity_source": severity_source,
                 "proposed_severity": r["proposed_severity"],
+                "severity_assessment": assessment,
                 "confidence": r["confidence"],
                 "path": r["path"],
                 "start_line": r["start_line"],
@@ -328,11 +354,9 @@ def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str
                 "evidence": json.loads(r["evidence_json"]),
                 "corroborated_by": json.loads(r["corroborated_by_json"]),
                 "conflicts_with": json.loads(r["conflicts_json"]),
-                "challenge": json.loads(r["challenge_json"]) if r["challenge_json"] else None,
+                "challenge": challenge,
                 "evidence_basis": {
-                    "model_corroboration": (
-                        [json.loads(r["challenge_json"])["verdict"]] if r["challenge_json"] else []
-                    ),
+                    "model_corroboration": [challenge["verdict"]] if challenge else [],
                     "source_evidence": json.loads(r["corroborated_by_json"]),
                     "runtime_evidence": json.loads(r["runtime_evidence_json"]),
                 },

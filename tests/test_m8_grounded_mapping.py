@@ -413,12 +413,13 @@ def test_summary_reports_every_registered_measure_with_denominators() -> None:
     assert _grounded_summary([{"id": "x", **_grounded_fields(item, None, _f(None))}]) == {}  # Stage C groups: none
 
 
-def test_challenge_prompt_v2_names_no_requirement_or_weakness() -> None:
-    from safe_framework.ai.prompts import PROMPTS
+def test_challenge_prompts_v2_and_v3_name_no_requirement_or_weakness() -> None:
+    from safe_framework.ai.prompts import PROMPT_HISTORY, PROMPTS
 
-    text = PROMPTS["challenge"].text
-    assert PROMPTS["challenge"].ref == "safe.challenge.v2"
-    assert not re.search(r"V\d+\.\d+\.\d+|CWE-\d|ASVS", text)  # generic: any pinned requirements catalog
+    assert PROMPTS["challenge"].ref == "safe.challenge.v3"  # v3 keeps the grounded mapping and adds the rubric
+    for ref in ("safe.challenge.v2", "safe.challenge.v3"):
+        text = PROMPT_HISTORY[ref].text
+        assert not re.search(r"V\d+\.\d+\.\d+|CWE-\d|ASVS", text)  # generic: any pinned requirements catalog
 
 
 def test_mapping_module_is_standard_agnostic() -> None:

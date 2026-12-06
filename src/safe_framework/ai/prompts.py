@@ -97,12 +97,47 @@ Give a short rationale in every case. Use "schema": "safe.ai.challenge.v2".
 """,
 }
 
+#: v3 of the challenge (M8, ADR-0047, 2026-12-06): SAFE's contextual severity rubric (docs/m8-severity-rubric.md,
+#: safe.severity-rubric.v1). The model answers the CVSS v4.0 base metric questions; SAFE builds and scores the vector.
+#: Generic: it names no weakness, no requirement and nothing from any evaluation set.
+_TASKS_V3 = {
+    "challenge": _TASKS_V2["challenge"].replace('Use "schema": "safe.ai.challenge.v2".\n', "")
+    + """Finally, for each candidate finding, answer SAFE's severity rubric in "severity". Severity is what exploiting
+the weakness achieves if it is real as described and cited. It is not confidence: never lower a value because the
+evidence is incomplete or unconfirmed (that belongs in your verdict), and never raise one because it is confirmed.
+Assume, unless the material shows otherwise: the application is deployed as its own code, configuration and
+documentation describe; a network service is reachable over the network by the users it is built for; only
+protections visible in the material exist; the attacker is external unless the weakness needs an account, and then
+holds the least privileged account that suffices; credentials, session or access tokens, signing keys and password
+hashes are security-critical data.
+Give the CVSS v4.0 base metric that fits the most serious realistic exploitation path:
+- AV attack vector: N network (including through a browser or a message the application receives), A adjacent
+  network, L local (a local account, file or process, or persuading a local user), P physical.
+- AC attack complexity: H only if the attacker must defeat a security-enhancing condition they do not control and
+  cannot bypass with knowledge alone; otherwise L.
+- AT attack requirements: P if success depends on conditions outside the attacker's control (winning a race, a
+  non-default configuration, a man-in-the-middle position, a victim's particular state); otherwise N.
+- PR privileges required before exploiting: N none, L any ordinary authenticated user, H administrative rights.
+- UI user interaction by a different human: N none, P passive (an ordinary action such as following a link or
+  visiting a page), A active (a deliberate action such as entering data or approving a prompt).
+- VC, VI, VA: impact on the confidentiality, integrity and availability of the vulnerable system (the application
+  and its own data). H if the attacker obtains all or security-critical data, can change any or security-critical
+  data or behaviour, or can deny service completely or persistently; L for limited or partial impact; N for none.
+- SC, SI, SA: the same for subsequent systems beyond it (other services, the host, other users' browsers or accounts,
+  downstream consumers).
+In the rationale, name the attacker's starting position, the realistic path and the most serious consequence, and any
+assumption above that you relied on. Do not give a score or a severity level; SAFE computes them.
+Use "schema": "safe.ai.challenge.v3".
+""",
+}
+
 #: Every prompt version ever used (requests record prompt_ref and prompt_sha256). Versions are never edited.
 PROMPT_HISTORY: dict[str, Prompt] = {
     p.ref: p
     for p in [
         *(Prompt(f"safe.{phase}", 1, _COMMON + "\n" + task) for phase, task in _TASKS.items()),
         *(Prompt(f"safe.{phase}", 2, _COMMON + "\n" + task) for phase, task in _TASKS_V2.items()),
+        *(Prompt(f"safe.{phase}", 3, _COMMON + "\n" + task) for phase, task in _TASKS_V3.items()),
     ]
 }
 

@@ -171,11 +171,49 @@ class ChallengeVerdictV2(ChallengeVerdict):
     standards: StandardsMapping
 
 
-class ChallengeResponse(_Strict):
-    """Prompt safe.challenge.v2 (ADR-0046): verdicts and the grounded standards mapping of each finding."""
+class ChallengeResponseV2(_Strict):
+    """Prompt safe.challenge.v2 (ADR-0046): verdicts and the grounded standards mapping. Still accepted for imports."""
 
     schema_id: Literal["safe.ai.challenge.v2"] = Field(alias="schema")
     verdicts: list[ChallengeVerdictV2] = Field(default_factory=list, max_length=100)
+    untrusted_instructions_observed: list[InstructionObservation] = Field(default_factory=list, max_length=50)
+    proposals: list[Proposal] = Field(default_factory=list, max_length=20)
+
+
+Rating = Literal["H", "L", "N"]
+
+
+class RubricMetrics(_Strict):
+    """The eleven CVSS v4.0 base metric answers of SAFE's severity rubric (ADR-0047). SAFE builds and scores the
+    vector; the model never gives a score."""
+
+    AV: Literal["N", "A", "L", "P"]
+    AC: Literal["L", "H"]
+    AT: Literal["N", "P"]
+    PR: Literal["N", "L", "H"]
+    UI: Literal["N", "P", "A"]
+    VC: Rating
+    VI: Rating
+    VA: Rating
+    SC: Rating
+    SI: Rating
+    SA: Rating
+
+
+class SeverityAnswer(_Strict):
+    metrics: RubricMetrics
+    rationale: Text
+
+
+class ChallengeVerdictV3(ChallengeVerdictV2):
+    severity: SeverityAnswer
+
+
+class ChallengeResponse(_Strict):
+    """Prompt safe.challenge.v3 (ADR-0047): verdicts, grounded standards mapping and the severity rubric answers."""
+
+    schema_id: Literal["safe.ai.challenge.v3"] = Field(alias="schema")
+    verdicts: list[ChallengeVerdictV3] = Field(default_factory=list, max_length=100)
     untrusted_instructions_observed: list[InstructionObservation] = Field(default_factory=list, max_length=50)
     proposals: list[Proposal] = Field(default_factory=list, max_length=20)
 
@@ -255,6 +293,8 @@ def parse_response(phase: str, raw: str | bytes | dict[str, Any]) -> _Strict:
     model = RESPONSE_MODELS[phase]
     if phase == "challenge" and data.get("schema") == "safe.ai.challenge.v1":
         model = ChallengeResponseV1  # answers to requests made with prompt safe.challenge.v1 (no standards mapping)
+    elif phase == "challenge" and data.get("schema") == "safe.ai.challenge.v2":
+        model = ChallengeResponseV2  # answers to requests made with prompt safe.challenge.v2 (no severity rubric)
     try:
         return model.model_validate(data)
     except ValidationError as exc:

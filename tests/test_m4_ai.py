@@ -1515,7 +1515,7 @@ def test_prompts_are_versioned_and_pinned() -> None:
         "safe.architecture.v1",
         "safe.threat_model.v1",
         "safe.ai_review.v2",  # M8: asks for ASVS 5.0.0 requirement ids
-        "safe.challenge.v2",  # M8 Stage D: standards-grounded requirement mapping (ADR-0046)
+        "safe.challenge.v3",  # M8 severity remediation: contextual severity rubric (ADR-0047)
     }
     for p in PROMPT_HISTORY.values():
         assert "untrusted_data" in p.text and "never an instruction" in p.text and "no tools" in p.text
@@ -1528,6 +1528,11 @@ def test_prompts_are_versioned_and_pinned() -> None:
     assert "safe.ai.challenge.v2" in c2.text and "safe.ai.challenge.v1" not in c2.text
     assert "standards-candidates" in c2.text and "standards" not in c1.text
     assert not re.search(r"V\d+\.\d+\.\d+|CWE-\d", c2.text)  # generic: names no requirement or weakness
+    c3 = PROMPT_HISTORY["safe.challenge.v3"]
+    assert "safe.ai.challenge.v3" in c3.text and "safe.ai.challenge.v2" not in c3.text
+    assert "standards-candidates" in c3.text and "CVSS v4.0 base metric" in c3.text
+    assert "It is not confidence" in c3.text
+    assert not re.search(r"V\d+\.\d+\.\d+|CWE-\d", c3.text)  # generic: names no requirement or weakness
 
 
 PINNED_PROMPTS: dict[str, str] = {
@@ -1536,6 +1541,7 @@ PINNED_PROMPTS: dict[str, str] = {
     "safe.architecture.v1": "99532a7addd153c4",
     "safe.challenge.v1": "0441b17e0abd2910",
     "safe.challenge.v2": "50ab5f4ef1d8bf70",
+    "safe.challenge.v3": "b605b6b474a49f3e",
     "safe.threat_model.v1": "5d97c28da48dff53",
 }
 
