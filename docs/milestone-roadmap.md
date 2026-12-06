@@ -144,6 +144,8 @@ flowchart LR
   (`uv tool install`, release wheel with console assets); public-release validation over
   history and artifacts; release workflow with SBOM and provenance; owner authorization to publish.
 - **Acceptance:** AC-M9-01…06.
+- **Status (2026-12-06):** release candidate `1659913` validated; publication awaits the owner's authorization
+  (docs/m9-release-readiness.md).
 
 ## M10 — Claude Status operational assessment
 

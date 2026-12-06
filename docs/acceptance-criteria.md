@@ -186,14 +186,14 @@ the model and native-runtime criteria need owner decisions (docs/m8-owner-decisi
 
 ## M9
 
-| ID | Criterion |
-|---|---|
-| AC-M9-01 | Manual builds with Zensical without warnings; all chapters present |
-| AC-M9-02 | Fresh-machine install (clean macOS user account) → `safe doctor` → Quick assessment of a fixture succeeds following only the manual |
-| AC-M9-03 | Public-release check passes on history and release artifacts |
-| AC-M9-04 | Release workflow produces wheel, SHA256SUMS, CycloneDX SBOM and verified provenance attestation |
-| AC-M9-05 | Upgrade from a pre-release DB and uninstall procedures tested |
-| AC-M9-06 | Owner authorization to publish recorded |
+| ID | Criterion | Status |
+|---|---|---|
+| AC-M9-01 | Manual builds with Zensical without warnings; all chapters present | **Met (RC `1659913`):** `zensical build --strict` exit 0 locally and in hosted CI; every roadmap chapter present and in the navigation; generated CLI/configuration references match the code; every documented `safe` command resolves (`tests/test_m9_manual.py`) |
+| AC-M9-02 | Fresh-machine install (clean macOS user account) → `safe doctor` → Quick assessment of a fixture succeeds following only the manual | **Met with a qualification:** the RC wheel installed with `uv tool install` into a new, empty temporary home with a minimal environment on the development Mac; doctor, init, self-test, scanner installation, a catalog import, a quick static assessment of a synthetic fixture, results, the service and uninstall followed only the manual. Not run in a separate macOS user account (docs/m9-release-readiness.md) |
+| AC-M9-03 | Public-release check passes on history and release artifacts | **Met:** `public_release_check.py` passes on tree, compiled constants, full history, commit metadata and the built artifacts (v6 validation and release dry run on the RC; hosted release rehearsal) |
+| AC-M9-04 | Release workflow produces wheel, SHA256SUMS, CycloneDX SBOM and verified provenance attestation | **Met for the build, SBOM and checksums; attestation verification pending the tag.** The release workflow builds the wheel, sdist, `SHA256SUMS`, CycloneDX SBOM and an unsigned local provenance record (hosted rehearsal on the RC). Signed provenance and SBOM attestations are created and verified only on a `v*` tag push, which requires AC-M9-06 |
+| AC-M9-05 | Upgrade from a pre-release DB and uninstall procedures tested | **Met:** upgrade from the pre-release database (`bf529ba` build) with automatic backup, verify, self-test and rollback (release dry run on the RC); uninstall per the manual with no command, data, process or launch agent left (install check) |
+| AC-M9-06 | Owner authorization to publish recorded | **Pending:** the owner's publication authorization |
 
 ## M10–M12
 
