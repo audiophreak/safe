@@ -32,7 +32,7 @@ Everything stays on your Mac. Nothing is uploaded, no administrator rights are n
 gh release download v1.0.0 --repo audiophreak/safe
 shasum -a 256 -c SHA256SUMS
 gh attestation verify safe_assessment_framework-1.0.0-py3-none-any.whl --repo audiophreak/safe
-uv tool install ./safe_assessment_framework-1.0.0-py3-none-any.whl
+uv tool install --python 3.14 ./safe_assessment_framework-1.0.0-py3-none-any.whl
 
 safe doctor && safe init
 safe tools install gitleaks osv-scanner osv-db syft shellcheck semgrep semgrep-rules bandit cyclonedx-schema sarif-schema

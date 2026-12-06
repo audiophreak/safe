@@ -23,7 +23,7 @@ paths).
 
 AI assessment sessions: providers, disclosure, ledger.
 
-Subcommands: `approve`, `export`, `findings`, `import`, `ledger`, `list`, `manifest`, `policy`, `providers`, `resume`, `run`, `start`, `status`, `stop`.
+Subcommands: `approve`, `billing`, `export`, `findings`, `import`, `ledger`, `list`, `manifest`, `policy`, `providers`, `resume`, `run`, `start`, `status`, `stop`.
 
 ### `safe ai approve`
 
@@ -34,6 +34,44 @@ Approve the disclosure manifest (binds approval to its exact hash).
 | `SESSION` | argument, required |  |
 | `--manifest-sha256` | option, required | Hash shown by `safe ai manifest`. |
 | `--json` | flag | Machine-readable JSON output on stdout. |
+
+### `safe ai billing`
+
+Owner-only provider billing authorization: show, authorize included credits, revoke.
+
+Subcommands: `authorize-included`, `revoke`, `show`.
+
+### `safe ai billing authorize-included`
+
+Record an included-credit authorization for one manifest. Interactive: you confirm, at this terminal, that the Console shows a purchased balance of 0, auto-reload off and no invoiced billing, then type the phrase shown.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `--session` | option, required | AI session whose disclosure manifest is authorized. |
+| `--workspace` | option, required | Console workspace of the API key. |
+| `--balance` | option, required | Included-credit balance shown in the Console, USD. |
+| `--expires` | option, required | Included-credit expiry (YYYY-MM-DD). |
+| `--ceiling` | option, required | SAFE's consumption ceiling, USD. |
+| `--spend-limit` | option | Workspace monthly spend limit, USD (if set). |
+| `--json` | flag |  |
+
+### `safe ai billing revoke`
+
+Withdraw the provider's inference and consumption authorization and disable it (no confirmation needed: revoking only reduces what SAFE may do). The billing facts stay recorded for the history.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `PROVIDER` | argument, required | claude_code or anthropic_api. |
+| `--note` | option | Reason, recorded in the audit. |
+| `--json` | flag |  |
+
+### `safe ai billing show`
+
+Recorded billing facts and the current authorization state per provider (no request is made).
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `--json` | flag |  |
 
 ### `safe ai export`
 
@@ -831,7 +869,7 @@ Stop an assessment: no further work is dispatched; owned workers end gracefully,
 
 Register and manage authorized target repositories.
 
-Subcommands: `add`, `list`, `remove`, `show`.
+Subcommands: `add`, `ai-permission`, `list`, `remove`, `show`.
 
 ### `safe target add`
 
@@ -846,6 +884,16 @@ Register an authorized target (read-only use: SAFE snapshots it before any analy
 | `--kind` | option, default `source_repository` | source_repository \| git_revision \| artifact \| container_image. |
 | `--ref` | option | git_revision: tag, branch or commit to pin. |
 | `--image-ref` | option | container_image: tag inside the OCI image layout. |
+| `--json` | flag | Machine-readable JSON output on stdout. |
+
+### `safe target ai-permission`
+
+Owner decision: whether AI providers other than the offline fake may see this target's content. Allowing it asks you to type the target name; the disclosure policy (`safe ai policy set`) still applies on top.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `REF` | argument, required | Target name or ID. |
+| `--allow` / `--deny` | flag | Permit or withdraw AI providers' view of the target. |
 | `--json` | flag | Machine-readable JSON output on stdout. |
 
 ### `safe target list`

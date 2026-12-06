@@ -172,7 +172,9 @@ def main() -> int:
     result("system_python3", box.run(["/usr/bin/python3", "--version"], check=False).stdout.strip() or "absent")
 
     step("1. install the command (manual: Installation, step 2)")
-    box.run(["uv", "tool", "install", str(wheel)], timeout=900)
+    # The documented command pins the interpreter (M11 G-25): an older Python stays first on PATH here
+    # (/usr/bin/python3), so a check without the pin would not prove the documented behaviour.
+    box.run(["uv", "tool", "install", "--python", "3.14", str(wheel)], timeout=900)
     v = box.safe("--version")
     result("installed_version", v.stdout.strip())
     result(

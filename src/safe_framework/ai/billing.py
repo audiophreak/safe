@@ -264,6 +264,59 @@ def _authorize_included(
     )
 
 
+def authorization_status(conn: sqlite3.Connection, ai: AIConfig, provider: str) -> dict[str, Any]:
+    """What SAFE would decide about a request to ``provider`` right now, without a request (M11 G-22).
+
+    States: ``not_applicable`` (fake/manual: SAFE never spends), ``disabled``, ``not_authorized`` (with the reason),
+    ``authorized_included`` / ``authorized_metered`` (with the remaining SAFE-estimated amount) and ``exhausted``.
+    It mirrors :func:`authorize_request` but never replaces it: every request is still checked on its own."""
+    zero = Decimal(0)
+    bc = billing_class(ai, provider)
+    base: dict[str, Any] = {"provider": provider, "billing_class": bc}
+    if provider in ("fake", "manual"):
+        return {**base, "state": "not_applicable", "detail": "SAFE initiates no billable inference with this provider"}
+    if provider not in ai.enabled_providers:
+        return {**base, "state": "disabled", "detail": "not in ai.enabled_providers"}
+    rec = ai.billing.get(provider)
+    if rec is None or not rec.inference_authorized:
+        return {**base, "state": "not_authorized", "detail": "no owner inference authorization is recorded"}
+    if bc not in METERED_CLASSES:
+        return {**base, "state": "not_authorized", "detail": f"billing attribution cannot be established ({bc})"}
+    if bc == "included_credits":
+        probe = _authorize_included(
+            conn,
+            ai,
+            rec,
+            zero,
+            lambda reason, **_: Authorization(False, reason, bc, True, zero, None),
+        )
+        ic = rec.included_credits
+        if ic is None or not probe.allowed:
+            return {**base, "state": "not_authorized", "detail": probe.reason if not probe.allowed else "no record"}
+        remaining = probe.remaining_usd or zero
+        return {
+            **base,
+            "state": "authorized_included" if remaining > 0 else "exhausted",
+            "detail": f"ceiling USD {ic.consumption_ceiling_usd}, SAFE-estimated remaining USD {remaining}",
+            "ceiling_usd": str(ic.consumption_ceiling_usd),
+            "remaining_usd": str(remaining),
+            "manifest_sha256": ic.manifest_sha256,
+            "authorized_at": ic.consumption_authorized_at,
+            "verified_at": ic.verified_at,
+        }
+    s = spent(conn, assessment_id="")
+    b = ai.budget
+    remaining = min(b.metered_authorization_usd - s["all_time"], b.monthly_usd - s["month"])
+    if rec.spend_limit_usd is not None:
+        remaining = min(remaining, rec.spend_limit_usd - s["all_time"])
+    return {
+        **base,
+        "state": "authorized_metered" if remaining > 0 else "exhausted",
+        "detail": f"SAFE-estimated remaining metered authorization USD {max(remaining, zero)}",
+        "remaining_usd": str(max(remaining, zero)),
+    }
+
+
 def ledger_summary(conn: sqlite3.Connection, *, session_id: str | None = None) -> dict[str, Any]:
     where, params = ("session_id=?", (session_id,)) if session_id else ("1=1", ())
     sql = f"SELECT * FROM ai_requests WHERE {where} ORDER BY created_at, id"  # noqa: S608 - fixed fragments

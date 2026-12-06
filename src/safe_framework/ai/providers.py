@@ -865,7 +865,8 @@ class AnthropicApiProvider(Provider):
             "api_key_env": self.env_name,
             "api_key_location": where,
             "api_key_present": key,
-            "reason": "ready"
+            # availability only: whether SAFE may send anything is decided by the billing authorization (M11 G-22)
+            "reason": "SDK installed and API key present (authorization is separate)"
             if sdk and key
             else (
                 "official anthropic SDK is not installed (optional extra `api`)"

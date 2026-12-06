@@ -37,6 +37,7 @@ from safe_framework.engine.controller import Engine
 from safe_framework.errors import NotFound, SafeError, ValidationFailed
 from safe_framework.fsutil import read_contained
 from safe_framework.redaction import redact, redact_text
+from safe_framework.reporting.collect import collect_findings
 from safe_framework.scanners.findings import findings_document
 from safe_framework.scanners.toolchain import inventory
 from safe_framework.store import repo
@@ -261,6 +262,13 @@ def _unified(engine: Engine, assessment_id: str) -> dict[str, Any]:
         ).fetchall()
         out: list[dict[str, Any]] = []
         simulated_run = a["mode"] == "simulated"
+        # M11 G-33: the same evidence class and finding category the reports show (one canonical derivation)
+        classes = {c["ref"]: c for c in collect_findings(conn, assessment_id)}
+
+        def cls(ref: str) -> dict[str, Any]:
+            c = classes.get(ref, {})
+            return {"confirmation_class": c.get("confirmation_class"), "category": c.get("category")}
+
         for f in doc["findings"]:
             out.append(
                 {
@@ -279,6 +287,7 @@ def _unified(engine: Engine, assessment_id: str) -> dict[str, Any]:
                     "basis": {"source_evidence": [o["tool_rule"] for o in f["observations"]]},
                     "simulated": simulated_run,
                     "production_applicability": None,
+                    **cls(f"static:{f['fingerprint']}"),
                 }
             )
         for s in ai_rows:
@@ -303,6 +312,7 @@ def _unified(engine: Engine, assessment_id: str) -> dict[str, Any]:
                         "basis": f["evidence_basis"],
                         "simulated": bool(f.get("simulated", False)),
                         "production_applicability": None,
+                        **cls(f"ai:{f['id']}"),
                     }
                 )
         for s in dyn_rows:
@@ -325,6 +335,7 @@ def _unified(engine: Engine, assessment_id: str) -> dict[str, Any]:
                         "basis": {"runtime_evidence": f["evidence"], "validation_state": f["validation_state"]},
                         "simulated": False,
                         "production_applicability": f["production_applicability"],
+                        **cls(f"runtime:{f['id']}"),
                     }
                 )
         return {

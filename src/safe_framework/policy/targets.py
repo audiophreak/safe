@@ -262,6 +262,15 @@ def list_targets(conn: sqlite3.Connection) -> list[Target]:
     return [Target.from_row(r) for r in conn.execute("SELECT * FROM targets WHERE status='active' ORDER BY name")]
 
 
+def set_ai_permission(conn: sqlite3.Connection, ref: str, allowed: bool) -> tuple[Target, bool]:
+    """Change whether AI providers other than the offline fake may see the target (M11 G-24). The caller holds the
+    write transaction and records the owner audit entry; returns the target and the previous value. Withdrawing the
+    permission takes effect before the next AI request (checked per request), never retroactively."""
+    t = get_target(conn, ref)
+    conn.execute("UPDATE targets SET ai_allowed=? WHERE id=?", (1 if allowed else 0, t.id))
+    return t, bool(t.ai_allowed)
+
+
 def remove_target(conn: sqlite3.Connection, ref: str) -> Target:
     """Soft-remove: the record is kept for history; the repository itself is never touched."""
     t = get_target(conn, ref)

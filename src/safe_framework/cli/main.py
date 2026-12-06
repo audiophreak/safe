@@ -21,7 +21,14 @@ import typer
 from safe_framework.cli.common import CTX, FINAL, JsonOpt, engine, handle, out
 from safe_framework.engine import controller
 from safe_framework.engine.states import AssessmentState
-from safe_framework.errors import ExitCode, NotFound, PrerequisiteMissing, SafeError, ValidationFailed
+from safe_framework.errors import (
+    AuthorizationDenied,
+    ExitCode,
+    NotFound,
+    PrerequisiteMissing,
+    SafeError,
+    ValidationFailed,
+)
 from safe_framework.redaction import redact_text
 from safe_framework.standards.store import CatalogSelection
 from safe_framework.version import __version__, version_info
@@ -179,6 +186,50 @@ def target_show(ref: Annotated[str, typer.Argument(help="Target name or ID.")], 
         out(get_target(conn, ref).public_dict(), as_json)
     finally:
         conn.close()
+
+
+@target_app.command("ai-permission")
+@handle
+def target_ai_permission(
+    ref: Annotated[str, typer.Argument(help="Target name or ID.")],
+    allow: Annotated[
+        bool | None, typer.Option("--allow/--deny", help="Permit or withdraw AI providers' view of the target.")
+    ] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Owner decision: whether AI providers other than the offline fake may see this target's content. Allowing it
+    asks you to type the target name; the disclosure policy (`safe ai policy set`) still applies on top."""
+    from safe_framework.governance import store as gov
+    from safe_framework.policy.targets import get_target, set_ai_permission
+    from safe_framework.store.db import write_tx
+    from safe_framework.store.repo import append_event
+
+    if allow is None:
+        raise ValidationFailed("choose --allow or --deny")
+    eng = engine()
+    conn = eng.conn()
+    try:
+        name = get_target(conn, ref).name
+        if allow:
+            typed = typer.prompt(
+                f"Allowing AI providers to see {name!r} is your disclosure decision. Type the target name to confirm",
+                default="",
+                show_default=False,
+            )
+            if typed.strip() != name:
+                raise AuthorizationDenied("the target name did not match; nothing was changed")
+        with write_tx(conn):
+            t, before = set_ai_permission(conn, ref, allow)
+            payload = {"ai_allowed": allow, "previous": before}
+            append_event(conn, None, "security", {"action": "target_ai_permission", "target_id": t.id, **payload})
+            gov.append_audit(conn, gov.OwnerActor("cli"), "target.ai_permission", t.id, payload, target_id=t.id)
+    finally:
+        conn.close()
+    out(
+        {"target": t.id, "name": t.name, "ai_allowed": allow, "previous": before},
+        as_json,
+        lambda d: typer.echo(f"{d['name']}: AI permission {'granted' if d['ai_allowed'] else 'withdrawn'}"),
+    )
 
 
 @target_app.command("remove")

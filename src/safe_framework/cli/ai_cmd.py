@@ -18,6 +18,7 @@ from safe_framework.ai import session as ai_session
 from safe_framework.ai.disclosure import TargetAIPolicy, get_policy, set_policy
 from safe_framework.ai.findings import list_ai_findings
 from safe_framework.ai.providers import build_provider
+from safe_framework.cli.billing_cmd import billing_app
 from safe_framework.cli.common import engine, handle, out
 from safe_framework.errors import ValidationFailed
 from safe_framework.policy.targets import get_target
@@ -25,6 +26,7 @@ from safe_framework.policy.targets import get_target
 ai_app = typer.Typer(no_args_is_help=True, help="AI assessment sessions: providers, disclosure, ledger.")
 policy_app = typer.Typer(no_args_is_help=True, help="Per-target AI disclosure policy.")
 ai_app.add_typer(policy_app, name="policy")
+ai_app.add_typer(billing_app, name="billing")
 JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output on stdout.")]
 RouteOpt = Annotated[
     list[str] | None,
@@ -111,19 +113,24 @@ def providers(as_json: JsonOpt = False) -> None:
     eng = engine()
     ai = eng.config.ai
     rows = []
-    for pid in ("fake", "manual", "claude_code", "anthropic_api"):
-        st = build_provider(pid, ai, workdir=eng.layout.run_dir).status()
-        rec = ai.billing.get(pid)
-        rows.append(
-            {
-                **st,
-                "enabled": pid in ai.enabled_providers,
-                "billing_class": billing.billing_class(ai, pid),
-                "inference_authorized": bool(rec and rec.inference_authorized)
-                if pid in billing.SAFE_INITIATED
-                else None,
-            }
-        )
+    conn = eng.conn()
+    try:
+        for pid in ("fake", "manual", "claude_code", "anthropic_api"):
+            st = build_provider(pid, ai, workdir=eng.layout.run_dir).status()
+            rec = ai.billing.get(pid)
+            rows.append(
+                {
+                    **st,
+                    "enabled": pid in ai.enabled_providers,
+                    "billing_class": billing.billing_class(ai, pid),
+                    "inference_authorized": bool(rec and rec.inference_authorized)
+                    if pid in billing.SAFE_INITIATED
+                    else None,
+                    "billing_state": billing.authorization_status(conn, ai, pid),
+                }
+            )
+    finally:
+        conn.close()
     data = {
         "providers": rows,
         "routes": {k: v.model_dump() for k, v in ai.routes.items()},
@@ -133,9 +140,10 @@ def providers(as_json: JsonOpt = False) -> None:
 
     def human(d: dict[str, Any]) -> None:
         for p in d["providers"]:
+            auth = p["billing_state"]
             typer.echo(
                 f"{p['provider']:14} enabled={p['enabled']!s:5} available={p['available']!s:5} "
-                f"billing={p['billing_class']:13} {p['reason']}"
+                f"billing={p['billing_class']:13} billing_state={auth['state']} ({auth['detail']}); {p['reason']}"
             )
         for role, r in d["routes"].items():
             typer.echo(f"route {role:18} {r['provider']}:{r['model']}:{r['effort']}")

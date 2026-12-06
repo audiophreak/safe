@@ -52,8 +52,11 @@ def _home_patterns() -> list[tuple[re.Pattern[str], str]]:
     home = os.path.expanduser("~")
     if home and home not in ("/", "~"):
         pats.append((re.compile(re.escape(home) + r"(?=/|\b|$)"), "~"))
-    # Any other user's home directory is replaced by a placeholder.
-    pats.append((re.compile(r"(?:/Users|/home)/[A-Za-z0-9._-]+"), "/Users/<user>"))
+    # Any other user's home directory is replaced by a placeholder. Only a path that *starts* with /Users or /home
+    # is a home directory; a later path component named ``home`` is not (M11 G-26: the tools directory was shown
+    # mangled).
+    pats.append((re.compile(r"(?:(?<![^\s\"'`=:,;(\[{<>|])|(?<=file://))/Users/[A-Za-z0-9._-]+"), "/Users/<user>"))
+    pats.append((re.compile(r"(?:(?<![^\s\"'`=:,;(\[{<>|])|(?<=file://))/home/[A-Za-z0-9._-]+"), "/home/<user>"))
     return pats
 
 

@@ -16,7 +16,7 @@ automatic backup of the old one.
 4. **Install it over the old version:**
 
    ```bash
-   uv tool install --force ./safe_assessment_framework-<version>-py3-none-any.whl
+   uv tool install --force --python 3.14 ./safe_assessment_framework-<version>-py3-none-any.whl
    safe --version
    ```
 
@@ -44,7 +44,7 @@ rollback, is rehearsed by every release build (`tools/release_dryrun.py`).
 An older SAFE refuses a database migrated by a newer one; it never guesses. To roll back:
 
 1. Stop SAFE: `safe console stop --stop-assessments`.
-2. Reinstall the older wheel: `uv tool install --force ./safe_assessment_framework-<old>-py3-none-any.whl`.
+2. Reinstall the older wheel: `uv tool install --force --python 3.14 ./safe_assessment_framework-<old>-py3-none-any.whl`.
 3. In the state directory, set the migrated database aside, together with its `state.db-wal` and `state.db-shm`
    files. Then copy the migration backup `backups/state-v<from>-<timestamp>.db` to `state.db` (mode 0600).
 4. Run `safe doctor` and `safe status`.

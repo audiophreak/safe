@@ -50,14 +50,15 @@ Do not install a file whose checksum or attestation does not verify.
 ### 2. Install the command
 
 ```bash
-uv tool install ./safe_assessment_framework-1.0.0-py3-none-any.whl
+uv tool install --python 3.14 ./safe_assessment_framework-1.0.0-py3-none-any.whl
 safe --version
 ```
 
 - uv installs SAFE into its own isolated environment and puts `safe` on your `PATH` (`~/.local/bin`; run
   `uv tool update-shell` once if that directory is not on your `PATH`).
-- If no Python 3.13 or newer is installed, uv downloads a managed Python. To use a specific one, add
-  `--python 3.14`.
+- `--python 3.14` makes uv use Python 3.14 and download a managed copy if none is installed. Keep it: without it, uv
+  may pick an older interpreter it already manages and fail with "No solution found … Python>=3.13" (observed once
+  with an extra; SAFE needs Python 3.13 or newer).
 - SAFE's direct dependencies are pinned to exact versions. They are downloaded from PyPI during the installation.
 
 **Optional extras.**
@@ -68,7 +69,7 @@ safe --version
 | `browser` | Playwright for Python | Driving SAFE's containerized browser in dynamic sessions |
 
 ```bash
-uv tool install './safe_assessment_framework-1.0.0-py3-none-any.whl[api,browser]'
+uv tool install --python 3.14 './safe_assessment_framework-1.0.0-py3-none-any.whl[api,browser]'
 ```
 
 Installing an extra enables nothing by itself. Every provider and capability still needs its own configuration and

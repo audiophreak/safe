@@ -211,6 +211,11 @@ function Findings() {
                         >
                           {f.status}
                         </Badge>
+                        {f.category ? (
+                          <div className="text-xs text-muted-foreground">
+                            {cleanText(f.category.replaceAll("_", " "), 60)}
+                          </div>
+                        ) : null}
                         {f.confidence ? (
                           <div className="text-xs text-muted-foreground">confidence {f.confidence}</div>
                         ) : null}
