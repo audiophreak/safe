@@ -1660,7 +1660,15 @@
  ],
  "format": "repos[repo][path] and authoring_notes are lists of lines; join with a newline for the exact text",
  "frozen": "2026-12-06",
- "owner_decisions": {},
+ "owner_decisions": {
+  "kappa-10": "author",
+  "kappa-16": "exclude",
+  "lambda-07": "author",
+  "lambda-14": "exclude",
+  "lambda-15": "author",
+  "lambda-16": "reviewer",
+  "lambda-17": "reviewer"
+ },
  "pre_freeze_edits": [
   "2026-12-06, before the freeze and before any SAFE run on the set: one placeholder hostname in svc-kappa (README.md, app.py) was rewritten to end in '.example.internal', and one placeholder e-mail domain was moved under 'example.com', to satisfy the repository's disclosure rules. No anchor, weakness, deployment statement or reference classification changed; author and reviewer assessed the original text."
  ],
