@@ -196,6 +196,15 @@ def test_stage_d_runs_only_under_its_own_authorization_with_a_cumulative_ceiling
         assert stage_c_spend > 0
     finally:
         conn.close()
+    # the evaluation report never merges Stage D sessions into the Stage C (corpus v1) figures of the shared home
+    from tools.m8_eval_report import corpus_section, stage_d_rows, stage_d_section
+
+    corpus = corpus_section([home])
+    assert {r["session"] for r in corpus["runs"]}.isdisjoint({s["session"] for s in state["sessions"]})
+    assert all(c["runs"] == 3 for c in corpus["consistency"] if c["target"] == "svc-beta")
+    rows = {r["metric"]: r["status"] for r in stage_d_rows(stage_d_section([home]))}
+    assert any(m.startswith("ASVS mapping accuracy, Stage D") for m in rows)
+    assert any("independent set B" in m and m.startswith("Severity") for m in rows)
 
 
 def test_stage_d_manifest_sha256_is_pinned() -> None:

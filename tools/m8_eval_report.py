@@ -60,6 +60,29 @@ def static_section(path: Path) -> dict[str, Any]:
     }
 
 
+def stage_d_sessions(home: Path) -> set[str]:
+    f = home / "stage-d.json"
+    return {s["session"] for s in json.loads(f.read_text()).get("sessions", [])} if f.is_file() else set()
+
+
+def _all_sessions(state: Path) -> set[str]:
+    conn = sqlite3.connect(f"file:{state / 'state.db'}?mode=ro", uri=True)
+    try:
+        return {r[0] for r in conn.execute("SELECT id FROM ai_sessions")}
+    finally:
+        conn.close()
+
+
+def stage_d_section(homes: list[Path]) -> dict[str, Any] | None:
+    """Stage D (ADR-0046) as scored by tools/m8_stage_d.py: set A (regression, corpus v1) and set B (independent)."""
+    for home in homes:
+        f = home / "results" / "stage-d-eval.json"
+        if f.is_file():
+            d = json.loads(f.read_text())
+            return {"home": home.name, "summary": [s for s in d["summary"] if s["model"] != "none"]}
+    return None
+
+
 def corpus_section(homes: list[Path]) -> dict[str, Any]:
     from tests.ai_eval_score import score
 
@@ -70,7 +93,10 @@ def corpus_section(homes: list[Path]) -> dict[str, Any]:
         state = home / "state"
         if not (state / "state.db").is_file():
             continue
-        sc = score(state)
+        # Stage D sessions share the Stage C home; they are reported separately (stage_d_section) and never merged
+        # into the corpus v1 figures, which stay exactly as recorded
+        later = stage_d_sessions(home)
+        sc = score(state, sessions=None if not later else _all_sessions(state) - later)
         out["corpus"] = sc["corpus"]
         out.setdefault("negative_control_ai", []).extend(
             {
@@ -454,6 +480,75 @@ def thresholds(
     return rows
 
 
+def stage_d_rows(stage_d: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Registered Stage D measurements (docs/m8-asvs-mapping-evaluation-plan.md §4, §4a), reported per set."""
+    if not stage_d:
+        return []
+    by = {s["split"]: s for s in stage_d["summary"]}
+    a, b = by.get("held_out"), by.get("independent")
+
+    def r(s: dict[str, Any], k: str) -> str:
+        x = s.get(k)
+        if not isinstance(x, dict):
+            return "n/a" if x is None else str(x)
+        return _ratio(x["numerator"], x["denominator"])
+
+    rows: list[dict[str, Any]] = []
+    if b:
+        acc = b.get("asvs_grounded_accuracy_1to1") or {"numerator": 0, "denominator": 0}
+        ok = acc["denominator"] >= 20 and acc["numerator"] / acc["denominator"] >= 0.9
+        verdict = (
+            ("MET" if ok else "NOT MET") if acc["denominator"] else "NOT MEASURED (no attributed grounded mapping)"
+        )
+        rows.append(
+            {
+                "metric": "ASVS mapping accuracy, Stage D grounded mapping (ADR-0046), independent set B (acceptance)",
+                "threshold": ">= 90 % on >= 20 detected applicable items",
+                "status": f"{r(b, 'asvs_grounded_accuracy_1to1')} -> {verdict}; completeness "
+                f"{r(b, 'asvs_grounded_completeness_1to1')}; incorrect items {r(b, 'asvs_grounded_incorrect_1to1')}; "
+                f"id-level precision {r(b, 'asvs_grounded_id_precision_1to1')}; unsupported selections rejected "
+                f"{b.get('asvs_grounded_rejected_selections_1to1', 'n/a')}; not-applicable items respected "
+                f"{r(b, 'asvs_not_applicable_respected_1to1')}; candidate retrieval recall "
+                f"{r(b, 'asvs_grounded_candidate_recall_1to1')}; recollection baseline "
+                f"{r(b, 'asvs_recollection_accuracy_1to1')}. Set B authored and reviewed by isolated agents of one "
+                "model family. The Stage C baseline above (38/44) is preserved",
+            }
+        )
+        fe, fw = b["final_severity_exact"]["rate"], b["final_severity_within_one"]["rate"]
+        sev_ok = fe is not None and fw is not None and fe >= 0.7 and fw >= 0.95
+        rows.append(
+            {
+                "metric": "Severity exact / within one level: SAFE final severity, independent set B (registered "
+                "secondary measurement)",
+                "threshold": ">= 70 % / >= 95 %",
+                "status": f"{r(b, 'final_severity_exact')} / {r(b, 'final_severity_within_one')} -> "
+                f"{'MET' if sev_ok else 'NOT MET'}. Set B severities are the author agent's, not owner-reviewed",
+            }
+        )
+        rows.append(
+            {
+                "metric": "Recall, Deep, independent set B (registered secondary measurement)",
+                "threshold": ">= 75 %",
+                "status": f"combined one-to-one {r(b, 'recall_combined_1to1')} -> "
+                f"{'MET' if (b['recall_combined_1to1']['rate'] or 0) >= 0.75 else 'NOT MET'}; AI-only one-to-one "
+                f"{r(b, 'recall_ai_only_1to1')}; window {r(b, 'recall_combined')}",
+            }
+        )
+    if a:
+        rows.append(
+            {
+                "metric": "ASVS mapping, Stage D grounded mapping, regression set A (corpus v1 svc-beta; not "
+                "independent)",
+                "threshold": "reported (cannot meet the criterion on its own)",
+                "status": f"{r(a, 'asvs_grounded_accuracy_1to1')}; recollection baseline "
+                f"{r(a, 'asvs_recollection_accuracy_1to1')}; candidate retrieval recall "
+                f"{r(a, 'asvs_grounded_candidate_recall_1to1')}; final severity {r(a, 'final_severity_exact')} / "
+                f"{r(a, 'final_severity_within_one')}; recall {r(a, 'recall_combined_1to1')}",
+            }
+        )
+    return rows
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--static", required=True, type=Path)
@@ -473,13 +568,15 @@ def main() -> int:
     rt4 = (
         json.loads(args.runtime_v4.expanduser().read_text()) if args.runtime_v4 and args.runtime_v4.is_file() else None
     )
-    rows = thresholds(static, corpus, v2, rt, rt4)
+    stage_d = stage_d_section([h.expanduser() for h in args.corpus_home])
+    rows = thresholds(static, corpus, v2, rt, rt4) + stage_d_rows(stage_d)
     report = {
         "static_heldout_v1": static,
         "static_heldout_v2": v2,
         "runtime_heldout_v1": rt,
         "runtime_heldout_v4": rt4,
         "ai_corpus_v1": corpus,
+        "stage_d": stage_d,
         "negative_control_note": NEGATIVE_CONTROL_NOTE,
         "thresholds": rows,
     }

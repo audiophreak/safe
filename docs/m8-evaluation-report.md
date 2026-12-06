@@ -282,6 +282,24 @@ unconfirmed timing item.
   developer.
 - Visible-set recall was not re-run (Stage A, preliminary).
 
+### 3.17 Stage D and the final reconciliation (2026-12-06)
+
+Stage D evaluated the grounded ASVS mapping (ADR-0046) under the registered plan
+(docs/m8-asvs-mapping-evaluation-plan.md): 20 requests on included credits (USD 9.60; cumulative USD 20.57 of USD 40;
+additional USD 0), all succeeded. Full results: docs/m8-stage-d-results.md. AI consistency:
+docs/m8-consistency-disposition.md. §3.7 above is the earlier snapshot; this table is the current state.
+
+| Metric (threshold) | Result | Status |
+|---|---|---|
+| ASVS mapping (≥ 90 %) | independent set B, grounded: **29/30 (96.7 %)**, incorrect items 0, completeness 29/30, extra ids 5/38, citations 60/60 verbatim. Regression set A 12/13. Baseline Stage C 38/44 preserved | **MET** (set B; one model family authored and reviewed it) |
+| Recall, Deep held-out (≥ 75 %) | independent set B 34/36 (94.4 %); Stage C 44/44; set A 13/13 | **MET** (independent) |
+| Recall, Standard / Deep visible (≥ 70 / 85 %) | Stage A 7/8, 7/8 | PRELIMINARY |
+| Final severity (≥ 70 / 95 %) | independent set B **16/34 (47.1 %)** / 34/34; owner-reviewed v1 56/62 / 62/62 | **NOT MET** on the independent measurement (exact); v1 MET, NOT INDEPENDENT |
+| AI consistency (Jaccard of confirmed sets ≥ 0.8) | literal AI-enabled form: confirmed sets empty (INSUFFICIENT EVIDENCE); confirmation path, 3 identical runs: 1.0; item Jaccard 1.0 and supported-finding Jaccard 0.505 preserved | INSUFFICIENT EVIDENCE (literal); 1.0 on the confirmation path (owner decision) |
+
+The identifier-normalization defect is reconciled in docs/m8-stage-d-results.md §2.4: it mislabelled stored records
+(57/57 proposed ids "unknown", corrected 57/57 valid) and changed no reported score (38/44 recomputes identically).
+
 ### 3.10 Stage A round 2 (requests 011–020) and the independent challenge
 
 - **Requests:** all ten were answered in Claude Code 2.1.332, each in a fresh conversation and at the requested

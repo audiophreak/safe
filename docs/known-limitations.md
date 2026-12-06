@@ -259,15 +259,27 @@ claim. Items marked **[future]** are planned for a later milestone.
     acceptance mode (ADR-0043): 17/19.
   - Probes are GET-only: POST-only forms and denial of service are not tested.
   - IDOR candidates assume SAFE's synthetic-data convention (identity i owns record i).
-- **AI evaluation: one automated run set, one model, one corpus** (Stage C, 2026-12-05).
-  - 23 requests through the official API on included credits: Fable 5.2 for review and Opus 5.5 for the challenge.
-  - The held-out corpus was written within the project and frozen before evaluation. A corpus written by an
-    independent party has not been used for AI recall.
+- **AI evaluation: two automated run sets, one model family** (Stage C 2026-12-05, Stage D 2026-12-06).
+  - Stage C: 23 requests through the official API on included credits (Fable 5.2 review, Opus 5.5 challenge), on a
+    held-out corpus written within the project. Stage D: 20 requests, on corpus v1 `svc-beta` (regression) and the
+    independently authored set `asvs-independent-v1` (docs/m8-stage-d-results.md).
+  - The independent set was authored and reviewed by isolated agents of one model family (Claude Sonnet 5.5), not
+    by independent humans. Its severities were never reviewed.
   - Visible-set recall comes only from the operator-run Stage A (preliminary).
-  - ASVS mapping is 38/44, below the 90 % threshold (2 unique items, missed in every run): no ASVS id for a
-    fail-open comparison, and a defensible but different id for a business-logic transfer. Until ADR-0046, ASVS ids
-    came from the model's recollection, and SAFE's own validation marked every proposed `V`-prefixed id unknown
-    (docs/m8-asvs-root-cause.md). The grounded mapping (ADR-0046) awaits its live evaluation (Stage D).
+  - **ASVS mapping.** Stage C recollection: 38/44, kept as the baseline. Until ADR-0046, SAFE's own validation marked
+    every proposed `V`-prefixed id unknown; the scores were not affected (docs/m8-asvs-root-cause.md, results §2.4).
+    The grounded mapping reaches 29/30 on the independent set, but:
+    - it maps only to requirements its retrieval offers: when no acceptable requirement is retrieved it may answer
+      `not_applicable` instead of `unresolved` (`iota-10`; also `h-logic` in the regression set);
+    - it adds secondary ids beside the primary one (id-level precision 86.8 %), at least one of them loose;
+    - it does not verify requirements: ASVS requirements stay NOT TESTED in the coverage matrix.
+  - **Final severity is under-calibrated on unfamiliar code:** exact agreement 16/34 (47.1 %) on the independent set,
+    always within one level, mostly one level lower than the set's author; for IDOR, open redirect and prototype
+    pollution also lower than the owner-reviewed corpus v1. Treat SAFE's final severity as approximate (±1 level).
+  - **AI finding inventories are not reproducible between runs** (supported-finding Jaccard 0.505 over three
+    identical runs). The same weaknesses are found, but extra findings, granularity, CWE labels and lines vary. Do not
+    diff AI findings between runs or use them as a baseline. Confirmed findings are unaffected: model output cannot
+    create or select them (docs/m8-consistency-disposition.md).
   - Stage B is disabled (ADR-0042).
 - **Included-credit safety depends on owner-verified Console settings:** purchased balance 0, auto-reload off, not
   invoiced.

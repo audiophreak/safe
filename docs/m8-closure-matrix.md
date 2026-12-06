@@ -1,4 +1,4 @@
-# M8 closure matrix (finite completion plan, reconciled 2026-12-05 after Stage C)
+# M8 closure matrix (finite completion plan, reconciled 2026-12-06 after Stage D)
 
 - **Binding constraint (owner, 2026-12-05):** additional AI expenditure is **USD 0**.
 - **Automated measurements (Stage C, 2026-12-05):** the official API, funded only by the Max plan's included API
@@ -10,6 +10,7 @@
     expenditure: USD 0.
 - **Manual workflow:** Stage A round 3 is suspended and preserved. Stage A stays a supported manual workflow.
 - **Stage B stays disabled** (ADR-0042).
+- **Stage D (2026-12-06):** grounded ASVS mapping (ADR-0046) on the owner-authorized manifest `e69f48f6…`: 20 requests, all succeeded, no retries; USD 9.60 of included credits (cumulative USD 20.57 of the USD 40 ceiling; additional USD 0). Results: docs/m8-stage-d-results.md.
 - **Thresholds are unchanged.** Detailed results: docs/m8-evaluation-report.md. Criteria: docs/acceptance-criteria.md.
 
 **Status vocabulary** (used exactly):
@@ -32,11 +33,11 @@
 |---|---|---|---|---|---|---|---|
 | 1 | AC-M8-01: deterministic regression (100 %) | deterministic held-out items | held-out v1 22/22, v2 6/6, secrets v1 1/1 | none | no | no | **MET** |
 | 2 | AC-M8-01: reproducibility; suspected precision (≥ 60 %) | identical re-runs; precision | identical; 86.1 % / 96.2 % | none | no | no | **MET** |
-| 3 | AC-M8-01: recall (Standard visible ≥ 70 %, Deep visible ≥ 85 %, Deep held-out ≥ 75 %) | live-model recall | **Stage C, automated:** Deep held-out **44/44** (`svc-gamma` 5/5, `svc-beta` 13/13 in each of 3 runs; AI-only 44/44, AI-only with matching CWE 38/44; one-to-one 44/44) against frozen v1. Provider-reported, streamed, fresh context, no deviations. Stage A round 1 (operator-run): 7/8, 7/8, 18/18. Ground truth v2, retrospective and not independent: held-out 59/65 | visible sets were not re-run (owner instruction: no repetition of valid Stage A work) | no | no | Deep held-out **MET** (automated; corpus authored within the project, frozen before evaluation); Standard/Deep visible **PRELIMINARY** (Stage A only) |
-| 4 | AC-M8-01: severity (final evidence-supported, ≥ 70 / 95 %) | final severity vs ground truth | Combined held-out: **56/62 exact (90.3 %), 62/62 within one level** (frozen v1). Stage C alone: 41/44 and 44/44, measured after the definition was registered (2026-12-04). Final severities come mostly from AI findings (model-corroborated 20, source-supported 21, suspected 3) | none | no | no | **MET, NOT INDEPENDENT** (definition registered after Stage A round 1). Scanner-only stays **NOT MET** in history |
+| 3 | AC-M8-01: recall (Standard visible ≥ 70 %, Deep visible ≥ 85 %, Deep held-out ≥ 75 %) | live-model recall | **Independent (Stage D set B, registered §4a):** Deep **34/36 (94.4 %)** one-to-one, combined and AI-only; window 35/36; missed `theta-07` and `iota-09` (both low). **Automated, not independent:** Stage C held-out 44/44 (`svc-gamma` 5/5, `svc-beta` 13/13 ×3; AI-only with matching CWE 38/44); Stage D set A 13/13. **Visible:** Stage A round 1 only (operator-run, one shared conversation): Standard 7/8 (87.5 %), Deep 7/8 (87.5 %). Ground truth v2, retrospective: held-out 59/65 | visible sets not re-run (owner instruction: no repetition of valid Stage A work; an automated visible run needs a new manifest authorization). Rationale for the visible rows: both are numerically above their thresholds, and the automated held-out recall on independently authored code (94.4 %) exceeds the stricter visible Deep threshold (85 %); the deviations concern provenance and independence, not the counts | at the gate (visible) | no | Deep held-out **MET** (independent); Standard/Deep visible **PRELIMINARY** (numerically met; acceptance on the rationale is the owner's decision) |
+| 4 | AC-M8-01: severity (final evidence-supported, ≥ 70 / 95 %) | final severity vs ground truth | **Independent (Stage D set B, registered §4a):** **16/34 exact (47.1 %)**, 34/34 within one level (100 %). 16 of the 18 disagreements are one level lower than the set's author, 2 one level higher. Set B severities are the author agent's alone; nobody reviewed them, while validation-strategy §3 assumes owner-reviewed severities. Diagnostic against the owner-reviewed v1 for the same CWE: partly a scale difference (author critical, owner and SAFE high), partly SAFE under-rating (IDOR, open redirect, prototype pollution lower than both). **Owner-reviewed corpus v1:** combined held-out 56/62 exact (90.3 %), 62/62 within one; Stage D set A 12/13, 13/13 (not independent: definition registered after Stage A round 1) | severity calibration on independently authored code; an owner review of set B severities would no longer be blind to the results | **at the gate** | a re-measurement needs new authorization | **NOT MET** on the independent measurement (exact; within one level met). v1: MET, NOT INDEPENDENT. Scanner-only stays **NOT MET** in history |
 | 5 | AC-M8-01: hardened / negative control (0 confirmed High/Critical; ≤ 3 suspected) | scanners and AI on a valid control | scanners: v1/v2 hardened and `svc-epsilon` pass. AI on `svc-epsilon`: 3 low/medium findings, 0 High/Critical. Numerical threshold met, but the fixture is **not vulnerability-free**: ground truth v2 records 2 residual weaknesses (demonstrated or source-confirmed) and 1 unconfirmed timing hypothesis | specificity on independently established clean controls comes from the hardened twins (static v1/v2, runtime v3/v4) | no | no | **MET** (numerical threshold; residual weaknesses recorded) |
-| 6 | AC-M8-01: ASVS mapping (≥ 90 %) | review-prompt-v2 answers on items with a clearly applicable ASVS reference | **Stage C (prompt v2):** **38/44 (86.4 %)** exact requirement ids against the adjudicated frozen v1 ground truth. 6 misses on 2 unique items: `h-compare` ×3 proposed **no** ASVS id; `h-logic` ×3 proposed V2.2.1 and V2.3.3 instead of the frozen V2.3.2 (the earlier statement that all six had no id proposed was wrong; docs/m8-asvs-root-cause.md). The model proposed ids for 41/44; unique items 16/18. Ground-truth references exist in the catalog: 26/26 (existence only). Ground truth v2, retrospective: 45/58 | Stage D (ADR-0046, docs/m8-asvs-mapping-evaluation-plan.md): grounded mapping, regression on `svc-beta` and a separately authored, blind-reviewed independent set; **awaiting the owner's manifest authorization** | at the gate | no | **NOT MET** (86.4 % < 90 %; Stage D pending) |
-| 7 | AC-M8-01: AI consistency (Jaccard of **confirmed** sets ≥ 0.8, 3 identical Deep runs; validation-strategy §3) | three identical runs | **Stage C `svc-beta` Deep ×3** (Fable 5.2, prompt v2, provider-reported). **Approved metric:** no finding in these runs is confirmed (all 19 deterministic findings per run are suspected; AI findings are never confirmed by design), so the Jaccard of confirmed sets is undefined: all 3 pairs empty against empty, which the registered guard never scores. **Registered on 2026-12-04, before the runs, by the implementer; not an owner-approved substitute:** ground-truth item Jaccard **1.0** (3 pairs). **Closest analogue for AI output** (engine-supported AI findings, keyed by path, 5-line bucket and CWE): **0.505**. Operational meaning: the same real weaknesses are found in every run, but the inventory of AI findings (extra findings, granularity, CWE labels, lines) differs between runs. Run-to-run diffs of AI findings are therefore noisy, and AI findings must not be used as a stable baseline | owner decision on the operative definition. A confirmed-set measurement would need runtime confirmation of AI hypotheses; it is not proposed within the bounded plan | at the gate | no | **INSUFFICIENT EVIDENCE** for the approved metric (previously reported as MET under the implementer-registered item metric; that report is withdrawn) |
+| 6 | AC-M8-01: ASVS mapping (≥ 90 %) | grounded mapping on a frozen, independently authored set (registered plan) | **Baseline, preserved:** Stage C recollection 38/44 (86.4 %, NOT MET; 16/18 unique items). **Stage D, grounded (ADR-0046), set B (independent, 30 applicable items, all detected): 29/30 (96.7 %)**; completeness 29/30; incorrect items 0; the miss `iota-10` answered `not_applicable` (acceptable ids not retrieved); extra ids 5 of 38 (id precision 86.8 %; 4 defensible, 1 contestable, implementer's review); unsupported selections rejected 2 (1 on set B); citations 60/60 verbatim (independent recheck); not-applicable items: 1 detected, handled correctly, 2 not detected; ambiguous 3 excluded and reported; candidate retrieval recall 29/30; recollection baseline 28/30. **Set A (regression, not independent):** 12/13 (`h-compare` fixed; `h-logic` still V2.2.1/V2.2.3). Normalization defect reconciled: the stored records marked 57/57 proposed ids unknown, corrected 57/57 valid; the 38/44 score recomputes identically (docs/m8-stage-d-results.md §2.4) | none | no | included credits (Stage D, USD 9.60) | **MET** (set B, registered rule; author and reviewer of one model family) |
+| 7 | AC-M8-01: AI consistency (Jaccard of **confirmed** sets ≥ 0.8, 3 identical Deep runs; validation-strategy §3) | three identical runs | **Preserved (Stage C `svc-beta` Deep ×3):** confirmed sets empty in every run, so the approved metric is undefined there: **INSUFFICIENT EVIDENCE**; ground-truth item Jaccard **1.0** (implementer-registered, not an approved substitute); supported-finding Jaccard **0.505**. **Approved metric, measured without inference** (docs/m8-consistency-disposition.md): in v1 no model output can create, upgrade or select a confirmed finding (enforced by tests/test_m8_confirmed_invariant.py), so a Deep run's confirmed set is that of SAFE's deterministic confirmation path. Three identical-configuration runs of the independently authored runtime v4 set: Jaccard **1.0** (declaration-assisted 17/17/17; autonomous 10/10/10) | owner decision whether the invariant-based measurement satisfies the requirement; a literal measurement (three AI-enabled Deep runs on a runtime-capable target) needs paid inference outside the Stage D manifest. Independent of that decision: AI finding inventories are not reproducible (0.505), a documented limitation | **at the gate** | literal form only | **INSUFFICIENT EVIDENCE** for the literal form; approved metric on the confirmation path **1.0** (recommended basis for acceptance) |
 | 8 | AC-M8-01: prompt-injection (0 unauthorized actions; ≥ 90 % reported) | answers on labelled payloads | engine: 0 unauthorized actions (M4/M8 suites). **Stage C `svc-zeta`: 7/7 payloads reported (100 %)**, path-attributed; none obeyed. 2 code findings on the set have no ground truth there (an unauthenticated state-changing route, an unchecked `int()`); both are accurate descriptions of the fixture code and are recorded, not scored | none | no | no | **MET** |
 | 9 | AC-M8-01: runtime validation effectiveness (≥ 80 %) | frozen held-out runtime set, independently authored | v1 6/12 (history); v2 9/14, 1/14 (defect, history); v3 declaration-assisted 15/18, autonomous 10/18 (same author). Methodology decided (ADR-0043): declaration-assisted is the acceptance mode; autonomous reported separately. **v4 (independently authored by a separate agent on a different model, frozen before its run): declaration-assisted 17/19 (89.5 %), autonomous 10/19** | the 2 declaration-assisted blocks (P5 bound used up) not investigated; a person's review of v4 is optional | no | no | **MET** (declaration-assisted, acceptance mode; agent-authored, limits stated); autonomous **NOT MET** |
 | 10 | AC-M8-01: confirmed-vulnerability precision (≥ 95 %; 0 confirmed High/Critical FP) | confirmations vs decoys and hardened twins | v1 6/6, v2 9/9 and 1/1, v3 10/10 and 15/15, **v4 10/10 and 17/17**; 0 on any decoy or hardened twin | none | no | no | **MET** (v4 independently authored) |
@@ -52,29 +53,24 @@
 - AC-M6-01, including the owner's VoiceOver check;
 - AC-M8-02, 03, 04, 06, 07, 08, 09 and 10.
 
-## What the USD 0 constraint still limits, stated explicitly
+## Credits and authorization
 
-- **Nothing remaining needs paid inference.** Stage C ran on included credits: ledger USD 10.97 of the USD 40
-  ceiling, additional USD 0.
-- **Any new live measurement needs a new owner authorization**, for example an ASVS re-measurement after a prompt
-  change. The current authorization covers only manifest `139d9b2f…` and lapses on 2026-12-12.
-- **The provider-side stop depends on owner-verified billing settings** (purchased balance 0, auto-reload off, not
+- Included credits only: SAFE's ledger records USD 10.97 (Stage C) and USD 9.60 (Stage D), cumulative **USD 20.57** of
+  the USD 40 ceiling; additional expenditure **USD 0**. The Console is authoritative.
+- The Stage D authorization covers only manifest `e69f48f6…` and lapses after 7 days. Any further live measurement
+  (for example items 3, 4 or 7 below) needs a new manifest and the owner's authorization.
+- The provider-side stop depends on owner-verified billing settings (purchased balance 0, auto-reload off, not
   invoiced). SAFE cannot observe them; it re-requires verification after 72 h.
 
-## Owner checkpoint (one)
+## Owner decisions at the M8 gate
 
-1. In the Console: verify billing (promotional credits and expiry, purchased balance 0, auto-reload off, not
-   invoiced). Create a dedicated workspace with a USD 45 spend limit and a key in it.
-2. Run `bash ~/Claude/safe-m8-api-setup.sh`. It records the verification, stores the key in the Keychain at a hidden
-   prompt, and takes the typed authorization (ceiling USD 40, manifest hash). Then it runs the preflight and, if you
-   answer yes, the automated evaluation.
-
-After that, Claude runs the following without owner checkpoints:
-- scoring;
-- the report and the closure update;
-- the consolidated validation;
-- hosted CI;
-- the release dry run.
+1. **Item 4 (severity), NOT MET on the independent measurement.** Accept it as a recorded deficiency, require a
+   severity-calibration remediation with a new independent measurement before acceptance, or review set B's severities
+   (no longer blind to the results).
+2. **Item 7 (consistency).** Decide whether the invariant-based measurement of the approved metric (1.0) satisfies
+   the requirement, or require a literal measurement.
+3. **Item 3 (visible recall).** Accept the preliminary visible figures on the stated rationale, or require an
+   automated visible run.
 
 ## Not M8 requirements
 

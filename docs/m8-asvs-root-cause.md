@@ -50,3 +50,15 @@ observation, so repetition added no independent evidence.
    abstentions are reported, never forced into an identifier.
 4. The two missed items are now known to the implementer. A rerun on corpus v1 shows regression only; acceptance
    rests on the independent set.
+
+## 4. Retrospective reconciliation and Stage D (2026-12-06)
+
+- `tools/m8_asvs_retro.py` (offline, read-only, on a copy of the Stage C database):
+  - original record: SAFE's catalog validation marked all 57 proposed ids (47 of 50 AI findings) unknown;
+  - corrected: 57 of 57 are valid ASVS 5.0.0 ids;
+  - the scorer, which always normalized the `V` prefix, recomputes 38/44 from the same database: identical.
+- Both views are kept. The defect changed stored labels, not any reported score.
+- Stage D (docs/m8-stage-d-results.md): `h-compare` is now mapped correctly (V11.2.4); `h-logic` is still mapped to
+  V2.2.1/V2.2.3, because V2.3.2 was not among the retrieved candidates. On the independent set the grounded mapping
+  reaches 29/30.
+

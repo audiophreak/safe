@@ -1,7 +1,8 @@
 # M8 Stage D: bounded live evaluation of the grounded ASVS mapping
 
-- **Status:** ready; **waits for the owner's single authorization** of manifest `m8-stage-d-manifest-v1`, sha256
-  `e69f48f61f98bd2c465b4af26f3b5fa7e2a58c6da0f21e9d5cf5b9623349b7ec` (pinned by `tests/test_m8_stage_d.py`).
+- **Status:** **executed** 2026-12-06 under the owner's authorization of manifest `m8-stage-d-manifest-v1`,
+  sha256 `e69f48f61f98bd2c465b4af26f3b5fa7e2a58c6da0f21e9d5cf5b9623349b7ec` (pinned by `tests/test_m8_stage_d.py`).
+  Results: docs/m8-stage-d-results.md.
 - **Rules:** docs/m8-asvs-mapping-evaluation-plan.md, registered before the independent set was read and before any
   response was collected.
 - **Design:** ADR-0046.
