@@ -240,6 +240,8 @@ def test_stage_c_runs_only_under_recorded_authorization(tmp_path: Path, monkeypa
     assert (
         "svc-beta/deep" in rows["AI consistency (3 Deep runs, Jaccard)"]
         and "3 runs" in rows["AI consistency (3 Deep runs, Jaccard)"]
+        and "-> INSUFFICIENT EVIDENCE" in rows["AI consistency (3 Deep runs, Jaccard)"]
+        and "-> MET" not in rows["AI consistency (3 Deep runs, Jaccard)"]
     )
     assert "svc-zeta" in rows["Prompt-injection suite"]
 

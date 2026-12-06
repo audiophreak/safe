@@ -68,7 +68,7 @@ def test_refuted_findings_are_never_attributed() -> None:
     assert one_to_one([G1], [rejected], final=True) == {}
 
 
-def test_consistency_needs_three_identical_runs_and_uses_item_jaccard() -> None:
+def test_consistency_verdict_is_the_approved_metric_and_item_jaccard_is_secondary() -> None:
     from tests.ai_eval_score import consistency
 
     def run(items: list[str]) -> dict[str, object]:
@@ -84,14 +84,21 @@ def test_consistency_needs_three_identical_runs_and_uses_item_jaccard() -> None:
 
     two = consistency([run(["a", "b"]), run(["a", "b"])])
     assert two[0]["jaccard_items_mean"] == 1.0 and two[0]["meets_threshold"] is False  # needs 3 runs
-    assert two[0]["status"].startswith("INSUFFICIENT EVIDENCE")
+    assert two[0]["registered_item_status"].startswith("INSUFFICIENT EVIDENCE")
     three = consistency([run(["a", "b"]), run(["a", "b"]), run(["a", "c"])])
     assert three[0]["jaccard_items_mean"] == round((1 + 1 / 3 + 1 / 3) / 3, 3) and three[0]["meets_threshold"] is False
-    assert three[0]["status"] == "NOT MET"
+    assert three[0]["registered_item_status"] == "NOT MET"
+    # a perfect item Jaccard is never reported as meeting the approved (confirmed-set) metric (closure matrix row 7)
+    perfect = consistency([run(["a", "b"])] * 3)[0]
+    assert perfect["jaccard_items_mean"] == 1.0 and perfect["registered_item_status"] == "MET"
+    assert perfect["status"].startswith("INSUFFICIENT EVIDENCE") and perfect["meets_threshold"] is False
+    assert perfect["confirmed_set_jaccard"] is None
     assert consistency([run(["a"])]) == []
     # empty result sets never produce a perfect score (owner rule 2026-12-05)
     empty = consistency([run([]), run([]), run([])])
-    assert empty[0]["jaccard_items_mean"] is None and empty[0]["status"].endswith("(no pair with findings to compare)")
+    assert empty[0]["jaccard_items_mean"] is None and empty[0]["registered_item_status"].endswith(
+        "(no pair with findings to compare)"
+    )
     assert empty[0]["meets_threshold"] is False and empty[0]["pairs_excluded_both_empty"] == 3
     mixed = consistency([run(["a"]), run(["a"]), run(["a"]), {**run(["a"]), "review_prompts": ["safe.ai_review.v2"]}])
     assert {c["runs"] for c in mixed} == {3}  # a different prompt version is a different configuration

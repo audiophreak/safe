@@ -370,9 +370,12 @@ def _jaccard(a: set[str], b: set[str]) -> float | None:
 def consistency(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """AI consistency over repeated identical runs (validation-strategy §3: 3 Deep runs, Jaccard >= 0.8).
 
-    Primary: mean pairwise Jaccard of the ground-truth items each run's AI review found (one-to-one). Also reported:
-    the Jaccard of engine-supported AI finding keys (path, 5-line bucket, CWEs), the closest analogue of "confirmed"
-    for model claims, which SAFE never confirms.
+    The approved metric is the Jaccard of **confirmed** sets. SAFE never confirms AI findings, so that metric is
+    undefined for AI output and ``status`` is INSUFFICIENT EVIDENCE (closure matrix row 7). Reported alongside, never
+    as the verdict: the mean pairwise Jaccard of the ground-truth items each run's AI review found (one-to-one;
+    registered by the implementer on 2026-12-04, not an owner-approved substitute) with its own
+    ``registered_item_status``, and the Jaccard of engine-supported AI finding keys (path, 5-line bucket, CWEs), the
+    closest analogue of "confirmed" for model claims.
     """
     groups: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
     for r in runs:
@@ -396,7 +399,7 @@ def consistency(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             j for a, b in pairs if (j := _jaccard(set(a["ai_supported_keys"]), set(b["ai_supported_keys"]))) is not None
         ]
         mean = round(sum(items) / len(items), 3) if items else None
-        status = (
+        item_status = (
             "INSUFFICIENT EVIDENCE (fewer than 3 identical runs)"
             if len(rs) < 3
             else "INSUFFICIENT EVIDENCE (no pair with findings to compare)"
@@ -415,8 +418,15 @@ def consistency(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "pairs_excluded_both_empty": len(pairs) - len(items),
                 "jaccard_items_mean": mean,
                 "jaccard_supported_findings_mean": round(sum(keys) / len(keys), 3) if keys else None,
-                "status": status,
-                "meets_threshold": status == "MET",
+                "approved_metric": "Jaccard of confirmed sets",
+                "confirmed_set_jaccard": None,
+                "status": (
+                    "INSUFFICIENT EVIDENCE (approved metric: Jaccard of confirmed sets, validation-strategy §3; SAFE "
+                    "never confirms AI findings, so no run has a confirmed set; owner decision on the operative "
+                    "definition)"
+                ),
+                "meets_threshold": False,
+                "registered_item_status": item_status,
             }
         )
     return out

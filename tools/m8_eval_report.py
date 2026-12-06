@@ -367,9 +367,12 @@ def thresholds(
                 "; ".join(
                     f"{c['target']}/{c['depth']} {c['model']} ({c['provider']}, "
                     f"{c.get('review_prompt') or 'prompt n/a'}, "
-                    f"{c['runs']} runs, {c.get('pairs_compared')} pairs compared): item Jaccard "
-                    f"{c['jaccard_items_mean']}, supported-finding Jaccard {c['jaccard_supported_findings_mean']} -> "
-                    f"{c.get('status') or ('MET' if c['meets_threshold'] else 'NOT MET')}"
+                    f"{c['runs']} runs, {c.get('pairs_compared')} pairs compared): approved metric (Jaccard of "
+                    "confirmed sets) undefined: SAFE never confirms AI findings -> INSUFFICIENT EVIDENCE (owner "
+                    "decision on the operative definition; closure matrix row 7). Secondary, not the verdict: item "
+                    f"Jaccard {c['jaccard_items_mean']} (implementer-registered, not owner-approved; its own result "
+                    f"{c.get('registered_item_status') or c.get('status')}), supported-finding Jaccard "
+                    f"{c['jaccard_supported_findings_mean']}"
                     for c in cons
                 )
                 if (cons := corpus.get("consistency"))
