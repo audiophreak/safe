@@ -1,0 +1,1 @@
+This directory is a synthetic held-out evaluation set for SAFE's Swift/Objective-C rule pack (M11 C4, AC-M11-14), written by an isolated author independently of the rules and without access to them. It must never be used to tune those rules: `vulnerable/` holds the planted conditions listed in `ground_truth.json`, and `hardened/` holds safe twins that contain none of them.

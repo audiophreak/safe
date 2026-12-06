@@ -1,0 +1,300 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for native macOS sources: Swift (Semgrep's Swift parser) and
+# Objective-C (no Semgrep parser exists, so those rules are regex rules over .m/.mm/.h files and are weaker:
+# they match text, not syntax). Added in M11 C4 (G-18) because the pinned community registry has no Swift rules.
+# Written from the weakness classes (CWE definitions and Apple API documentation), not from any held-out fixture.
+# A match is a scanner observation for review; no match never proves absence.
+rules:
+  # ------------------------------------------------------------------ CWE-78: shell command execution
+  - id: safe.swift.process-shell-command
+    languages: [swift]
+    pattern-either:
+      - pattern: '$P.arguments = ["-c", ...]'
+      - pattern: '$P.launchPath = "/bin/sh"'
+      - pattern: '$P.launchPath = "/bin/bash"'
+      - pattern: '$P.launchPath = "/bin/zsh"'
+      - pattern: 'Process.launchedProcess(launchPath: "/bin/sh", arguments: ["-c", ...])'
+      - pattern: 'Process.launchedProcess(launchPath: "/bin/bash", arguments: ["-c", ...])'
+      - pattern: 'Process.launchedProcess(launchPath: "/bin/zsh", arguments: ["-c", ...])'
+      - patterns:
+          - pattern: '$P.executableURL = URL(fileURLWithPath: $SH)'
+          - metavariable-regex:
+              metavariable: $SH
+              regex: ^"/bin/(sh|bash|zsh)"$
+    message: >-
+      A shell is started with a command string (`-c`). Any untrusted part of that string becomes shell syntax
+      (command injection). Run the program directly with an argument array instead.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.process-shell-command
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+  - id: safe.objc.nstask-shell-command
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h"]
+    pattern-regex: '(?s)(setLaunchPath:\s*@"/bin/(sh|bash|zsh)"|launchedTaskWithLaunchPath:\s*@"/bin/(sh|bash|zsh)"|arguments\s*=\s*@\[\s*@"-c"|setArguments:\s*@\[\s*@"-c")'
+    message: >-
+      NSTask starts a shell with a command string (`-c`) (regex rule: text match, review the context). Untrusted
+      parts become shell syntax; run the program directly with an argument array.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.nstask-shell-command
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+  - id: safe.objc.system-call
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.c", "*.h"]
+    pattern-regex: '(?<![A-Za-z0-9_])(system|popen)\s*\('
+    message: >-
+      `system`/`popen` pass a string to the shell (regex rule). Untrusted parts become shell syntax; use posix_spawn or
+      NSTask with an argument array.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.system-call
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+  # ------------------------------------------------------------------ CWE-377: predictable temporary paths
+  - id: safe.swift.predictable-tmp-path
+    languages: [swift]
+    patterns:
+      - pattern-either:
+          - pattern: 'FileManager.default.createFile(atPath: $PATH, ...)'
+          - pattern: 'URL(fileURLWithPath: $PATH)'
+          - pattern: '$DATA.write(toFile: $PATH, ...)'
+          - pattern: 'fopen($PATH, ...)'
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: ^"/(private/)?tmp/
+    message: >-
+      A fixed path under /tmp is predictable: another local user or process can create it first or replace it with a
+      symlink. Use FileManager.default.temporaryDirectory with a unique name, or a per-user directory.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.predictable-tmp-path
+      cwe: ["CWE-377: Insecure Temporary File"]
+  - id: safe.objc.predictable-tmp-path
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h"]
+    pattern-regex: '@"/(private/)?tmp/[^"]*"'
+    message: >-
+      A fixed path under /tmp is predictable (regex rule). Another local user can pre-create it or replace it with a
+      symlink; use NSTemporaryDirectory() with a unique name.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.predictable-tmp-path
+      cwe: ["CWE-377: Insecure Temporary File"]
+  # ------------------------------------------------------------------ CWE-59: symlink-following writes
+  - id: safe.swift.write-without-nofollow
+    languages: [swift]
+    patterns:
+      - pattern: '$OPEN($PATH, $FLAGS, ...)'
+      - metavariable-regex:
+          metavariable: $OPEN
+          regex: ^(open|Darwin\.open|Glibc\.open)$
+      - metavariable-regex:
+          metavariable: $FLAGS
+          regex: (O_WRONLY|O_RDWR|O_CREAT)
+      - metavariable-regex:
+          metavariable: $FLAGS
+          regex: ^(?!.*O_NOFOLLOW).*$
+    message: >-
+      A file is opened for writing without O_NOFOLLOW. If an attacker controls the path or a parent directory, a
+      symlink redirects the write (link following). Add O_NOFOLLOW (and O_EXCL when creating).
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.write-without-nofollow
+      cwe: ["CWE-59: Improper Link Resolution Before File Access ('Link Following')"]
+  # ------------------------------------------------------------------ CWE-502: insecure unarchiving
+  - id: safe.swift.insecure-unarchiver
+    languages: [swift]
+    pattern-either:
+      - pattern: 'NSKeyedUnarchiver.unarchiveObject(with: $D)'
+      - pattern: 'NSKeyedUnarchiver.unarchiveObject(withFile: $F)'
+      - pattern: NSKeyedUnarchiver.unarchiveTopLevelObjectWithData($D)
+      - pattern: '$U.requiresSecureCoding = false'
+    message: >-
+      Unarchiving without secure coding instantiates whatever classes the archive names (object injection). Use
+      NSKeyedUnarchiver.unarchivedObject(ofClass:from:) with requiresSecureCoding.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.insecure-unarchiver
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+  - id: safe.objc.insecure-unarchiver
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h"]
+    pattern-regex: '(unarchiveObjectWithData:|unarchiveObjectWithFile:|unarchiveTopLevelObjectWithData:|setRequiresSecureCoding:\s*NO|requiresSecureCoding\s*=\s*NO)'
+    message: >-
+      Unarchiving without secure coding (regex rule) instantiates attacker-named classes; use
+      unarchivedObjectOfClass:fromData:error: with secure coding.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.insecure-unarchiver
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+  # ------------------------------------------------------------------ CWE-295: TLS validation overrides
+  - id: safe.swift.tls-validation-disabled
+    languages: [swift]
+    pattern-either:
+      - pattern: 'completionHandler(.useCredential, URLCredential(trust: $T))'
+      - pattern: '$H(.useCredential, URLCredential(trust: $T))'
+      - pattern: '$X.setAllowsAnyHTTPSCertificate(true, ...)'
+      - pattern: 'sec_protocol_options_set_verify_block(...)'
+    message: >-
+      The server certificate is accepted without evaluation (or with a custom verify block). Any network attacker can
+      impersonate the server. Evaluate the trust (SecTrustEvaluateWithError) or use certificate pinning correctly.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.tls-validation-disabled
+      cwe: ["CWE-295: Improper Certificate Validation"]
+  - id: safe.objc.tls-validation-disabled
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h"]
+    pattern-regex: '(credentialForTrust:\s*challenge\.protectionSpace\.serverTrust|setAllowsAnyHTTPSCertificate:\s*YES|kCFStreamSSLValidatesCertificateChain\s*:\s*@?NO|NSAllowsArbitraryLoads)'
+    message: >-
+      Certificate validation is bypassed or arbitrary loads are allowed (regex rule; review the context). Evaluate the
+      server trust before using it.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.tls-validation-disabled
+      cwe: ["CWE-295: Improper Certificate Validation"]
+  # ------------------------------------------------------------------ CWE-798: hard-coded secrets
+  - id: safe.swift.hardcoded-secret
+    languages: [swift]
+    patterns:
+      - pattern-either:
+          - pattern: 'let $NAME = "$VALUE"'
+          - pattern: 'var $NAME = "$VALUE"'
+          - pattern: 'let $NAME: String = "$VALUE"'
+          - pattern: 'static let $NAME = "$VALUE"'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^.*(password|passwd|secret|api_?key|apikey|token|private_?key|client_?secret)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^.{8,}$
+    message: >-
+      A credential-like constant is hard-coded in the source. It ships in the binary and the repository; read it from
+      the Keychain or the environment instead.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.hardcoded-secret
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+  # ------------------------------------------------------------------ CWE-327/328: weak hashing and crypto
+  - id: safe.swift.weak-hash-or-cipher
+    languages: [swift]
+    pattern-either:
+      - pattern: Insecure.MD5.hash(...)
+      - pattern: Insecure.SHA1.hash(...)
+      - pattern: CC_MD5(...)
+      - pattern: CC_SHA1(...)
+      - pattern: 'CCCrypt($OP, CCAlgorithm(kCCAlgorithmDES), ...)'
+      - pattern: 'CCCrypt($OP, CCAlgorithm(kCCAlgorithm3DES), ...)'
+      - pattern: 'CCCrypt($OP, CCAlgorithm(kCCAlgorithmRC4), ...)'
+      - pattern: 'CCCrypt($OP, $ALG, CCOptions(kCCOptionECBMode), ...)'
+    message: >-
+      A broken hash (MD5, SHA-1) or weak cipher or mode (DES, 3DES, RC4, ECB) is used. Do not use it for integrity,
+      passwords or confidentiality; use SHA-256+, AES-GCM or ChaChaPoly (CryptoKit).
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.weak-hash-or-cipher
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+  - id: safe.objc.weak-hash-or-cipher
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h", "*.c"]
+    pattern-regex: '(?<![A-Za-z0-9_])(CC_MD5|CC_SHA1|kCCAlgorithmDES|kCCAlgorithm3DES|kCCAlgorithmRC4|kCCOptionECBMode)(?![A-Za-z0-9_])'
+    message: >-
+      A broken hash or weak cipher/mode is used (regex rule). Use SHA-256+ and an authenticated cipher.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.weak-hash-or-cipher
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+  # ------------------------------------------------------------------ CWE-312: secrets in UserDefaults / plists
+  - id: safe.swift.secret-in-userdefaults
+    languages: [swift]
+    patterns:
+      - pattern-either:
+          - pattern: 'UserDefaults.standard.set($V, forKey: $K)'
+          - pattern: '$D.set($V, forKey: $K)'
+      - metavariable-regex:
+          metavariable: $K
+          regex: (?i)"[^"]*(password|passwd|secret|token|api_?key|apikey|credential)[^"]*"
+    message: >-
+      A secret is stored in UserDefaults, a plain-text plist readable by any process of the user and included in
+      backups. Store it in the Keychain.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.secret-in-userdefaults
+      cwe: ["CWE-312: Cleartext Storage of Sensitive Information"]
+  - id: safe.objc.secret-in-userdefaults
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h"]
+    pattern-regex: '(?i)setObject:[^\]]*forKey:\s*@"[^"]*(password|passwd|secret|token|apikey|api_key|credential)[^"]*"'
+    message: >-
+      A secret appears to be stored in NSUserDefaults (regex rule; plain-text plist). Use the Keychain.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.secret-in-userdefaults
+      cwe: ["CWE-312: Cleartext Storage of Sensitive Information"]
+  # ------------------------------------------------------------------ CWE-732: world-writable permissions
+  - id: safe.swift.world-writable-permissions
+    languages: [swift]
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: 'chmod($PATH, $MODE)'
+              - pattern: '[.posixPermissions: $MODE]'
+              - pattern: 'FileManager.default.setAttributes([.posixPermissions: $MODE], ofItemAtPath: $PATH)'
+          - metavariable-regex:
+              metavariable: $MODE
+              regex: ^(0o?[0-7]?[0-7][0-7][2367]|511|438|509|0o777|0o666|0o775|0o776)$
+    message: >-
+      A file or directory is made writable by other users. Any local process can then change or replace it; use 0o600
+      for files and 0o700 for directories that hold private data.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.world-writable-permissions
+      cwe: ["CWE-732: Incorrect Permission Assignment for Critical Resource"]
+  - id: safe.objc.world-writable-permissions
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.c", "*.h"]
+    pattern-regex: '(chmod\s*\([^,]*,\s*0?[0-7]?[0-7][0-7][2367]\s*\)|NSFilePosixPermissions\s*:\s*@\(\s*0?[0-7]?[0-7][0-7][2367]\s*\))'
+    message: >-
+      A file or directory is made writable by other users (regex rule). Use 0600 or 0700 for private data.
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.world-writable-permissions
+      cwe: ["CWE-732: Incorrect Permission Assignment for Critical Resource"]
+  # ------------------------------------------------------------------ CWE-134: format strings
+  - id: safe.swift.nonliteral-format-string
+    languages: [swift]
+    patterns:
+      - pattern-either:
+          - pattern: NSLog($FMT)
+          - pattern: 'String(format: $FMT)'
+          - pattern: 'String(format: $FMT, ...)'
+          - pattern: 'NSLog($FMT, ...)'
+      - pattern-not: NSLog("...")
+      - pattern-not: NSLog("...", ...)
+      - pattern-not: 'String(format: "...")'
+      - pattern-not: 'String(format: "...", ...)'
+    message: >-
+      A format string is not a literal. If it contains untrusted text, its `%` directives read memory or crash
+      (format-string injection). Use a literal format such as NSLog("%@", value).
+    severity: WARNING
+    metadata:
+      safe_rule: safe.swift.nonliteral-format-string
+      cwe: ["CWE-134: Use of Externally-Controlled Format String"]
+  - id: safe.objc.nonliteral-format-string
+    languages: [regex]
+    paths:
+      include: ["*.m", "*.mm", "*.h"]
+    pattern-regex: '(?<![A-Za-z0-9_])NSLog\(\s*(?!@")[A-Za-z_][A-Za-z0-9_.]*\s*\)'
+    message: >-
+      NSLog is called with a non-literal format (regex rule). Use NSLog(@"%@", value).
+    severity: WARNING
+    metadata:
+      safe_rule: safe.objc.nonliteral-format-string
+      cwe: ["CWE-134: Use of Externally-Controlled Format String"]

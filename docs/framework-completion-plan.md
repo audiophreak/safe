@@ -347,3 +347,21 @@ not changed after the result is known; a miss is reported and dispositioned, not
 - **Threshold:** mean ≥ 0.80 → AC-M11-11 met for the measurement; otherwise NOT MET, reported as such.
 - **Independence caveat (stated in advance):** the family table is written by the implementer from CWE definitions
   without looking at the svc-beta findings; the data was produced by one model family.
+- **Result (computed once after the registration commit `61b22ac`, 2026-12-06):** normalized sizes 13, 11 and 12
+  (raw 14, 12, 13); matched 11, 12 and 11; pair Jaccard 0.846, 0.923 and 0.917; **mean 0.895 ≥ 0.80: MET**. Recorded
+  in `tests/test_m11_c3.py` as a reproducibility check. Qualifications: one synthetic target and one model family; the
+  normalization is bookkeeping for comparison and never evidence (a matched AI finding is not more true; an unmatched
+  one is neither fixed nor new).
+
+## 10. Registered measurement for AC-M11-14 (written 2026-12-06, before any run on the held-out set)
+
+- **Data:** `tests/fixtures/swift_heldout_v1/`, written by an isolated test-author agent that did not see the rule pack,
+  SAFE's sources or other fixtures, and committed before the rules are run on it. 29 planted conditions (19 Swift,
+  10 Objective-C) in 11 vulnerable files; 12 hardened files.
+- **Rules:** `src/safe_framework/scanners/rules/safe-swift-objc.yaml` as committed with this registration (developed
+  only on SAFE's own development fixtures `tests/fixtures/swift_dev/`).
+- **Detection:** a condition is detected when a rule of the same CWE reports a finding in the same file whose line
+  range, widened by 2 lines on each side, contains the condition's line.
+- **Thresholds (from AC-M11-14):** recall ≥ 90 % (at least 27 of 29) and zero findings on the hardened files.
+- **One run.** Misses and hardened findings are reported as they are; the rules are not changed against this set. Any
+  later rule change needs a new, separately authored held-out set.
