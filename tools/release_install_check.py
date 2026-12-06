@@ -182,6 +182,9 @@ def main() -> int:
     step("2. first-run steps (doctor, init, self-test)")
     doc = box.safe_json("doctor")
     result("doctor_overall", doc.get("overall"))
+    for c in doc.get("checks", []):
+        if c.get("status") in ("warn", "fail"):
+            result(f"doctor_{c.get('status')}[{c.get('name')}]", c.get("detail"))
     if doc.get("overall") == "fail":
         fail("safe doctor reported a failed mandatory check")
     box.safe("init")
@@ -222,16 +225,16 @@ def main() -> int:
         items = fl.get("findings", fl.get("items", []))
         result("findings", len(items) if isinstance(items, list) else "?")
         scans = box.safe_json("scans", "list", aid)
-        runs = scans.get("runs", scans.get("items", []))
+        runs = scans.get("scanner_runs", [])
         if isinstance(runs, list):
             result(
                 "scanner_runs",
-                ",".join(sorted(f"{r.get('tool_id') or r.get('tool')}:{r.get('outcome')}" for r in runs)),
+                ",".join(sorted(f"{r.get('adapter_id') or r.get('tool_id')}:{r.get('outcome')}" for r in runs)),
             )
         rep = box.safe_json("report", aid)
         result("report_files", len(rep.get("files", [])) if isinstance(rep.get("files"), list) else "written")
         gate = box.safe_json("gate", "evaluate", aid)
-        result("gate_decision", gate.get("decision"))
+        result("gate_decision", (gate.get("gate") or {}).get("decision"))
         ver = box.safe("verify", aid)
         result("verify_exit", ver.returncode)
 
@@ -284,6 +287,10 @@ def main() -> int:
             os.chmod(path, 0o700)
             func(path)
 
+        # SAFE makes snapshots read-only by design; restore owner write access inside the temporary home only
+        for dirpath, _dirs, _files in os.walk(box.root):
+            if not os.path.islink(dirpath):
+                os.chmod(dirpath, 0o700)
         shutil.rmtree(box.root, onexc=_writable)
         result("clean_home_removed", not box.root.exists())
     return 1 if FAILURES else 0
