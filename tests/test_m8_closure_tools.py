@@ -79,10 +79,11 @@ def test_confirmed_consistency_uses_the_approved_metric_with_the_empty_set_guard
 
 def test_confirmed_consistency_excludes_runs_whose_confirmation_path_differs(tmp_path: Path) -> None:
     head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    root = subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], capture_output=True, text=True, check=True)
-    first = root.stdout.split()[0]  # the initial commit has no confirmation path at all
+    # A well-formed commit id that no clone contains: its confirmation path resolves to "absent" everywhere. (The
+    # repository's root commit is not usable here: in a shallow CI checkout the root commit is HEAD itself.)
+    unknown = "0" * 40
     runs = [
-        _run_dir(tmp_path, "old", first, {"declaration_assisted": ["W-9"]}),
+        _run_dir(tmp_path, "old", unknown, {"declaration_assisted": ["W-9"]}),
         _run_dir(tmp_path, "r1", head, {"declaration_assisted": ["W-1"]}),
     ]
     res = K.measure(runs)
