@@ -1,7 +1,7 @@
 """``safe doctor``: read-only environment and platform capability discovery.
 
 It never installs anything, never changes configuration and never invokes model providers. The
-Claude Code CLI is only *located* (not executed) because M1 does not use it (owner decision D3/D5).
+Claude Code CLI is only *located* (not executed): automated Claude Code use is not part of v1.0 (owner decision D5).
 """
 
 from __future__ import annotations
@@ -15,10 +15,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from safe_framework.ai.billing import billing_class
+from safe_framework.ai.providers import build_provider
 from safe_framework.config import SafeConfig, load_config
 from safe_framework.errors import SafeError
 from safe_framework.paths import Layout, resolve_evidence_dir, resolve_state_dir
-from safe_framework.policy.billing import authorize_model_use
 from safe_framework.policy.resources import disk_preflight
 from safe_framework.supervision import procinfo
 
@@ -122,26 +123,47 @@ def run_doctor(state_dir: str | None, evidence_dir: str | None) -> dict[str, Any
         )
     else:
         checks.append(_check("safe_on_path", "ok", "resolves to this installation"))
-    for tool in ("gitleaks", "shellcheck", "semgrep", "osv-scanner", "syft", "trivy"):
-        checks.append(
-            _check(
-                f"scanner:{tool}",
-                "info",
-                ("found" if shutil.which(tool) else "not found") + " (scanner adapters arrive in M3; not used in M1)",
+    try:
+        from safe_framework.scanners.toolchain import inventory
+
+        inv = inventory(layout)
+        for t in inv["tools"]:
+            checks.append(
+                _check(
+                    f"scanner:{t['tool_id']}",
+                    "info",
+                    f"{t['version']} installed and verified in the SAFE tools directory"
+                    if t["available"]
+                    else f"not available: {t['reason']}",
+                )
             )
-        )
+        for x in inv["data"]:
+            checks.append(
+                _check(
+                    f"scanner_data:{x['data_id']}",
+                    "info",
+                    "installed" if x["available"] else f"not installed (`safe tools install {x['data_id']}`)",
+                )
+            )
+    except (OSError, SafeError, ValueError) as exc:
+        checks.append(_check("scanner_tools", "warn", f"the SAFE tools inventory could not be read: {exc}"))
     checks.append(
         _check(
             "model:claude_code_cli",
             "info",
             ("located on PATH" if shutil.which("claude") else "not found")
-            + "; not executed by doctor and not used in M1 (integration decided at M4)",
+            + "; not executed by doctor (automated Claude Code use is not part of v1.0; the manual workflow uses "
+            "your own session)",
         )
     )
     for provider in cfg.ai.enabled_providers:
-        d = authorize_model_use(cfg.ai, provider)
+        st = build_provider(provider, cfg.ai, workdir=layout.run_dir).status()
         checks.append(
-            _check(f"ai_provider:{provider}", "ok" if d.allowed else "warn", f"{d.reason}; billing={d.billing_kind}")
+            _check(
+                f"ai_provider:{provider}",
+                "ok" if st["available"] else "warn",
+                f"{st['reason']}; billing={billing_class(cfg.ai, provider)}",
+            )
         )
     paid = [p for p, b in cfg.ai.billing.items() if b.paid_usage_authorized]
     checks.append(

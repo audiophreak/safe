@@ -1,5 +1,9 @@
 # CLI reference (M1)
 
+> **Superseded for users (v1.0.0).** The complete, current command reference is generated from the code:
+> [manual/reference/cli.md](manual/reference/cli.md). This page is the M1 design-era reference, kept for history;
+> statements below about commands that "do not exist yet" are outdated.
+
 Status: **implemented and tested in M1.** Commands not listed here (`discover`, `plan`, `scan`,
 `review`, `report`, `verify`, `gate`, `approve`, `accept-risk`, `standards`, `backup`, `data purge`,
 `service install-agent`) are designed in [cli-design.md](cli-design.md) and **do not exist yet**.

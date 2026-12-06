@@ -79,3 +79,6 @@ sbom*.json
 .idea/
 .vscode/
 *.swp
+
+# --- Built user manual (zensical build) -----------------------------------------
+/site/

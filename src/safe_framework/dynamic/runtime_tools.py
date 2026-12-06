@@ -198,7 +198,7 @@ class ToolRuntime:
             creds = json.loads(self.mgr.row(self.env_id)["credentials_json"] or "{}").get("tls") or {}
             spki = creds.get("spki_sha256_b64")
             if not spki:
-                raise ToolUnavailable("browser HTTPS needs SAFE's test CA (tls.mode safe_test_ca) in M6")
+                raise ToolUnavailable("browser HTTPS needs SAFE's test CA (tls.mode safe_test_ca)")
         name = f"{self.prefix}-browser-{secrets.token_hex(3)}"
         cs = ContainerSpec(
             name,

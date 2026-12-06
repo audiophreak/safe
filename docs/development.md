@@ -21,7 +21,20 @@ uv run pytest --cov --cov-report=term              # with branch coverage (inclu
 uv run safe schemas export --check                 # (M2) committed JSON Schemas match the models
 python3 tools/public_release_check.py --history    # disclosure check: tree + history + commit metadata
 uv run safe self-test                              # installation self-test (temporary SAFE home)
+uv run --group docs zensical build --strict        # (M9) user manual (docs/manual -> site/, not committed)
+uv run python tools/gen_manual_reference.py        # (M9) regenerate the CLI/config reference after CLI or config changes
 ```
+
+## Release tooling (M9)
+
+- `tools/release_dryrun.py`: reproducible double build, contents and disclosure checks, `SHA256SUMS`, clean install
+  and self-test, upgrade from a pre-release database and rollback, CycloneDX SBOM, local provenance. Publishes nothing.
+- `tools/release_install_check.py`: installs a wheel in a new, empty temporary home with a minimal environment and
+  follows only the manual (doctor, init, self-test, scanners, a catalog over HTTPS, a quick static assessment,
+  results, the service), then the manual's uninstall procedure, and checks nothing is left (AC-M9-02, AC-M9-05).
+- `.github/workflows/release.yml`: on a `v*` tag, builds with the dry-run script, creates and verifies signed build
+  provenance and SBOM attestations, and creates a **draft** GitHub release; `workflow_dispatch` is a rehearsal
+  without attestations or release. The publication procedure is in docs/m9-release-readiness.md.
 
 ## Test environment rules
 

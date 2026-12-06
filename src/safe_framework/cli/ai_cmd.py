@@ -22,7 +22,7 @@ from safe_framework.cli.common import engine, handle, out
 from safe_framework.errors import ValidationFailed
 from safe_framework.policy.targets import get_target
 
-ai_app = typer.Typer(no_args_is_help=True, help="AI assessment sessions (M4): providers, disclosure, ledger.")
+ai_app = typer.Typer(no_args_is_help=True, help="AI assessment sessions: providers, disclosure, ledger.")
 policy_app = typer.Typer(no_args_is_help=True, help="Per-target AI disclosure policy.")
 ai_app.add_typer(policy_app, name="policy")
 JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output on stdout.")]
@@ -309,7 +309,7 @@ def findings(session: Annotated[str, typer.Argument()], as_json: JsonOpt = False
 @ai_app.command("ledger")
 @handle
 def ledger(session: Annotated[str | None, typer.Argument()] = None, as_json: JsonOpt = False) -> None:
-    """Usage ledger: SAFE estimates, provider-reported usage and (never in M4) verified billed amounts."""
+    """Usage ledger: SAFE estimates and provider-reported usage (SAFE never sees verified billed amounts)."""
     eng = engine()
     conn = eng.conn()
     try:

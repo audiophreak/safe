@@ -22,11 +22,9 @@ from safe_framework.reporting.render import FORMATS
 from safe_framework.standards.store import CatalogStore
 
 OWNER = gov.OwnerActor("cli")
-gate_app = typer.Typer(
-    no_args_is_help=True, help="Release gate: deterministic decisions under a versioned policy (M7)."
-)
+gate_app = typer.Typer(no_args_is_help=True, help="Release gate: deterministic decisions under a versioned policy.")
 risk_app = typer.Typer(no_args_is_help=True, help="Auditable risk acceptance (owner only; M7).")
-remediation_app = typer.Typer(no_args_is_help=True, help="Remediation tracking and verification (M7).")
+remediation_app = typer.Typer(no_args_is_help=True, help="Remediation tracking and verification.")
 
 
 def report(

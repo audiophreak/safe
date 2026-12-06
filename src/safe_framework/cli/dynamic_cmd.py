@@ -27,9 +27,9 @@ from safe_framework.runtime.macos import native_preflight, probe_native, vm_feas
 from safe_framework.scanners.toolchain import tools_dir
 from safe_framework.schemas.common import PolicyLevel
 
-runtime_app = typer.Typer(no_args_is_help=True, help="Runtime isolation, tool images and environment cleanup (M5/M6).")
-dynamic_app = typer.Typer(no_args_is_help=True, help="Dynamic assessment sessions (M5).")
-approvals_app = typer.Typer(no_args_is_help=True, help="Owner decisions on proposed exploit validations (M5).")
+runtime_app = typer.Typer(no_args_is_help=True, help="Runtime isolation, tool images and environment cleanup.")
+dynamic_app = typer.Typer(no_args_is_help=True, help="Dynamic assessment sessions.")
+approvals_app = typer.Typer(no_args_is_help=True, help="Owner decisions on proposed exploit validations.")
 JsonOpt = Annotated[bool, typer.Option("--json", help="Machine-readable JSON output on stdout.")]
 
 
@@ -117,7 +117,7 @@ def runtime_check(as_json: JsonOpt = False) -> None:
 
 
 tools_rt_app = typer.Typer(
-    no_args_is_help=True, help="SAFE-managed browser and OWASP ZAP images for isolated replicas (M6)."
+    no_args_is_help=True, help="SAFE-managed browser and OWASP ZAP images for isolated replicas."
 )
 runtime_app.add_typer(tools_rt_app, name="tools")
 ToolArg = Annotated[str, typer.Argument(help="safe-browser | safe-zap | all")]

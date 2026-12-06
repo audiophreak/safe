@@ -33,7 +33,7 @@ def test_version() -> None:
     r = run("--version")
     assert r.exit_code == 0 and r.stdout.startswith("safe ")
     code, data = jrun("version")
-    assert code == 0 and data["product"] == "SAFE" and data["milestone"] == "M3"
+    assert code == 0 and data["product"] == "SAFE" and data["milestone"] == "M9"
 
 
 def test_not_initialized_is_prerequisite_error(safe_env: dict[str, Path]) -> None:
@@ -112,6 +112,10 @@ def test_doctor_json(engine: Engine) -> None:
     assert next(c for c in data["checks"] if c["name"] == "paid_model_usage")["detail"].startswith("not authorized")
     claude = next(c for c in data["checks"] if c["name"] == "model:claude_code_cli")
     assert "not executed" in claude["detail"]
+    # the doctor reports provider availability like `safe ai providers`, and SAFE's own pinned tools (not PATH)
+    assert next(c for c in data["checks"] if c["name"] == "ai_provider:manual")["status"] == "ok"
+    assert {"scanner:gitleaks", "scanner:semgrep", "scanner_data:osv-db"} <= names
+    assert not any("M1" in c["detail"] or "M3" in c["detail"] or "M4" in c["detail"] for c in data["checks"])
 
 
 def test_foreground_assessment_subprocess(engine: Engine, target: str) -> None:

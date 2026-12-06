@@ -1,0 +1,129 @@
+name: Release
+
+# M9 (AC-M9-04): builds the release artifacts from the exact tagged tree with the same script as the local and CI
+# release dry runs (tools/release_dryrun.py: reproducible double build, contents and disclosure checks, SHA256SUMS,
+# clean install and self-test, upgrade and rollback, CycloneDX SBOM, local provenance record).
+#
+# - workflow_dispatch: rehearsal only. Builds and uploads the files as a workflow artifact; no attestation, no tag,
+#   no release.
+# - push of a v* tag (only after the owner's publication authorization, AC-M9-06): additionally creates signed build
+#   provenance and SBOM attestations, verifies them with `gh attestation verify`, and creates a DRAFT GitHub release
+#   with the files. Making the draft public is a separate, explicit step (docs/manual/release-notes.md, procedure).
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.10"
+
+jobs:
+  build:
+    # Apple Silicon macOS is the supported platform, and SAFE's pinned tool manifest is darwin-arm64 only.
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing of the attestations (tag builds only)
+      attestations: write # store the attestations for this repository (tag builds only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the upgrade rehearsal builds an earlier published commit
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install "uv==${UV_VERSION}"
+      - run: uv sync --locked
+      - name: Tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(uv run --locked python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          test "$TAG" = "v${version}" || { echo "tag $TAG does not match package version $version"; exit 1; }
+      - name: Install gitleaks and Syft (SAFE-managed, pinned and checksum-verified)
+        shell: bash
+        run: |
+          uv run --locked safe tools install gitleaks syft
+          gl="$(find "$HOME/Library/Application Support/SAFE/tools/gitleaks" -type f -name gitleaks -perm -u+x -print -quit)"
+          test -n "$gl"
+          mkdir -p "$HOME/.local/bin" && ln -sf "$gl" "$HOME/.local/bin/gitleaks"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Public-release disclosure check (tree + history + commit metadata)
+        run: python3 tools/public_release_check.py --history
+      - name: Build and verify the release candidate (tools/release_dryrun.py)
+        run: uv run --locked python tools/release_dryrun.py --out "${{ runner.temp }}/release"
+      - name: Collect the release files
+        shell: bash
+        run: |
+          work="$(find "${{ runner.temp }}/release" -maxdepth 1 -type d -name 'dryrun-*' -print -quit)"
+          test -n "$work"
+          mkdir -p dist-release
+          cp "$work"/dist/*.whl "$work"/dist/*.tar.gz dist-release/
+          cp "$work/sbom.cdx.json" dist-release/safe-assessment-framework.cdx.json
+          cp "$work/provenance.json" dist-release/build-provenance-unsigned.json
+          (cd dist-release && shasum -a 256 *.whl *.tar.gz *.cdx.json build-provenance-unsigned.json > SHA256SUMS && cat SHA256SUMS)
+      - name: Attest build provenance (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist-release/*.whl
+            dist-release/*.tar.gz
+      - name: Attest the SBOM (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: dist-release/*.whl
+          sbom-path: dist-release/safe-assessment-framework.cdx.json
+      - name: Verify the attestations (tag builds only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for f in dist-release/*.whl dist-release/*.tar.gz; do
+            gh attestation verify "$f" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml"
+          done
+          gh attestation verify dist-release/*.whl --repo "$REPO" --predicate-type https://cyclonedx.org/bom
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: dist-release/
+          retention-days: 14
+          if-no-files-found: error
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the draft release and upload its files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist-release
+      - name: Create the draft release (not public until the owner's final step)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd dist-release && shasum -a 256 -c SHA256SUMS)
+          gh release create "$TAG" --repo "${{ github.repository }}" --draft --verify-tag \
+            --title "SAFE ${TAG#v}" --notes-file docs/manual/release-notes.md dist-release/*

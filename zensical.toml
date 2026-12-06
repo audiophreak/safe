@@ -1,0 +1,91 @@
+# SAFE user and administrator manual (M9, AC-M9-01). Build locally, offline:
+#   uv run --group docs zensical build --strict        # output in site/ (not committed)
+# The manual describes the implemented v1.0.0 behaviour; design records and evaluation evidence stay in docs/.
+
+[project]
+site_name = "SAFE manual"
+site_description = "SAFE — Security Assessment Framework for Everyone: user and administrator manual"
+site_url = "https://github.com/audiophreak/safe"
+repo_url = "https://github.com/audiophreak/safe"
+repo_name = "audiophreak/safe"
+copyright = "Copyright SAFE contributors. Licensed under Apache-2.0."
+docs_dir = "docs/manual"
+site_dir = "site"
+use_directory_urls = false
+
+nav = [
+  { "Overview" = "index.md" },
+  { "Getting started" = [
+    "getting-started.md",
+    "installation.md",
+    "configuration.md",
+    "startup-shutdown.md",
+    "tutorials.md",
+  ] },
+  { "Using SAFE" = [
+    "console.md",
+    "cli.md",
+    "targets-and-authorization.md",
+    "lifecycle.md",
+    "scanners.md",
+    "standards.md",
+    "ai-providers.md",
+    "claude-code.md",
+    "threat-modeling.md",
+    "dynamic-testing.md",
+    "web-api-testing.md",
+    "macos-testing.md",
+  ] },
+  { "Results" = [
+    "evidence.md",
+    "findings.md",
+    "coverage.md",
+    "release-gates.md",
+    "remediation.md",
+  ] },
+  { "Administration" = [
+    "architecture.md",
+    "resource-management.md",
+    "backup-recovery.md",
+    "upgrade-uninstall.md",
+    "troubleshooting.md",
+    "public-repository-security.md",
+    "extension-development.md",
+  ] },
+  { "Release" = [
+    "limitations.md",
+    "release-notes.md",
+    "glossary.md",
+  ] },
+  { "Reference" = [
+    "reference/cli.md",
+    "reference/configuration.md",
+  ] },
+]
+
+[project.theme]
+language = "en"
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "search.highlight",
+]
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight = {}
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}

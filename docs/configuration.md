@@ -1,5 +1,10 @@
 # Configuration reference (M1)
 
+> **Current reference (v1.0.0):** every key with its type, default and bounds is generated from the code in
+> [manual/reference/configuration.md](manual/reference/configuration.md); guidance is in the manual's
+> [Configuration](manual/configuration.md) and [AI providers](manual/ai-providers.md) chapters. This page is the M1-era
+> reference; where they differ, the generated reference is authoritative.
+
 File: `<state dir>/config.yaml` (created by `safe init`, mode 0600; symlinks and group/world-readable
 files are refused). Unknown keys are rejected. The configuration in force when an assessment is
 created is stored with the assessment (hash in `assessments.config_sha256`) and used for its whole
@@ -38,7 +43,7 @@ life, including resumes.
 | `ai.budget.*` | metered authorization, per-assessment and monthly USD **0**; 60 requests/session; 120 000 input / 16 000 output tokens per request; 2 retries; 600 s timeout | SAFE-side estimates only; amounts above 0 need `authorized_by`/`authorized_at` ([ai-billing-policy.md](ai-billing-policy.md)) |
 | `ai.context.*` | 12 000-token chunks; 512 KiB per file; 8 MiB total; 10 findings per challenge | Context minimization ([ai-data-disclosure-policy.md](ai-data-disclosure-policy.md)) |
 | `ai.claude_code.executable` | unset | Absolute path of the owner's unmodified `claude` binary; never discovered implicitly |
-| `ai.anthropic_api.api_key_env` | `ANTHROPIC_API_KEY` | Name of the environment variable holding the key; the key itself is never stored |
+| `ai.anthropic_api.api_key_source` / `keychain_service` / `keychain_account` / `api_key_env` | `keychain` / `SAFE Anthropic API` / `safe` / `SAFE_ANTHROPIC_API_KEY` | Where the API key is read at request time: the login Keychain item (default) or the named environment variable; the key itself is never stored by SAFE |
 | `ai.allow_model_substitution` / `ai.allow_paid_fallback` | false | Invariants; any other value is rejected |
 | `ai.billing.<provider>` | — | `billing_kind` (none/subscription/usage_credits/api_metered/unknown), `paid_usage_authorized`, `spend_limit_usd` (required with paid usage), `usage_limit_turns`, `limit_enforcement` (none/safe_ledger_estimate/provider_enforced), `authorized_by`, `authorized_at`, `inference_authorized` (M4: SAFE may initiate inference with this provider; requires who/when) |
 | `runtime.keep_awake` | `false` | Hold an idle-sleep assertion (`caffeinate -i -w <pid>`) while a dynamic session runs; ends with the process; changes no system setting |

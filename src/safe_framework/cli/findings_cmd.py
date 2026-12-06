@@ -18,8 +18,8 @@ from safe_framework.store import repo
 from safe_framework.store.db import write_tx
 from safe_framework.timeutil import now_iso
 
-findings_app = typer.Typer(no_args_is_help=True, help="Normalized findings from static scanners (M3).")
-scans_app = typer.Typer(no_args_is_help=True, help="Scanner runs of an assessment (M3).")
+findings_app = typer.Typer(no_args_is_help=True, help="Normalized findings from scanners, AI and dynamic validation.")
+scans_app = typer.Typer(no_args_is_help=True, help="Scanner runs of an assessment.")
 MAX_IMPORT_BYTES = 64 * 1024 * 1024
 
 

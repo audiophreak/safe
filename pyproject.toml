@@ -1,6 +1,6 @@
 [project]
 name = "safe-assessment-framework"
-version = "0.1.0.dev1"
+version = "1.0.0"
 description = "SAFE — Security Assessment Framework for Everyone: a locally hosted application security assessment platform."
 readme = "README.md"
 license = "Apache-2.0"
@@ -8,11 +8,10 @@ license-files = ["LICENSE"]
 requires-python = ">=3.13"
 authors = [{ name = "SAFE contributors" }]
 classifiers = [
-  "Development Status :: 2 - Pre-Alpha",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Operating System :: MacOS",
-  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Topic :: Security",
@@ -51,6 +50,8 @@ dev = [
   "playwright==1.65.2",
   "anthropic==2.9.0",
 ]
+# The user manual (M9, AC-M9-01): `uv run --group docs zensical build --strict`.
+docs = ["zensical==0.1.1"]
 
 [build-system]
 requires = ["hatchling==1.32.4"]

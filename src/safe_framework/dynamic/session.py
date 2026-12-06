@@ -196,7 +196,9 @@ def start_session(
         raise AuthorizationDenied("the authorization manifest is not currently valid")
     env = _env_auth(manifest, target_name)
     if provider != "synthetic":
-        raise AuthorizationDenied("only the deterministic synthetic provider exists in M5 (real inference disabled)")
+        raise AuthorizationDenied(
+            "dynamic sessions use only the deterministic synthetic proposal provider in this release (no live model)"
+        )
     conn = engine.conn()
     try:
         a = repo.get_assessment(conn, assessment_id)
@@ -1311,7 +1313,7 @@ def limitations(conn: sqlite3.Connection, sid: str) -> list[str]:
     ):
         out.append(f"{f['stable_id']} {f['finding_class']}: not validated ({f['validation_state']})")
     out.append("replica differs from production in the recorded dimensions; see production_applicability")
-    out.append("no gate verdict (M7); runtime findings are not production verdicts")
+    out.append("no release decision here (see `safe gate evaluate`); runtime findings are not production verdicts")
     return out
 
 

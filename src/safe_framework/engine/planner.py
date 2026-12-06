@@ -174,7 +174,7 @@ def build_static_plan(depth: Depth, capabilities: frozenset[str] | None = None) 
                     (
                         "findings are deduplicated when scan results are recorded; evidence classes, the release "
                         "gate and reports are produced on demand after completion (`safe report`, `safe gate`, "
-                        "console Reports page; M7), not as a phase of this run"
+                        "console Reports page), not as a phase of this run"
                     )
                     if spec.key in ("evidence", "gate_report")
                     else f"{spec.title} is not available until {spec.planned_milestone}; NOT TESTED",

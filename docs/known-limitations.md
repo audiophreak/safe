@@ -1,4 +1,4 @@
-# Known limitations and open security concerns (M1–M7)
+# Known limitations and open security concerns (M1–M9, v1.0.0)
 
 Status as of 2026-12-03. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
@@ -176,13 +176,14 @@ claim. Items marked **[future]** are planned for a later milestone.
 15. **No TLS on loopback** (deliberate; local-hosting §1). Cookies are therefore not `Secure`.
 16. **Rate limiting** is per principal and in memory; it resets on service restart.
 17. **Linux** paths (procfs, XDG state) are implemented and type-checked but were **not executed**
-    in M1: hosted CI did not run (no push authorized). The CI workflow is defined for Ubuntu and
-    macOS. **[pending: milestone CI run]**
+    in M1: hosted CI did not run (no push authorized). **Update:** hosted CI has run the test suite on
+    Ubuntu and macOS since 2026-12-03 (green at every milestone since). Linux remains **not a supported
+    platform** in v1.0.0 (the scanner sandbox is macOS-only).
 
 ## Process limitations
 
-18. **AC-M1-10 is partially met**: ruff, mypy `--strict` and pytest are green locally; the CI
-    workflow is defined but has not run (push not authorized in this assignment).
+18. **AC-M1-10** was partially met in M1 (CI defined but not run). **Resolved:** hosted CI has run and is
+    green at the milestone gates since 2026-12-03.
 19. The M0 Fable probe (one `claude -p` call before metered usage was authorized) is recorded as a
     process deviation; whether it was billed could not be verified by SAFE.
 
@@ -315,14 +316,17 @@ claim. Items marked **[future]** are planned for a later milestone.
     provider's grammar compilation is only exercised by real requests.
 - **Ground truth v2 is retrospective.** It was written after the evaluated answers were seen. Its scores are never
   independent validation, and the frozen v1 scores remain the record.
-- **AI adapter:** the API adapter now streams (`messages.stream`). Its failure paths (refusal, truncation, mid-stream
-  cancellation, HTTP errors) are validated offline only; live validation waits for the Stage C pilot.
+- **AI adapter:** the API adapter streams (`messages.stream`). Live validation: Stages C, D and E (57 requests). A
+  live refusal (category "cyber") and a live truncation at the output limit were both handled as designed in Stage E
+  (recorded, charged, not retried, reported as limitations). Mid-stream cancellation and HTTP error paths are
+  validated offline only.
 - **Console:** shows evidence classes but not yet the new finding categories. Reports and exports show both.
 - **Native macOS VM:** provisioned by the owner and validated on 2026-12-04: I3 isolation checked inside the
   guest, preflight, observation, GUI test, reset, crash recovery and cleanup, all on a synthetic app only. Native
   exploit validation is not implemented.
 
-- **Not release-ready.** Mandatory verification gaps remain until the owner decides them
+- **Not release-ready (historical, 2026-12-04).** Resolved: the owner accepted M8 on 2026-12-06 with the
+  qualifications recorded in docs/m8-closure-matrix.md. The gaps listed at the time were
   (docs/m8-owner-decision-package.md):
   - real-model AI validation: Stage A round 2, and the measurements in AC-M8-01 that remain open;
   - AC-M4-01's real streamed API evidence, which needs the included-credit Stage C run;
@@ -330,8 +334,25 @@ claim. Items marked **[future]** are planned for a later milestone.
 - **Detection evaluation.** It measures deterministic static scanners on a small held-out set only. It is
   not evidence of general detection effectiveness. Logic flaws (e.g. IDOR) are expected misses for static
   tools.
-- **Release dry run.** Provenance is a local, unsigned record, not a signed SLSA attestation. Notarization,
-  signing and publication are M9 work.
+- **Release dry run.** Its provenance is a local, unsigned record. **M9:** the release workflow
+  (`.github/workflows/release.yml`) adds signed build-provenance and SBOM attestations (GitHub/Sigstore) for tag
+  builds and verifies them before creating a draft release. The wheel is not notarized (it contains no executable
+  binaries); scanner binaries are verified against their publishers' checksums.
 - **Third-party notices** over-include build-only console packages. The exact set of modules in the bundle
   is not computed.
+
+## v1.0.0 release limitations (M9, 2026-12-06)
+
+The user-facing summary is docs/manual/limitations.md. Added or made explicit during release preparation:
+
+- **Dynamic testing scope.** Replica Dockerfiles may build only `FROM` allowlisted, digest-pinned images; the v1.0.0
+  allowlist has one image (nginx-unprivileged 1.30.6-alpine with njs). The adaptive loop uses the deterministic
+  synthetic proposal provider only; model-directed dynamic testing is not part of v1.0.0.
+- **Native macOS runtime testing** is not available through `safe dynamic` (sessions for `macos_native` environments
+  are refused). The I3 VM controls were validated with repository tooling only (`tools/m8_vm.py`).
+- **Official API provider setup** is a manual `config.yaml` edit (no guided command). In the included-credit record,
+  `manifest_sha256` is required and recorded but requests are not compared against it; the ceiling, the 72-hour
+  verification and the 7-day authorization bound consumption. The metered (paid) path was not exercised live.
+- **Fresh-machine installation** was validated in a clean, temporary home and environment on the development Mac, not
+  in a separate macOS user account (docs/m9-release-readiness.md).
 

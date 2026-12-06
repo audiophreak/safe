@@ -21,7 +21,7 @@ from safe_framework.standards.store import CatalogStore, file_source_label, pinn
 from safe_framework.store.db import write_tx
 from safe_framework.timeutil import now_iso
 
-standards_app = typer.Typer(no_args_is_help=True, help="Security standards catalogs, coverage and CVSS (M2).")
+standards_app = typer.Typer(no_args_is_help=True, help="Security standards catalogs, coverage and CVSS.")
 schemas_app = typer.Typer(no_args_is_help=True, help="Generate and check JSON Schemas of SAFE data contracts.")
 
 MAX_FILE_BYTES = 64 * 1024 * 1024

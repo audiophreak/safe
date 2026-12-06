@@ -331,7 +331,7 @@ def ledger_summary(conn: sqlite3.Connection, *, session_id: str | None = None) -
             "est_cost_usd: SAFE upper-bound estimate before the request (list prices from the model catalog)",
             "provider_reported_cost_usd: what the provider tool reported (Claude Code reports a client-side "
             "estimate; the API reports tokens, which SAFE prices) — not a bill",
-            "verified_billed_usd: always empty in M4; SAFE has no billing-reconciliation source",
+            "verified_billed_usd: always empty; SAFE has no billing-reconciliation source",
             ENFORCEMENT_NOTE,
         ],
     }

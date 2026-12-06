@@ -31,9 +31,9 @@ app = typer.Typer(
     no_args_is_help=True,
     pretty_exceptions_enable=False,
     help=(
-        "SAFE — Security Assessment Framework for Everyone "
-        "(M5: engine, standards catalogs, sandboxed static scanners, AI sessions (fake/manual providers; real "
-        "inference disabled) and dynamic testing of isolated container replicas with per-action approvals)."
+        "SAFE — Security Assessment Framework for Everyone: locally hosted application security assessment with "
+        "sandboxed deterministic scanners, standards catalogs, owner-approved AI sessions, dynamic testing of "
+        "isolated replicas with per-action approvals, evidence-backed reports and a release gate."
     ),
 )
 target_app = typer.Typer(no_args_is_help=True, help="Register and manage authorized target repositories.")
@@ -117,12 +117,10 @@ def target_add(
     path: Annotated[str, typer.Argument(help="Path to the root of a Git repository you are authorized to assess.")],
     name: Annotated[str, typer.Option("--name", help="Short unique name, e.g. example-app.")],
     attest: Annotated[bool, typer.Option("--attest", help="Attest that you are authorized to assess it.")] = False,
-    ai_allowed: Annotated[
-        bool, typer.Option("--ai-allowed", help="Permit AI phases to see its content (M4+).")
-    ] = False,
+    ai_allowed: Annotated[bool, typer.Option("--ai-allowed", help="Permit AI phases to see its content.")] = False,
     kind: Annotated[
         str,
-        typer.Option("--kind", help="source_repository | git_revision | artifact | container_image (M3)."),
+        typer.Option("--kind", help="source_repository | git_revision | artifact | container_image."),
     ] = "source_repository",
     ref: Annotated[str | None, typer.Option("--ref", help="git_revision: tag, branch or commit to pin.")] = None,
     image_ref: Annotated[
@@ -243,7 +241,9 @@ def _print_status(st: dict[str, Any]) -> None:
     if st["cleanup_status"] not in ("not_applicable", "verified"):
         typer.echo(f"cleanup: {st['cleanup_status']}")
     if st["outcome"]:
-        typer.echo(f"security verdict: {st['outcome']['security_verdict']} (M1 performs no security analysis)")
+        verdict = st["outcome"]["security_verdict"]
+        note = " (no security analysis was performed)" if verdict == "NOT_ASSESSED" else ""
+        typer.echo(f"security verdict: {verdict}{note}")
 
 
 def _wait(eng: controller.Engine, aid: str, timeout: float | None) -> dict[str, Any]:
@@ -300,15 +300,13 @@ def assess(
     depth: Annotated[str, typer.Option("--depth", help="quick | standard | deep")] = "quick",
     simulate: Annotated[
         bool,
-        typer.Option(
-            "--simulate", help="Run the M1 engine-validation profile (simulated phases; NO security analysis)."
-        ),
+        typer.Option("--simulate", help="Run the engine-validation profile (simulated phases; NO security analysis)."),
     ] = False,
     static: Annotated[
         bool,
         typer.Option(
             "--static",
-            help="Run the sandboxed deterministic scanners (M3): static analysis only; no AI or dynamic testing.",
+            help="Run the sandboxed deterministic scanners: static analysis only; no AI or dynamic testing.",
         ),
     ] = False,
     ref: Annotated[str, typer.Option("--ref", help="Git ref to snapshot.")] = "HEAD",
@@ -739,7 +737,7 @@ def console_stop(
 @app.command("self-test")
 @handle
 def self_test(
-    suite: Annotated[str, typer.Option("--suite", help="smoke (M1).")] = "smoke",
+    suite: Annotated[str, typer.Option("--suite", help="smoke.")] = "smoke",
     keep: Annotated[bool, typer.Option("--keep", help="Keep the temporary SAFE home for inspection.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
@@ -750,7 +748,7 @@ def self_test(
     from safe_framework.cli.selftest import run_self_test
 
     if suite != "smoke":
-        raise ValidationFailed("only the 'smoke' suite exists in M1 (the 'full' benchmark arrives in M8)")
+        raise ValidationFailed("only the 'smoke' suite exists (the evaluation benchmarks run from a source checkout)")
     report = run_self_test(keep=keep)
 
     def human(r: dict[str, Any]) -> None:

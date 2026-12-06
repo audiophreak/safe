@@ -16,7 +16,7 @@ def _layout() -> Layout:
     return Layout(resolve_state_dir(CTX.state_dir), resolve_evidence_dir(CTX.evidence_dir))
 
 
-tools_app = typer.Typer(no_args_is_help=True, help="Scanner tools: inventory and pinned installation (M3).")
+tools_app = typer.Typer(no_args_is_help=True, help="Scanner tools: inventory and pinned installation.")
 
 
 @tools_app.command("list")

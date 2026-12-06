@@ -67,7 +67,7 @@ def image_status(docker: Docker) -> list[dict[str, object]]:
                 "platform": f"{(data or {}).get('Os')}/{(data or {}).get('Architecture')}" if data else None,
                 "reason": "present locally (digest verified)"
                 if present
-                else "missing: pulling requires an explicit owner authorization (not granted in M5)",
+                else "missing: SAFE never pulls images; pulling this exact digest is an explicit owner action",
             }
         )
     return out
