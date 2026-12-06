@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,13 @@ CLASSES = {
     "CWE-134",
 }
 #: AC-M11-14, recorded once after the held-out set was committed (see docs/framework-completion-plan.md §10)
-RECORDED_HELDOUT: dict[str, Any] | None = None
+RECORDED_HELDOUT: dict[str, Any] | None = {
+    "conditions": 29,
+    "detected": 26,
+    "recall": 0.897,
+    "missed": ["h-06", "h-19", "h-26"],
+    "hardened_findings": 1,
+}  # AC-M11-14 NOT MET (recall < 0.90; one hardened finding) — recorded as measured, not tuned
 
 
 def _semgrep() -> str | None:
@@ -49,19 +56,28 @@ def _semgrep() -> str | None:
     return str(found[-1]) if found else shutil.which("semgrep")
 
 
-def run_rules(root: Path) -> list[dict[str, Any]]:
+def run_rules(fixture: Path) -> list[dict[str, Any]]:
     exe = _semgrep()
     if exe is None:
         pytest.skip("Semgrep is not installed: the Swift/Objective-C rule pack is NOT TESTED here")
-    proc = subprocess.run(  # noqa: S603 - fixed argument list, local fixture paths
-        [exe, "--metrics=off", "--disable-version-check", "--json", "--config", str(RULES), str(root)],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        check=False,
-    )
-    data = json.loads(proc.stdout)
-    assert data["errors"] == [], data["errors"]
+    # Semgrep's default ignore list skips tests/ paths: scan a copy outside the repository, as SAFE scans snapshots
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "scan"
+        shutil.copytree(fixture, root)
+        proc = subprocess.run(
+            [exe, "--metrics=off", "--disable-version-check", "--json", "--config", str(RULES), str(root)],
+            capture_output=True,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+        data = json.loads(proc.stdout)
+        assert data["errors"] == [], data["errors"]
+        assert data["paths"]["scanned"], "Semgrep scanned no file: the measurement would be meaningless"
+        return _results(data, root)
+
+
+def _results(data: dict[str, Any], root: Path) -> list[dict[str, Any]]:
     return [
         {
             "rule": ".".join(r["check_id"].split(".")[-3:]),
@@ -98,7 +114,8 @@ def heldout_measurement() -> dict[str, Any]:
     for c in truth["conditions"]:
         rel = str(Path(c["file"]).relative_to("vulnerable"))
         ok = any(
-            h["file"] == rel and h["cwe"] == c["class"] and h["line"] - 2 <= c["line"] <= h["end_line"] + 2 for h in hits
+            h["file"] == rel and h["cwe"] == c["class"] and h["line"] - 2 <= c["line"] <= h["end_line"] + 2
+            for h in hits
         )
         found.append({"id": c["id"], "class": c["class"], "detected": ok})
     hardened_hits = run_rules(root / "hardened")

@@ -365,3 +365,12 @@ not changed after the result is known; a miss is reported and dispositioned, not
 - **Thresholds (from AC-M11-14):** recall ≥ 90 % (at least 27 of 29) and zero findings on the hardened files.
 - **One run.** Misses and hardened findings are reported as they are; the rules are not changed against this set. Any
   later rule change needs a new, separately authored held-out set.
+- **Result (single run, 2026-12-06):** 26 of 29 conditions detected (recall 0.897) and 1 finding on a hardened file →
+  **AC-M11-14 NOT MET** on both thresholds. Missed: one Swift CWE-377 condition, one Objective-C CWE-798 condition
+  (SAFE has no Objective-C hard-coded-secret rule) and one Swift CWE-732 condition. The hardened finding is the Swift
+  TLS rule matching a `URLCredential(trust:)` call made after the trust was evaluated (the rule is syntactic and
+  cannot see the evaluation). Process note: the first invocation scanned no file at all (Semgrep's default ignore
+  list skips `tests/` paths); the harness now scans a copy outside the repository and fails if nothing was scanned.
+  That invocation produced no measurement and changed nothing in the rules. The rules were not changed after the
+  result; the misses are documented limitations, and any improvement needs a new, separately authored held-out set
+  (owner decision at the release checkpoint).
