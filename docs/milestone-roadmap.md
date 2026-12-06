@@ -154,6 +154,9 @@ flowchart LR
   [macos-assessment-profile.md](macos-assessment-profile.md) §3, with the owner-selected
   high-reasoning model. Deliverable: private report + gate recommendation; no changes to Claude Status.
 - **Acceptance:** AC-M10-01…04.
+- **Status (2026-12-06):** prepared with the published SAFE 1.0.0 against Claude Status v1.2.0; the AI phase awaits the
+  owner's authorization (docs/m10-assessment-plan.md). Runtime disciplines are not supported in 1.0.0 and are reported
+  NOT TESTED; SAFE defects found are M11 backlog.
 
 ## M11 — Operational refinements
 
