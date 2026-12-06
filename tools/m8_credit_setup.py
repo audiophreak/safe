@@ -4,6 +4,7 @@
     uv run python tools/m8_credit_setup.py --home DIR verify      # interactive: what the Console Billing page shows
     uv run python tools/m8_credit_setup.py --home DIR authorize   # interactive: the owner types the authorization
     uv run python tools/m8_credit_setup.py --home DIR authorize --stage d   # the same, for the Stage D manifest
+    uv run python tools/m8_credit_setup.py --home DIR authorize --stage e   # the same, for the Stage E manifest
     uv run python tools/m8_credit_setup.py --home DIR revoke      # withdraw the authorization (sends nothing)
     uv run python tools/m8_credit_setup.py --home DIR show        # print the recorded, non-secret configuration
 
@@ -167,11 +168,12 @@ def verify(home: Path, read: Any = input) -> int:
 
 
 def _stage(name: str) -> Any:
-    """The evaluation stage whose manifest is authorized: Stage C (tools/m8_stage_c.py) or Stage D
-    (tools/m8_stage_d.py, the bounded ASVS remediation evaluation)."""
+    """The evaluation stage whose manifest is authorized: Stage C (tools/m8_stage_c.py), Stage D
+    (tools/m8_stage_d.py, the bounded ASVS remediation evaluation) or Stage E (tools/m8_stage_e.py, the bounded
+    severity remediation evaluation)."""
     import importlib
 
-    return importlib.import_module({"c": "tools.m8_stage_c", "d": "tools.m8_stage_d"}[name])
+    return importlib.import_module({"c": "tools.m8_stage_c", "d": "tools.m8_stage_d", "e": "tools.m8_stage_e"}[name])
 
 
 def _spent_since(home: Path, since: str) -> Decimal:
@@ -261,6 +263,7 @@ def show(home: Path) -> int:
     result("manifest_sha256_stage_c", manifest_sha256())
     with contextlib.suppress(ImportError):
         result("manifest_sha256_stage_d", _stage("d").manifest_sha256())
+        result("manifest_sha256_stage_e", _stage("e").manifest_sha256())
     return 0
 
 
@@ -268,7 +271,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--home", required=True, type=Path)
     ap.add_argument("action", choices=("verify", "authorize", "revoke", "show"))
-    ap.add_argument("--stage", choices=("c", "d"), default="c", help="manifest to authorize (default: Stage C)")
+    ap.add_argument("--stage", choices=("c", "d", "e"), default="c", help="manifest to authorize (default: Stage C)")
     args = ap.parse_args()
     home = args.home.expanduser().resolve()
     home.mkdir(parents=True, exist_ok=True)

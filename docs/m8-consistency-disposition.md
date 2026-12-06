@@ -84,3 +84,12 @@ invariant test fails and this measurement no longer applies.
 - **Material deficiency that remains whichever way the owner decides:** AI finding inventories are not reproducible
   (supported-finding Jaccard 0.505). This affects users who compare AI findings between runs. It does not affect
   gates, which never rely on AI findings.
+
+## 6. Owner decision (2026-12-06)
+
+The owner accepted the invariant-based measurement of confirmed-finding consistency as satisfying the v1.0
+requirement, **conditional** on the architectural invariant (model output cannot create, upgrade or select confirmed
+findings; tests/test_m8_confirmed_invariant.py). Preserved: the literal AI-enabled measurement remains unperformed;
+supported-finding Jaccard 0.505; item Jaccard 1.0. AI finding inventories are not represented as reproducible; the
+consequence for longitudinal comparisons is in docs/known-limitations.md. AI finding normalization and
+reproducibility are post-v1.0 backlog (docs/milestone-roadmap.md). Closure row 7: **MET, CONDITIONAL**.

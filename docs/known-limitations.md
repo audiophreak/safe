@@ -276,10 +276,20 @@ claim. Items marked **[future]** are planned for a later milestone.
   - **Final severity is under-calibrated on unfamiliar code:** exact agreement 16/34 (47.1 %) on the independent set,
     always within one level, mostly one level lower than the set's author; for IDOR, open redirect and prototype
     pollution also lower than the owner-reviewed corpus v1. Treat SAFE's final severity as approximate (±1 level).
+    Root cause: no severity rubric (docs/m8-severity-root-cause.md); a blind rubric reading agreed with that set's
+    author on only 12/34, so the reference is itself noisy. ADR-0047 adds a CVSS v4.0 rubric answered by the
+    challenge and scored by SAFE. Until its independent evaluation (Stage E) is done, the corrected method is
+    unvalidated. The rubric sees the finding's description and cited excerpts (±3 lines), not whole files; where the
+    material is silent, the stated deployment assumptions apply.
   - **AI finding inventories are not reproducible between runs** (supported-finding Jaccard 0.505 over three
     identical runs). The same weaknesses are found, but extra findings, granularity, CWE labels and lines vary. Do not
     diff AI findings between runs or use them as a baseline. Confirmed findings are unaffected: model output cannot
     create or select them (docs/m8-consistency-disposition.md).
+    **Longitudinal comparisons:** comparing two assessments of the same application over time (for example before
+    and after a fix) is reliable for confirmed findings and for deterministic scanner findings, but not for AI
+    findings: an AI finding missing from a later run is not evidence of a fix, and a new one is not evidence of a
+    regression. A fix is verified only by re-test evidence on a changed version. The owner accepted the consistency
+    requirement on the confirmation-path invariant (2026-12-06); AI finding normalization is post-v1.0 backlog.
   - Stage B is disabled (ADR-0042).
 - **Included-credit safety depends on owner-verified Console settings:** purchased balance 0, auto-reload off, not
   invoiced.

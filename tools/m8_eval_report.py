@@ -61,8 +61,55 @@ def static_section(path: Path) -> dict[str, Any]:
 
 
 def stage_d_sessions(home: Path) -> set[str]:
-    f = home / "stage-d.json"
-    return {s["session"] for s in json.loads(f.read_text()).get("sessions", [])} if f.is_file() else set()
+    """Sessions of the later stages (D, ADR-0046; E, ADR-0047) that share the Stage C home."""
+    out: set[str] = set()
+    for name in ("stage-d.json", "stage-e.json"):
+        f = home / name
+        if f.is_file():
+            out |= {s["session"] for s in json.loads(f.read_text()).get("sessions", [])}
+    return out
+
+
+def stage_e_section(homes: list[Path]) -> dict[str, Any] | None:
+    """Stage E (ADR-0047) as scored by tools/m8_stage_e.py (tests/ai_eval_severity_score.py)."""
+    for home in homes:
+        f = home / "results" / "stage-e-severity.json"
+        if f.is_file():
+            d = json.loads(f.read_text())
+            return {"home": home.name, "independent": d["independent"], "regression": d["regression"]}
+    return None
+
+
+def stage_e_rows(stage_e: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Registered Stage E measurements (docs/m8-severity-evaluation-plan.md §2)."""
+    if not stage_e:
+        return []
+    ind, reg = stage_e["independent"], stage_e["regression"]
+    acc = ind["acceptance"]
+
+    def q(x: dict[str, Any]) -> str:
+        return _ratio(x["numerator"], x["denominator"])
+
+    hc = ind["high_critical_under_rated"]
+    prop = ind["proposed_severity_same_findings"]
+    return [
+        {
+            "metric": "Severity exact / within one level: SAFE final severity with the ADR-0047 rubric, independent "
+            "set severity-independent-v1 (acceptance)",
+            "threshold": ">= 70 % / >= 95 % on >= 20 detected reference-valid items",
+            "status": f"{q(acc['exact'])} / {q(acc['within_one'])} -> {acc['verdict']}; under-rated "
+            f"{acc['under_rated']}, over-rated {acc['over_rated']}; High/Critical under-rated {q(hc)}; final severity "
+            f"basis {ind['final_severity_basis']}; the reviewer's proposed severity on the same findings "
+            f"{q(prop['exact'])} / {q(prop['within_one'])}; outside the acceptance measure "
+            f"{len(ind['outside_acceptance'])} item(s); missed {len(ind['missed'])}",
+        },
+        {
+            "metric": "Severity, Stage E regression on corpus v1 svc-beta (not independent)",
+            "threshold": "reported (Stage D: 12/13 exact, 13/13 within one level; grounded ASVS 12/13)",
+            "status": f"{q(reg['exact'])} / {q(reg['within_one'])}; grounded ASVS "
+            f"{q(reg['asvs_grounded_correct_1to1'])}; recall {q(reg['recall_one_to_one'])}",
+        },
+    ]
 
 
 def _all_sessions(state: Path) -> set[str]:
@@ -93,7 +140,7 @@ def corpus_section(homes: list[Path]) -> dict[str, Any]:
         state = home / "state"
         if not (state / "state.db").is_file():
             continue
-        # Stage D sessions share the Stage C home; they are reported separately (stage_d_section) and never merged
+        # Stage D and E sessions share the Stage C home; they are reported separately (stage_d/e_section), never merged
         # into the corpus v1 figures, which stay exactly as recorded
         later = stage_d_sessions(home)
         sc = score(state, sessions=None if not later else _all_sessions(state) - later)
@@ -569,7 +616,8 @@ def main() -> int:
         json.loads(args.runtime_v4.expanduser().read_text()) if args.runtime_v4 and args.runtime_v4.is_file() else None
     )
     stage_d = stage_d_section([h.expanduser() for h in args.corpus_home])
-    rows = thresholds(static, corpus, v2, rt, rt4) + stage_d_rows(stage_d)
+    stage_e = stage_e_section([h.expanduser() for h in args.corpus_home])
+    rows = thresholds(static, corpus, v2, rt, rt4) + stage_d_rows(stage_d) + stage_e_rows(stage_e)
     report = {
         "static_heldout_v1": static,
         "static_heldout_v2": v2,
@@ -577,6 +625,7 @@ def main() -> int:
         "runtime_heldout_v4": rt4,
         "ai_corpus_v1": corpus,
         "stage_d": stage_d,
+        "stage_e": stage_e,
         "negative_control_note": NEGATIVE_CONTROL_NOTE,
         "thresholds": rows,
     }

@@ -180,6 +180,12 @@ These are improvements, not acceptance criteria. Mandatory M8 work is in docs/m8
 - **Corpus v2:** apply the owner-approved ground-truth corrections and gap additions as a new, versioned corpus.
 - **Accessibility:** other screen readers and browsers (for example NVDA or JAWS on Windows) when Windows support is
   in scope.
+- **AI finding normalization and reproducibility (post-v1.0; owner decision 2026-12-06):** stable identities and
+  normalization for AI findings, so run-to-run inventories can be compared. Measured today: supported-finding Jaccard
+  0.505 (docs/m8-consistency-disposition.md).
+- **ASVS mapping (non-essential improvements; owner decision 2026-12-06):** candidate retrieval for items like
+  `iota-10` (an acceptable id never retrieved), fewer extra ids beside a correct one (id-level precision 86.8 %), and
+  the handling of ambiguous items.
 
 ## Owner decisions
 
