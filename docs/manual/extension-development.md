@@ -1,6 +1,6 @@
 # Extension development
 
-SAFE 1.0.0 has **no plugin interface**: it loads no third-party extensions at run time. This is deliberate. Every
+SAFE 1.1.0 has **no plugin interface**: it loads no third-party extensions at run time. This is deliberate. Every
 capability runs inside SAFE's sandboxing, authorization and evidence rules, so new capabilities are added as
 reviewed contributions to the source.
 

@@ -1,9 +1,9 @@
 # Claude Code integration
 
-SAFE works with Claude Code in one supported way in 1.0.0: the **manual workflow**, in which you run SAFE's
+SAFE works with Claude Code in one supported way in 1.1.0: the **manual workflow**, in which you run SAFE's
 exported requests in your own Claude Code session.
 
-| Mode | Status in 1.0.0 |
+| Mode | Status in 1.1.0 |
 |---|---|
 | **Manual workflow** (`safe ai export` / `safe ai import`): you answer the requests in your own interactive session under your own plan | **Supported.** Results are recorded as operator-declared |
 | **Automated** `claude -p` started by SAFE on your subscription sign-in (`claude_code` provider) | **Not supported.** The adapter exists in the code but stays disabled: Anthropic's documentation directs product automation to API keys and does not address a local tool that runs `claude -p` for its owner. Do not enable it |

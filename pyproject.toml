@@ -1,6 +1,6 @@
 [project]
 name = "safe-assessment-framework"
-version = "1.0.0"
+version = "1.1.0"
 description = "SAFE — Security Assessment Framework for Everyone: a locally hosted application security assessment platform."
 readme = "README.md"
 license = "Apache-2.0"

@@ -87,7 +87,8 @@ class FakeGuest:
         if cmd == "/usr/bin/id":
             return _cp("user\n")
         if cmd == "/usr/bin/find":
-            root = argv[1]
+            assert argv[1] == "-H"  # a symlinked root such as /tmp must be followed
+            root = argv[2]
             lines = [
                 f"{v['mode']}\tuser\t{v['type']}\t{v['size']}\t0\t{p}"
                 for p, v in sorted(self.files.items())
@@ -136,6 +137,11 @@ class FakeGuest:
             self.links[argv[-1]] = argv[-2]
             return _cp()
         if cmd == "/bin/mkdir":
+            return _cp()
+        if cmd == "/bin/cp":
+            src = self.files.get(argv[1])
+            if src is not None:
+                self.files[argv[2]] = dict(src)
             return _cp()
         return _cp("", 127)
 
@@ -258,3 +264,13 @@ def test_real_native_session(tmp_path: Path) -> None:  # pragma: no cover - runs
     assert report["vulnerable"]["cleanup"]["verified_absent"] and report["hardened"]["cleanup"]["verified_absent"]
     assert report["remaining_clones"] == []
     assert subprocess.run(["/usr/bin/true"], check=False).returncode == 0
+
+
+def test_bundle_keeps_its_app_name_when_the_artifact_is_the_bundle(tmp_path: Path) -> None:
+    snap = tmp_path / "snapshot" / "Contents" / "MacOS"
+    snap.mkdir(parents=True)
+    (snap / "SyntheticMenu").write_bytes(b"x")
+    app_dir, name = nat._app_dir(tmp_path / "snapshot", SPEC)
+    assert app_dir == tmp_path / "snapshot" and name == "SyntheticMenu.app"
+    with tarfile.open(fileobj=io.BytesIO(nat.app_tar(app_dir, name))) as tar:
+        assert {m.name.split("/")[0] for m in tar.getmembers()} == {"SyntheticMenu.app"}

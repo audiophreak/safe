@@ -4,7 +4,7 @@
 
 | Requirement | Detail |
 |---|---|
-| Operating system | macOS on Apple silicon (arm64). SAFE's pinned scanner manifest is darwin-arm64 only. Linux and Windows are **not supported** in 1.0.0 |
+| Operating system | macOS on Apple silicon (arm64). SAFE's pinned scanner manifest is darwin-arm64 only. Linux and Windows are **not supported** in 1.1.0 |
 | Python | 3.13 or 3.14 |
 | [uv](https://docs.astral.sh/uv/) | Installs SAFE as an isolated command-line tool; can also install a managed Python |
 | Git | Used read-only to snapshot target repositories |
@@ -29,10 +29,10 @@ Every release on [GitHub Releases](https://github.com/audiophreak/safe/releases)
 ### 1. Download and verify
 
 ```bash
-mkdir -p ~/Downloads/safe-1.0.0 && cd ~/Downloads/safe-1.0.0
-gh release download v1.0.0 --repo audiophreak/safe
+mkdir -p ~/Downloads/safe-1.1.0 && cd ~/Downloads/safe-1.1.0
+gh release download v1.1.0 --repo audiophreak/safe
 shasum -a 256 -c SHA256SUMS
-gh attestation verify safe_assessment_framework-1.0.0-py3-none-any.whl --repo audiophreak/safe
+gh attestation verify safe_assessment_framework-1.1.0-py3-none-any.whl --repo audiophreak/safe
 ```
 
 - `shasum -c` must report `OK` for every file.
@@ -42,7 +42,7 @@ gh attestation verify safe_assessment_framework-1.0.0-py3-none-any.whl --repo au
 - The SBOM is attested as well:
 
   ```bash
-  gh attestation verify safe_assessment_framework-1.0.0-py3-none-any.whl --repo audiophreak/safe --predicate-type https://cyclonedx.org/bom
+  gh attestation verify safe_assessment_framework-1.1.0-py3-none-any.whl --repo audiophreak/safe --predicate-type https://cyclonedx.org/bom
   ```
 
 Do not install a file whose checksum or attestation does not verify.
@@ -50,7 +50,7 @@ Do not install a file whose checksum or attestation does not verify.
 ### 2. Install the command
 
 ```bash
-uv tool install --python 3.14 ./safe_assessment_framework-1.0.0-py3-none-any.whl
+uv tool install --python 3.14 ./safe_assessment_framework-1.1.0-py3-none-any.whl
 safe --version
 ```
 
@@ -69,7 +69,7 @@ safe --version
 | `browser` | Playwright for Python | Driving SAFE's containerized browser in dynamic sessions |
 
 ```bash
-uv tool install --python 3.14 './safe_assessment_framework-1.0.0-py3-none-any.whl[api,browser]'
+uv tool install --python 3.14 './safe_assessment_framework-1.1.0-py3-none-any.whl[api,browser]'
 ```
 
 Installing an extra enables nothing by itself. Every provider and capability still needs its own configuration and

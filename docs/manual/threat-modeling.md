@@ -29,5 +29,5 @@ Citations must point to real lines in the snapshot. Content that fails validatio
 ## Where to find it
 
 The architecture and threat model are stored as evidence of the AI session and included in the assessment report's
-methodology and findings context. Attack-chain analysis is **not implemented** in 1.0.0 and is reported
+methodology and findings context. Attack-chain analysis is **not implemented** in 1.1.0 and is reported
 `NOT TESTED`.

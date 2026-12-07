@@ -48,8 +48,8 @@ Nothing is sent until you approve its hash.
 relies on.
 
 **I2 / I3**
-: Isolation classes: I2 is a disposable container replica; I3 is a disposable macOS VM (not available through
-`safe dynamic` in 1.0.0).
+: Isolation classes: I2 is a disposable container replica; I3 is a disposable macOS VM (native observation
+sessions: `safe dynamic native-start`, 1.1.0).
 
 **Included credits**
 : API credits included with a Claude subscription. SAFE can be authorized to consume only those, under a ceiling,

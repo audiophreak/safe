@@ -67,7 +67,7 @@ if the scanner that found it ran successfully on the changed version and no long
 
 ## 4. A dynamic session against a replica (advanced)
 
-Dynamic testing in 1.0.0 builds replicas only from the allowlisted base image, so this tutorial applies to
+Dynamic testing in 1.1.0 builds replicas only from the allowlisted base image, so this tutorial applies to
 applications that run on it ([Dynamic testing](dynamic-testing.md)). You need Docker Desktop, the pinned base
 image, a runtime specification and an authorization manifest v2.
 

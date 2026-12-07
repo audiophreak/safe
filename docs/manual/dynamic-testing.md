@@ -4,13 +4,13 @@ Dynamic testing runs controlled checks against a **SAFE-built, disposable contai
 never against your real environment. Every action passes SAFE's policy enforcement point, and exploit validations
 need your approval of that exact action.
 
-!!! warning "Scope of dynamic testing in 1.0.0"
-    - **Base image.** Replicas are built only `FROM` allowlisted, digest-pinned base images. The 1.0.0 allowlist
+!!! warning "Scope of dynamic testing in 1.1.0"
+    - **Base image.** Replicas are built only `FROM` allowlisted, digest-pinned base images. The 1.1.0 allowlist
       contains one image: `nginxinc/nginx-unprivileged` 1.30.6-alpine with njs, pinned by digest. In practice,
-      dynamic testing in 1.0.0 applies to applications that can run on that image, such as SAFE's own reference
+      dynamic testing in 1.1.0 applies to applications that can run on that image, such as SAFE's own reference
       applications, static sites and njs handlers. Extending the allowlist is a code change.
     - **Proposals.** The adaptive loop uses SAFE's **deterministic synthetic proposal provider** (a fixed catalogue
-      of bounded probes). Model-directed dynamic testing is not part of 1.0.0.
+      of bounded probes). Model-directed dynamic testing is not part of 1.1.0.
     - **Effectiveness.** Measured on an independently authored replica set: **declaration-assisted** 17/19
       (89.5 %), the accepted mode; autonomous discovery 10/19, below threshold.
     - **No pulling.** SAFE never pulls images. Pulling the pinned base image is your explicit action.

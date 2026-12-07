@@ -1,6 +1,6 @@
 # Web and API testing
 
-Web and API testing in SAFE 1.0.0 combines static analysis of the application's code with dynamic checks against an
+Web and API testing in SAFE 1.1.0 combines static analysis of the application's code with dynamic checks against an
 isolated replica ([Dynamic testing](dynamic-testing.md)). It never touches a deployed web application.
 
 ## Static (every web application)
@@ -29,7 +29,7 @@ Operations are typed and bounded, and each passes the policy enforcement point a
 | OWASP ZAP (optional) | SAFE-managed ZAP image: passive scanning of proxied replica traffic and scoped active rules within the policy |
 | HTTPS replicas | A disposable per-environment test CA with explicit trust and a pinned leaf certificate |
 
-## What is out of scope in 1.0.0
+## What is out of scope in 1.1.0
 
 - Testing a deployed staging or production site beyond passive, non-invasive (P1/P2) checks under a production
   authorization; exploitation of production is disabled.

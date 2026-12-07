@@ -1,3 +1,46 @@
+# SAFE 1.1.0 release notes
+
+SAFE 1.1.0 completes the framework planned after 1.0.0 (milestone M11). It was developed and validated with synthetic
+fixtures, purpose-built test applications and isolated environments only. Additional AI expenditure was USD 0 and no
+live model inference was used for it.
+
+## What is new
+
+- **AI planning, authorization and recovery as critical controls.** SAFE sizes every AI work unit on the complete
+  request it will send (system prompt, content, output schema) with a conservative token bound, reserves the output and
+  keeps a safety margin, and checks every request again just before it is sent. A request that does not belong to the
+  approved disclosure manifest is refused. Files the AI review did not see are listed (`safe ai coverage`) and in every
+  report; a refused, truncated or denied unit can be re-planned by you under a new manifest (`safe ai replan`).
+- **Owner commands instead of configuration edits.** Record or revoke an included-credit authorization
+  (`safe ai billing`), change a target's AI permission (`safe target ai-permission`), declare its deployment context
+  (`safe target context`), back up, verify and restore SAFE's data (`safe backup`) and purge an assessment's evidence
+  into the quarantine (`safe assessment purge`). Each is audited.
+- **Comparable AI findings.** `safe ai compare` normalizes and matches two sessions' AI findings.
+- **Context-aware severity.** A declared deployment context lowers contextual severities to what that deployment
+  allows and is shown beside every severity it changed.
+- **Native macOS.** A Swift/Objective-C rule pack, and runtime observation of signed apps in a disposable,
+  network-isolated macOS VM (`safe dynamic native-start`).
+- **Resource limits.** Scanner tools are also limited in resident memory.
+
+## Measured results and limits
+
+| Criterion | Result |
+|---|---|
+| Token bound covers recorded synthetic requests (AC-M11-07) | 57 of 57 |
+| AI finding matching across three identical runs (AC-M11-11, registered) | mean Jaccard 0.895 (≥ 0.80): met |
+| Swift/Objective-C rules on an independent held-out set (AC-M11-14, registered) | 26/29 (< 90 %) and 1 hardened finding: **not met** |
+| Native runtime on the synthetic menu-bar app (AC-M11-17) | see the release-readiness record |
+
+Not in 1.1.0: model-directed dynamic proposals, native exploit validation, GUI automation, fuzzing campaigns, live
+Claude Code integration, Linux and Windows. See [Limitations](limitations.md).
+
+## Upgrade
+
+Install the new wheel over the old one (`uv tool install --force --python 3.14 …`). The database migrates to
+schema 9 automatically and keeps a backup ([Upgrade and uninstall](upgrade-uninstall.md)).
+
+---
+
 # SAFE 1.0.0 release notes
 
 SAFE (Security Assessment Framework for Everyone) 1.0.0 is the first release of an open-source, locally hosted

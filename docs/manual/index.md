@@ -5,7 +5,7 @@ runs on your own Mac. It assesses application repositories you have registered a
 operate it through the `safe` command or through the SAFE Console in your browser. Everything stays on your machine:
 state, evidence and reports are private local files, and nothing is uploaded.
 
-This manual covers SAFE **1.0.0**. It describes what this release actually does. Planned features that are not
+This manual covers SAFE **1.1.0**. It describes what this release actually does. Planned features that are not
 part of this release are named as such.
 
 !!! warning "What SAFE is, and what it is not"
@@ -18,9 +18,9 @@ part of this release are named as such.
 
     Read [Known limitations and accepted risks](limitations.md) before relying on any result.
 
-## What SAFE 1.0.0 does
+## What SAFE 1.1.0 does
 
-| Capability | Status in 1.0.0 |
+| Capability | Status in 1.1.0 |
 |---|---|
 | Static analysis with pinned, checksum-verified scanners (secrets, dependencies, SAST, shell, SBOM), sandboxed with macOS Seatbelt | Supported |
 | Standards catalogs (OWASP ASVS 5.0.0, CWE, CVSS v4.0 tables, OWASP Top 10, API Top 10, WSTG, MASVS), imported from official artifacts with pinned hashes | Supported |
@@ -28,9 +28,10 @@ part of this release are named as such.
 | Dynamic testing of **SAFE-built, disposable container replicas** with P1–P5 policies and per-action owner approvals, including a containerized browser and OWASP ZAP | Supported (needs Docker Desktop) |
 | Reports (JSON, SARIF 2.1.0, Markdown, HTML, CSV), evidence integrity verification, release gate, risk acceptance, remediation verification | Supported |
 | SAFE Console: a local web UI on `127.0.0.1` | Supported |
-| Native macOS runtime testing in a disposable VM | **Not available** through `safe dynamic` in 1.0.0 (see [Native macOS testing](macos-testing.md)) |
-| Automated Claude Code (`claude -p`) as a provider | **Not supported** in 1.0.0 (see [Claude Code](claude-code.md)) |
-| Linux and Windows | **Not supported.** SAFE 1.0.0 supports macOS on Apple silicon |
+| Native macOS runtime observation in a disposable VM (I3) | Supported since 1.1.0: typed observation, no exploit validation (see [Native macOS testing](macos-testing.md)) |
+| Swift and Objective-C source rules; backup, restore and controlled deletion; owner billing and AI-permission commands | Supported since 1.1.0 (measured limits in [Limitations](limitations.md)) |
+| Automated Claude Code (`claude -p`) as a provider | **Not supported** in 1.1.0 (see [Claude Code](claude-code.md)) |
+| Linux and Windows | **Not supported.** SAFE 1.1.0 supports macOS on Apple silicon |
 
 ## Principles you will meet everywhere
 

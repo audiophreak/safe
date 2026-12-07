@@ -137,7 +137,15 @@ def assess(home: Path, app: Path, name: str, vm_cfg: mv.VMConfig) -> dict[str, A
     spec = nat.load_native_spec(SPEC)
     st = nat.start_native_session(eng, row["id"], manifest(name), spec)
     out = nat.run_native_session(eng, st["session_id"], vm_factory=lambda: mv.VMRun(vm_cfg))
+    conn = eng.conn()
+    try:
+        ev = conn.execute("SELECT relpath FROM evidence WHERE id=?", (out["evidence_id"],)).fetchone()
+    finally:
+        conn.close()
+    evidence = json.loads((eng.layout.assessment_dir(row["id"]) / ev["relpath"]).read_text()) if ev else {}
     return {
+        "operations": evidence.get("operations"),
+        "limitations": out["limitations"],
         "session": st["session_id"],
         "state": out["state"],
         "error": out["error"],

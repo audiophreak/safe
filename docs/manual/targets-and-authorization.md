@@ -80,7 +80,7 @@ select, the environment's ceiling, the manifest's ceiling and the v1 production 
 | P4 | Exploit validation, each action approved by you individually |
 | P5 | Pre-authorized techniques under explicit manifest rules (technique classes, targets, action bound, time window, stop conditions) |
 
-**Production targets** are limited to P1/P2 in 1.0.0, under a separate production authorization. Exploitation,
+**Production targets** are limited to P1/P2 in 1.1.0, under a separate production authorization. Exploitation,
 destructive testing, denial of service, load, persistence and lateral movement are never performed.
 
 ## Authorization manifests
@@ -101,7 +101,7 @@ so a changed action or manifest voids an approval. Approvals expire, can be revo
 
 ## Isolation
 
-| Class | Meaning | In 1.0.0 |
+| Class | Meaning | In 1.1.0 |
 |---|---|---|
 | Host sandbox | Scanners run under macOS Seatbelt (`sandbox-exec`) with no network; they fail closed if enforcement is unavailable | Used for every static scan |
 | I2 container replica | A SAFE-built, digest-pinned, disposable Docker replica with synthetic data, on an internal network with no route out | Dynamic testing |

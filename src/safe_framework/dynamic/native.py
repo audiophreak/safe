@@ -127,6 +127,7 @@ class Guest:
             _rc, text = self.run(
                 [
                     "/usr/bin/find",
+                    "-H",  # follow a symlinked watch root (/tmp -> /private/tmp) but nothing below it
                     root,
                     "-xdev",
                     "-maxdepth",
@@ -222,22 +223,25 @@ class Guest:
 
     def write_file(self, p: str, content: bytes) -> None:
         dest = PurePosixPath(self.path(p))
-        self.run(["/bin/mkdir", "-p", str(dest.parent)])
+        # the VM copies files in only to plain scratch paths; stage there, then copy into place (argv, no shell)
+        stage = f"{GUEST_CANARY_DIR}/inputs"
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as tar:
-            info = tarfile.TarInfo(dest.name)
+            info = tarfile.TarInfo("input.bin")
             info.size = len(content)
             info.mode = 0o600
             tar.addfile(info, io.BytesIO(content))
-        self.vm.push_tar(buf.getvalue(), str(dest.parent))
+        self.vm.push_tar(buf.getvalue(), stage)
+        self.run(["/bin/mkdir", "-p", str(dest.parent)])
+        self.run(["/bin/cp", f"{stage}/input.bin", str(dest)])
 
 
-def app_tar(app_dir: Path) -> bytes:
+def app_tar(app_dir: Path, arcname: str | None = None) -> bytes:
     """A tar of the .app bundle (regular files and directories only; symlinks inside the bundle are kept as links,
     never followed on the host)."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
-        tar.add(str(app_dir), arcname=app_dir.name, recursive=True)
+        tar.add(str(app_dir), arcname=arcname or app_dir.name, recursive=True)
     return buf.getvalue()
 
 
@@ -293,7 +297,7 @@ def run_native(
         res.operations.append({"op": name, "at": round(time.time(), 3), **data})
 
     vm.exec(["/bin/mkdir", "-p", GUEST_TARGET_DIR])
-    vm.push_tar(app_tar(app_dir), GUEST_TARGET_DIR)
+    vm.push_tar(app_tar(app_dir, spec.app), GUEST_TARGET_DIR)
     app_path = f"{GUEST_TARGET_DIR}/{spec.app}"
     exe = f"{app_path}/Contents/MacOS/{spec.executable}"
     op("install", app=app_path)
@@ -556,9 +560,7 @@ def run_native_session(
         if not (manifest.authorized_at <= datetime.now(UTC) < manifest.valid_until):
             raise AuthorizationDenied("the authorization manifest expired; nothing was started")
         aid = row["assessment_id"]
-        app_dir, app_name = _app_dir(engine.layout.assessment_dir(aid) / "snapshot", spec)
-        if app_name != app_dir.name:
-            spec = spec.model_copy(update={"app": app_dir.name})
+        app_dir, _app_name = _app_dir(engine.layout.assessment_dir(aid) / "snapshot", spec)
         dyn._transition(conn, sid, "RUNNING", "native session running in a disposable I3 VM", actor=actor)
         vm = vm_factory() if vm_factory is not None else mv.VMRun(native_vm_config(engine))
         verify_fn = verify or mv.verify_isolation

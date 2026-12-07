@@ -16,7 +16,7 @@ safe standards coverage asm_… --catalog owasp-asvs
 safe standards coverage asm_… --catalog owasp-asvs --format csv --output asvs-coverage.csv
 ```
 
-## What to expect in 1.0.0
+## What to expect in 1.1.0
 
 - **Few verified ASVS requirements.** Requirement-level verification is not implemented as a separate phase:
   static scanners and SAFE's deterministic checks produce verification results for the controls they can test. AI

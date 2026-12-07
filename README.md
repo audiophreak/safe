@@ -4,7 +4,7 @@
 deterministic scanners, standards-based verification, owner-approved AI review, isolated dynamic testing and an
 evidence-based release gate, through a local web console and a CLI.**
 
-Version **1.0.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/manual/index.md) ·
+Version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/manual/index.md) ·
 [Release notes](docs/manual/release-notes.md) · [Known limitations](docs/manual/limitations.md)
 
 > [!IMPORTANT]
@@ -15,7 +15,7 @@ Version **1.0.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/
 
 ## What SAFE does
 
-| Capability | In 1.0.0 |
+| Capability | In 1.1.0 |
 |---|---|
 | **Static analysis** | Pinned, checksum-verified scanners (Gitleaks, OSV-Scanner, Semgrep CE, Bandit, ShellCheck, Syft and SAFE native checks) in a macOS Seatbelt sandbox without network |
 | **Standards** | OWASP ASVS 5.0.0, CWE, FIRST CVSS v4.0, OWASP Top 10, API Top 10, WSTG and MASVS, imported from official artifacts with pinned hashes; coverage with explicit denominators |
@@ -23,16 +23,18 @@ Version **1.0.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/
 | **Dynamic testing** | Disposable container replicas with P1–P5 policies and per-action approvals, a containerized browser and OWASP ZAP (scope limits in the manual) |
 | **Results** | Evidence classes, a contextual severity rubric, reports in JSON, SARIF, Markdown, HTML and CSV, an integrity check, a release gate, risk acceptance and remediation verification |
 | **SAFE Console** | A local web UI on `127.0.0.1` with one-time sign-in; audited against WCAG 2.2 AA |
+| **Native macOS (1.1.0)** | Swift/Objective-C rules and runtime observation of signed apps in a disposable, network-isolated macOS VM (I3) |
+| **Operations (1.1.0)** | Owner commands for billing authorization and AI permission, AI coverage and replan, backup/restore and controlled deletion |
 
 Everything stays on your Mac. Nothing is uploaded, no administrator rights are needed, and nothing starts at login.
 
 ## Quick start
 
 ```bash
-gh release download v1.0.0 --repo audiophreak/safe
+gh release download v1.1.0 --repo audiophreak/safe
 shasum -a 256 -c SHA256SUMS
-gh attestation verify safe_assessment_framework-1.0.0-py3-none-any.whl --repo audiophreak/safe
-uv tool install --python 3.14 ./safe_assessment_framework-1.0.0-py3-none-any.whl
+gh attestation verify safe_assessment_framework-1.1.0-py3-none-any.whl --repo audiophreak/safe
+uv tool install --python 3.14 ./safe_assessment_framework-1.1.0-py3-none-any.whl
 
 safe doctor && safe init
 safe tools install gitleaks osv-scanner osv-db syft shellcheck semgrep semgrep-rules bandit cyclonedx-schema sarif-schema

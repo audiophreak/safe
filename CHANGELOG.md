@@ -3,6 +3,43 @@
 All notable changes to SAFE are recorded here. The project follows [Semantic Versioning](https://semver.org/).
 Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
+## 1.1.0 — release candidate (date set at publication)
+
+The framework-completion release (M11). Release notes: [docs/manual/release-notes.md](docs/manual/release-notes.md).
+
+### Added
+
+- **AI planning and authorization controls (critical).** Plans are sized on the complete serialized request with a
+  conservative token bound, an output reservation and a safety margin; every request is bounded and checked again
+  before sending (context window, per-request limit, budgets, manifest binding). `safe ai coverage`, owner-approved
+  `safe ai replan` (no silent retries) and AI coverage in every report.
+- **Owner commands.** `safe ai billing show / authorize-included / revoke`, `safe target ai-permission`,
+  `safe target context` (deployment context), `safe backup create / verify / restore`, `safe assessment purge`.
+- **AI finding identities** and `safe ai compare` (normalized cross-run matching; informational).
+- **Deployment context** applied to the AI severity rubric and as contextual scanner severities (only lowers; shown
+  beside the original; gates unchanged).
+- **Swift/Objective-C rule pack** (`safe-swift-objc.yaml`, ten weakness classes).
+- **Native macOS runtime observation** in a disposable I3 VM: `safe dynamic native-start / native-run`.
+- **Scanner memory limit** (resident memory of the tool's process tree).
+
+### Changed
+
+- `safe ai providers` shows each provider's billing state; availability is no longer shown as "ready".
+- Included-credit authorizations are bound to one session manifest and checked per request (`manifest_binding`).
+- Database schema version 9 (automatic migration with backup).
+- Documented installation pins `--python 3.14`.
+- The console's findings view shows the evidence class and finding category.
+
+### Fixed
+
+- Home-path redaction no longer mangles paths that contain a `home` directory component (`safe tools list --json`).
+
+### Known limitations
+
+- The Swift/Objective-C pack missed its held-out recall target (26/29) and flagged one hardened file.
+- Model-directed dynamic proposals were not delivered (AC-M11-18; owner scope decision).
+- See [docs/known-limitations.md](docs/known-limitations.md) (M11 section).
+
 ## 1.0.0 — 2026-12-06
 
 The first release. The release date is the date of the GitHub release.

@@ -54,7 +54,7 @@ an assessment's redacted event log.
 | Symptom | Cause and remedy |
 |---|---|
 | Session `BLOCKED` at provisioning | Docker is not running, the pinned base image is missing (SAFE never pulls), or isolation verification failed. The isolation report says which |
-| "base image … is not an allowlisted, digest-pinned runtime image" | The replica's Dockerfile builds from an image outside the 1.0.0 allowlist ([Dynamic testing](dynamic-testing.md)) |
-| "native macOS dynamic testing is not available" | Not supported in 1.0.0 ([Native macOS testing](macos-testing.md)) |
+| "base image … is not an allowlisted, digest-pinned runtime image" | The replica's Dockerfile builds from an image outside the 1.1.0 allowlist ([Dynamic testing](dynamic-testing.md)) |
+| "native macOS runtime sessions use `safe dynamic native-start`" | Native apps are observed through `safe dynamic native-start`, not `safe dynamic start` ([Native macOS testing](macos-testing.md)) |
 | Browser or ZAP "capability unavailable" | Tool images missing (`safe runtime tools status`), Playwright not installed (`browser` extra), or the session is not an isolated replica |
 | Leftover containers after a crash | `safe runtime recover` |
