@@ -340,8 +340,10 @@ def list_ai_findings(conn: sqlite3.Connection, session_id: str) -> list[dict[str
         out.append(
             {
                 "id": r["stable_id"],
-                # M11 C3: session-independent identity for cross-run comparison (bookkeeping, never evidence)
-                "identity_key": r["identity_key"],
+                # M11 C3: session-independent identity for cross-run comparison (bookkeeping, never evidence).
+                # Read-only evaluation tools open preserved pre-V9 stores without migrating them.
+                # sqlite3.Row membership tests values, not column names, so keys() is required here.
+                "identity_key": r["identity_key"] if "identity_key" in r.keys() else None,  # noqa: SIM118
                 "status": r["status"],
                 "title": r["title"],
                 "category": r["category"],

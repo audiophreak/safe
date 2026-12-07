@@ -175,3 +175,38 @@ def _tables() -> Any:
     bundle = b"".join(f"/* SAFE component {n} sha256={sh} */\n".encode() + parts[n] + b"\n" for n, sh in hashes)
     cat = parse(d, bundle, composite_sha256(hashes))
     return cvss4.CvssTables.from_catalog_data(cat.data, source=f"{d.catalog_id}@{d.version}")
+
+
+def test_list_ai_findings_reads_preserved_pre_v9_stores() -> None:
+    """Evaluation tools open preserved M8 stores read-only, without migrating them (no identity_key)."""
+    import sqlite3
+
+    from safe_framework.ai.findings import list_ai_findings
+    from safe_framework.store.migrations import MIGRATIONS, migrate
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    v8 = tuple(m for m in MIGRATIONS if m.version <= 8)
+    migrate(conn, backups_dir=None, migrations=v8)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(ai_findings)")}
+    assert "identity_key" not in cols
+    json_cols = {"observations_json": "[]", "cwe_json": "[]", "cwe_claimed_json": "[]", "requirements_json": "{}"}
+    info = list(conn.execute("PRAGMA table_info(ai_findings)"))
+    values = {
+        r["name"]: json_cols.get(
+            r["name"],
+            "{}" if r["name"].endswith("_json") else 0 if "INT" in (r["type"] or "").upper() else "x",
+        )
+        for r in info
+        if r["notnull"] and r["dflt_value"] is None
+    }
+    values.update({"session_id": "s1", "proposed_severity": "medium", "status": "ai_suspected", "simulated": 1})
+    values.update({k: v for k, v in json_cols.items() if k in cols})
+    # column names come from this test's own migrated schema (PRAGMA table_info), never from input
+    conn.execute(
+        f"INSERT INTO ai_findings ({','.join(values)}) VALUES ({','.join('?' * len(values))})",  # noqa: S608
+        tuple(values.values()),
+    )
+    rows = list_ai_findings(conn, "s1")
+    conn.close()
+    assert len(rows) == 1 and rows[0]["identity_key"] is None
