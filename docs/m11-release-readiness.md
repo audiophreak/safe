@@ -1,6 +1,7 @@
 # M11 — v1.1.0 release readiness (framework completion)
 
-*Status: release candidate; publication needs the owner's explicit authorization (AC-M11-23). Nothing is tagged.*
+*Status: **accepted by the owner 2026-12-07**; release candidate `a9ec49b` approved for v1.1.0 publication through the
+established verification procedure (§6). Not yet tagged at the time of this record.*
 
 ## Release candidate
 
@@ -32,25 +33,30 @@ effectiveness unmeasured · **A** accepted limitation · **D** deferred.
 | AC-M11-11 AI finding identities, registered measurement ≥ 0.80 | **Met** (S, L) | registered before computing (`61b22ac`); mean Jaccard 0.895 on three recorded synthetic runs |
 | AC-M11-12 deployment context | **Met** (S, L) | deterministic tests per dimension; rubric and contextual scanner severity; accuracy with a live model unmeasured |
 | AC-M11-13 Swift/Objective-C rule pack, ten classes | **Met** (V) | development fixtures: every class detected, hardened twins clean |
-| AC-M11-14 held-out recall ≥ 90 %, zero hardened findings | **NOT MET** (A pending owner decision) | registered before the run (`e515ca5`); 26/29 (89.7 %) and 1 hardened finding; not tuned afterwards |
+| AC-M11-14 held-out recall ≥ 90 %, zero hardened findings | **NOT MET — accepted as a documented limitation** (A; owner decision 2026-12-07) | registered before the run (`e515ca5`); 26/29 (89.7 %) and 1 hardened finding; not tuned afterwards; the original result is preserved and no further calibration cycle is authorized |
 | AC-M11-15 native sessions only at I3 | **Met** (V) | refusal below I3 or non-disposable; isolation verified in the guest before copy-in |
 | AC-M11-16 typed native operations | **Met** (V) | fixed argument lists only (tested); no shell in the guest |
 | AC-M11-17 synthetic menu-bar app, vulnerable and hardened | **Met** (V) | real I3 VM: 6/6 planted conditions confirmed, none on the hardened twin, clones verified absent (`tools/m11_native.py`) |
-| AC-M11-18 model-directed proposals through the AI provider abstraction | **NOT DELIVERED** (owner scope decision) | see §2 |
+| AC-M11-18 model-directed proposals through the AI provider abstraction | **NOT DELIVERED — deferred** (D; owner decision 2026-12-07) | see §2; limitation in `docs/known-limitations.md` |
 | AC-M11-19 backup, verify, restore, purge | **Met** (V) | round trip with tamper detection, quarantine instead of deletion, audit |
 | AC-M11-20 Keychain credential lookup | **Met** (V, already in M8) | `test_m8_ai_live_prep`; gap G-07 was a mis-assessment |
 | AC-M11-21 resource limits and NFR measurements | **Met** (V) | scanner memory limit; on the RC: NFR-01 idle CPU 0.198 % / RSS 92.9 MiB, NFR-02 p95 0.487 s (100/100 delivered), NFR-03 reconciled 0.786 s after restart |
 | AC-M11-22 full validation on the RC | **Met** (V) | §3: consolidated validation PASS, clean-home install PASS, hosted CI and release rehearsal SUCCESS, all on `a9ec49b` |
-| AC-M11-23 release tagged after authorization | **Pending** | owner decision |
+| AC-M11-23 release tagged after authorization | **Authorized** (owner decision 2026-12-07); publication pending | §6 |
 
-## 2. Items needing the owner's decision
+## 2. Owner decisions (2026-12-07)
 
 1. **AC-M11-14 (not met).** Options: (a) accept as a documented limitation for 1.1.0 (the pack still adds coverage
    where there was none); (b) authorize one improvement cycle measured on a **new**, separately authored held-out set.
    Recommendation: (a), with (b) as maintenance work.
+   **Decision: (a).** The NOT MET result (26/29, one hardened-target finding) is preserved; no further calibration
+   cycle.
 2. **AC-M11-18 (not delivered).** Without authorized live inference the provider route can be exercised only with
    the deterministic stub, which shows nothing beyond the existing synthetic provider. Recommendation: defer with the
-   live-model campaigns.
+   live-model campaigns. **Decision: deferred**; the NOT DELIVERED status is preserved.
+3. **Validation qualifications accepted.** The new AI controls are validated offline with synthetic evidence only;
+   their live-model effectiveness is unmeasured.
+4. **Dependency risk dispositions** and the remediation schedule are retained (§4).
 
 ## 3. Validation on the release candidate
 
@@ -126,5 +132,25 @@ eligible yet under the two-week release-age buffer (earliest 2026-12-12). No dis
 - Classes: live-model effectiveness of the new AI controls remains **unmeasured** (no live inference in M11, USD 0);
   their enforcement is validated offline. Deferred capabilities stay deferred (framework completion plan §8).
 - Publication: `bash ~/Claude/safe-m11-publish.sh a9ec49b` after explicit authorization (typed confirmation
-  `PUBLISH v1.1.0 a9ec49b012fe`). It tags the RC, lets the tag-triggered workflows create signed attestations and a
-  draft release, and leaves making the draft public as a separate step. After publication SAFE moves to maintenance.
+  `PUBLISH v1.1.0 a9ec49b012fe`); see §6.
+
+**Owner decision 2026-12-07:** results accepted with the decisions in §2; RC `a9ec49b012fe` approved for publication.
+
+## 6. Publication procedure (owner-run)
+
+`bash ~/Claude/safe-m11-publish.sh a9ec49b`, run by the owner in a terminal (as for v1.0.0). Steps:
+
+0. Preconditions: the RC is on `origin/main`; only `docs/`, `PROJECT-STATUS.md` and `CHANGELOG.md` changed after it;
+   version 1.1.0; tag `v1.1.0` absent locally and on GitHub; `gh` signed in.
+1. Typed confirmation `PUBLISH v1.1.0 a9ec49b012fe`; nothing happens without it.
+2. Annotated tag `v1.1.0` on the RC, pushed (public; starts `ci.yml` and `release.yml`).
+3. Waits for both workflows; `release.yml` builds, creates and verifies signed build-provenance and SBOM attestations
+   and creates a **draft** release.
+4. Downloads the draft and verifies `SHA256SUMS`, both attestations and the expected file set.
+5. **Publishes the draft automatically** (`gh release edit --draft=false --latest`) once step 4 passes; there is no
+   separate manual publication step.
+6. Checks that the public download equals the verified file and runs a clean-home install of the published wheel.
+
+It stops at the first failure and never deletes a tag or release: a failure after step 2 leaves the tag (and any
+draft) in place for an owner decision; nothing is public as a release before step 5. (Correction: an earlier draft
+of §5 said making the draft public was a separate step; the script does it as step 5 after verification.)

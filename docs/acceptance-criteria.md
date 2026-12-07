@@ -212,7 +212,7 @@ such an assessment again.
 | AC-M12-03 | ASVS L2 coverage matrix for applicable web requirements produced | Deferred indefinitely |
 | AC-M12-04 | Report and gate recommendation accepted by owner | Deferred indefinitely |
 
-## M11 — Framework completion (proposed 2026-12-06)
+## M11 — Framework completion (approved 2026-12-06; results accepted 2026-12-07)
 
 The criteria AC-M11-01…23 are defined in [framework-completion-plan.md](framework-completion-plan.md) §5. They
 replace the earlier operational-refinement criteria; their content is kept within them:
@@ -223,4 +223,7 @@ replace the earlier operational-refinement criteria; their content is kept withi
 | Fixture and metric thresholds | AC-M11-22 |
 | SemVer release | AC-M11-23 |
 
-Status: proposed, not yet approved by the owner.
+Status: approved 2026-12-06 with amendments; **results accepted by the owner 2026-12-07**
+([m11-release-readiness.md](m11-release-readiness.md) §1–§2). AC-M11-14 NOT MET, accepted as a documented
+limitation (result preserved, no further calibration); AC-M11-18 NOT DELIVERED, deferred; offline/synthetic validation
+qualifications of the new AI controls accepted; AC-M11-22 met on RC `a9ec49b`; AC-M11-23 publication authorized.

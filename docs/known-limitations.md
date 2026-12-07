@@ -361,7 +361,7 @@ live-model effectiveness unmeasured; accepted limitation; deferred.
 - **Deployment context (implemented, deterministic tests; live accuracy unmeasured).** Owner-declared exposure,
   authentication and data sensitivity only ever lower contextual severities, are shown beside the original, and do not
   change gates. Whether they improve severity accuracy with a live model is not measured.
-- **Swift/Objective-C static rules (implemented; AC-M11-14 NOT MET).** On the independently authored held-out set the
+- **Swift/Objective-C static rules (implemented; AC-M11-14 NOT MET, accepted as a documented limitation, owner decision 2026-12-07).** On the independently authored held-out set the
   pack detected 26 of 29 planted conditions (89.7 %, below the 90 % threshold) and produced one finding on a hardened
   file (a TLS rule cannot see that the trust was evaluated before `URLCredential(trust:)`). Misses: a Swift fixed-/tmp
   path form, Objective-C hard-coded secrets (no ObjC secret rule) and one Swift permission form. Objective-C rules are
@@ -372,8 +372,9 @@ live-model effectiveness unmeasured; accepted limitation; deferred.
   temporary paths, listeners, launchd jobs and Mach services, crashes on declared inputs. Not done: exploit
   validation, GUI automation, fuzzing (deferred by owner decision). Needs the owner-provisioned I3 image; one clone at
   a time; not concurrent with Docker-based sessions.
-- **Model-directed dynamic proposals (AC-M11-18 not delivered; owner scope decision requested).** The adaptive loop
+- **Model-directed dynamic proposals (AC-M11-18 not delivered; deferred, owner decision 2026-12-07).** The adaptive loop
   still uses the deterministic synthetic proposal provider. Routing proposals through the AI provider abstraction needs
   a billed, ledgered request path and a manual export/import cycle for dynamic rounds; without authorized live
   inference it could only be exercised with the deterministic stub, which demonstrates nothing beyond the existing
-  synthetic provider. Proposed disposition: defer with the live-model campaigns.
+  synthetic provider. Deferred with the live-model campaigns: SAFE 1.1.0 does not let a model propose runtime
+  tests.

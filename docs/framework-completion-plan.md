@@ -1,6 +1,7 @@
 # SAFE framework completion plan (post-v1.0.0)
 
-*Status: **approved by the owner on 2026-12-06 with the amendments in §8**; M11 (C1–C6) authorized. Release 1.1.0 needs a separate owner authorization.*
+*Status: **approved by the owner on 2026-12-06 with the amendments in §8**; M11 (C1–C6) authorized. **Results accepted 2026-12-07** (AC-M11-14 NOT MET accepted as a documented limitation; AC-M11-18 deferred);
+release candidate `a9ec49b` approved for v1.1.0 publication (docs/m11-release-readiness.md).*
 
 ## 1. Objective and scope correction
 
@@ -371,6 +372,8 @@ not changed after the result is known; a miss is reported and dispositioned, not
   TLS rule matching a `URLCredential(trust:)` call made after the trust was evaluated (the rule is syntactic and
   cannot see the evaluation). Process note: the first invocation scanned no file at all (Semgrep's default ignore
   list skips `tests/` paths); the harness now scans a copy outside the repository and fails if nothing was scanned.
+- **Owner decision 2026-12-07:** accepted as a documented limitation; the result above is preserved and no further
+  calibration cycle is authorized.
   That invocation produced no measurement and changed nothing in the rules. The rules were not changed after the
   result; the misses are documented limitations, and any improvement needs a new, separately authored held-out set
   (owner decision at the release checkpoint).
