@@ -1,7 +1,7 @@
 # M11 — v1.1.0 release readiness (framework completion)
 
-*Status: **accepted by the owner 2026-12-07**; release candidate `a9ec49b` approved for v1.1.0 publication through the
-established verification procedure (§6). Not yet tagged at the time of this record.*
+*Status: **accepted by the owner 2026-12-07; v1.1.0 published and verified 2026-12-07** (§7). M11 is closed; SAFE is
+in maintenance only.*
 
 ## Release candidate
 
@@ -42,7 +42,7 @@ effectiveness unmeasured · **A** accepted limitation · **D** deferred.
 | AC-M11-20 Keychain credential lookup | **Met** (V, already in M8) | `test_m8_ai_live_prep`; gap G-07 was a mis-assessment |
 | AC-M11-21 resource limits and NFR measurements | **Met** (V) | scanner memory limit; on the RC: NFR-01 idle CPU 0.198 % / RSS 92.9 MiB, NFR-02 p95 0.487 s (100/100 delivered), NFR-03 reconciled 0.786 s after restart |
 | AC-M11-22 full validation on the RC | **Met** (V) | §3: consolidated validation PASS, clean-home install PASS, hosted CI and release rehearsal SUCCESS, all on `a9ec49b` |
-| AC-M11-23 release tagged after authorization | **Authorized** (owner decision 2026-12-07); publication pending | §6 |
+| AC-M11-23 release tagged after authorization | **Met** (V): authorized 2026-12-07; published and verified 2026-12-07 | §7 |
 
 ## 2. Owner decisions (2026-12-07)
 
@@ -154,3 +154,24 @@ eligible yet under the two-week release-age buffer (earliest 2026-12-12). No dis
 It stops at the first failure and never deletes a tag or release: a failure after step 2 leaves the tag (and any
 draft) in place for an owner decision; nothing is public as a release before step 5. (Correction: an earlier draft
 of §5 said making the draft public was a separate step; the script does it as step 5 after verification.)
+
+## 7. Publication record (2026-12-07)
+
+Run by the owner with `safe-m11-publish.sh` (run `safe-m11-publish-20261207T044836Z-e10bd2`): **COMPLETE, SAFE v1.1.0
+published and verified.**
+
+| Step | Result |
+|---|---|
+| Preconditions | RC `a9ec49b012fe676bc9ec066d31b3345e189e338b`; no files outside the release records changed after it; version 1.1.0 |
+| Tag | annotated `v1.1.0` on `a9ec49b` |
+| Tagged CI `47751864806` | success |
+| Tagged release workflow `47751864831` | success: build, signed build-provenance and SBOM attestations, attestation verification, draft release |
+| Draft verification | `SHA256SUMS`, both attestations and the expected file set: PASS |
+| Publication | https://github.com/audiophreak/safe/releases/tag/v1.1.0 (not a draft, not a pre-release; marked latest) |
+| Post-publication | public download equals the verified file: PASS; clean-home install of the published wheel (Python 3.9 first on `PATH`): self-test PASS, quick assessment, verify, service, uninstall, 0 processes and 0 launch agents left |
+
+Published files: the wheel, the source distribution, `safe-assessment-framework.cdx.json` (SBOM),
+`build-provenance-unsigned.json` and `SHA256SUMS`. The release and tag are not modified after publication.
+
+**M11 closed 2026-12-07.** SAFE is complete within its accepted scope and moves to maintenance only (§2 decisions,
+accepted limitations, historical evaluation results and dependency risk dispositions preserved unchanged).

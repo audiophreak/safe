@@ -1,7 +1,8 @@
 # SAFE framework completion plan (post-v1.0.0)
 
 *Status: **approved by the owner on 2026-12-06 with the amendments in §8**; M11 (C1–C6) authorized. **Results accepted 2026-12-07** (AC-M11-14 NOT MET accepted as a documented limitation; AC-M11-18 deferred);
-release candidate `a9ec49b` approved for v1.1.0 publication (docs/m11-release-readiness.md).*
+**v1.1.0 published and verified 2026-12-07** (tag `v1.1.0` on `a9ec49b`; docs/m11-release-readiness.md §7). M11 closed;
+maintenance only.*
 
 ## 1. Objective and scope correction
 

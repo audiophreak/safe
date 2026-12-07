@@ -19,7 +19,8 @@ flowchart LR
     M7 --> M8[M8 Validation]
     M6 --> M8
     M8 --> M9[M9 Docs & v1.0.0]
-    M9 --> M11["M11 Framework completion<br/>(v1.1.0)"]
+    M9 --> M11["M11 Framework completion<br/>(v1.1.0, closed)"]
+    M11 --> MAINT["Maintenance only"]
     M9 -.-> M10["M10 Claude Status<br/>(suspended)"]
     M9 -.-> M12["M12 Target B<br/>(deferred)"]
 ```
@@ -32,6 +33,10 @@ the baseline, not the end of development.
   authorization.
 - Completion is M11, defined in [framework-completion-plan.md](framework-completion-plan.md), and is validated only
   with synthetic fixtures, purpose-built test applications and isolated environments.
+
+**Status (2026-12-07): M11 closed; SAFE v1.1.0 published and verified.** SAFE is complete within its accepted scope
+and in **maintenance only**. No further milestone, feature campaign or application assessment is planned or
+authorized; M10 stays suspended and M12 deferred indefinitely.
 
 ## M0 — Architecture and requirements (this milestone)
 
@@ -170,7 +175,7 @@ the baseline, not the end of development.
 - **Effect on the framework:** the SAFE defects found are carried into M11 (G-12, G-13, G-22, G-24, G-25 and G-26 in
   the completion plan).
 
-## M11 — Framework completion (proposed; replaces "Operational refinements")
+## M11 — Framework completion (closed 2026-12-07; v1.1.0 published; replaces "Operational refinements")
 
 - **Scope:** close every Required gap in [framework-completion-plan.md](framework-completion-plan.md), in six stages:
   - C1: correctness, honesty and documentation;
@@ -185,7 +190,9 @@ the baseline, not the end of development.
 - **Owner checkpoints:** approval of the plan, then the release authorization (with any optional decisions
   consolidated into it).
 - **Acceptance:** AC-M11-01…23.
-- **After M11:** maintenance only, unless the owner authorizes a new scope.
+- **Result:** accepted 2026-12-07 with AC-M11-14 NOT MET (accepted limitation) and AC-M11-18 deferred; v1.1.0 published
+  and verified 2026-12-07 ([m11-release-readiness.md](m11-release-readiness.md)).
+- **After M11:** maintenance only (current state), unless the owner authorizes a new scope.
 
 ## M12 — Target B operational assessment (deferred)
 

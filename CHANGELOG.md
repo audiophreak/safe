@@ -3,7 +3,7 @@
 All notable changes to SAFE are recorded here. The project follows [Semantic Versioning](https://semver.org/).
 Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
-## 1.1.0 — release candidate (date set at publication)
+## 1.1.0 — 2026-12-07
 
 The framework-completion release (M11). Release notes: [docs/manual/release-notes.md](docs/manual/release-notes.md).
 
