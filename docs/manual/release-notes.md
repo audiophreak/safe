@@ -29,7 +29,8 @@ live model inference was used for it.
 | Token bound covers recorded synthetic requests (AC-M11-07) | 57 of 57 |
 | AI finding matching across three identical runs (AC-M11-11, registered) | mean Jaccard 0.895 (≥ 0.80): met |
 | Swift/Objective-C rules on an independent held-out set (AC-M11-14, registered) | 26/29 (< 90 %) and 1 hardened finding: **not met** |
-| Native runtime on the synthetic menu-bar app (AC-M11-17) | see the release-readiness record |
+| Native runtime on the synthetic menu-bar app in a real I3 VM (AC-M11-17) | 6 of 6 planted conditions confirmed; none on the hardened twin; clones verified removed |
+| Idle CPU / memory, event latency, crash reconciliation (AC-M11-21) | 0.20 % / 92.6 MiB; p95 0.478 s; 0.71 s: met |
 
 Not in 1.1.0: model-directed dynamic proposals, native exploit validation, GUI automation, fuzzing campaigns, live
 Claude Code integration, Linux and Windows. See [Limitations](limitations.md).
