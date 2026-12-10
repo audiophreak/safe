@@ -1,5 +1,9 @@
 # SAFE 1.1.0 release notes
 
+**Current readiness (2026-12-10): advanced beta / controlled framework validation.** The published 1.1.0 release completed its previously accepted scope, but comprehensive operational assessment readiness has not been demonstrated. Real application assessments are on hold until the owner accepts the production-readiness gate in [issue #5](https://github.com/audiophreak/safe/issues/5) and separately authorizes a target and scope.
+
+This notice describes the current readiness decision; the historical release notes, tag, assets and attestations below remain unchanged.
+
 SAFE 1.1.0 completes the framework planned after 1.0.0 (milestone M11). It was developed and validated with synthetic
 fixtures, purpose-built test applications and isolated environments only. Additional AI expenditure was USD 0 and no
 live model inference was used for it.

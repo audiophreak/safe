@@ -9,6 +9,10 @@ Naming (ADR-0001): command `safe`, distribution `safe-assessment-framework`, imp
 `audiophreak/safe`. Licence Apache-2.0 (ADR-0010). The workspace keeps its current directory name
 until the owner approves the migration in `docs/naming-and-migration.md`.
 
+## Current readiness directive (2026-12-10)
+
+SAFE is not production-ready for comprehensive operational assessments. Issue #5 governs further framework readiness work. All real-application testing remains prohibited, including static-only or hybrid workarounds, until readiness acceptance and separate target/scope authorization. Use synthetic/reference fixtures only. Preserve prior release artifacts and historical results. Additional hosted CI requires ChatGPT assessment and explicit owner approval; no additional paid inference or services without separate authorization.
+
 ## Milestone discipline
 
 - Work only inside the milestone the owner has approved in `PROJECT-STATUS.md`. Each milestone

@@ -1,13 +1,15 @@
 # SAFE — Security Assessment Framework for Everyone
 
 **SAFE is an open-source, locally hosted application security assessment platform. It combines sandboxed
-deterministic scanners, standards-based verification, owner-approved AI review, isolated dynamic testing and an
+deterministic scanners, standards mapping and coverage accounting, owner-approved AI review, isolated dynamic testing and an
 evidence-based release gate, through a local web console and a CLI.**
 
-Version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/manual/index.md) ·
+Latest published version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/manual/index.md) ·
 [Release notes](docs/manual/release-notes.md) · [Known limitations](docs/manual/limitations.md)
 
 > [!IMPORTANT]
+> **Current readiness (2026-12-10): advanced beta / controlled framework validation.** The published 1.1.0 release completed its previously accepted scope, but comprehensive operational assessment readiness has not been demonstrated. Real application assessments are on hold until the owner accepts the production-readiness gate in [issue #5](https://github.com/audiophreak/safe/issues/5) and separately authorizes a target and scope.
+>
 > SAFE produces evidence-backed findings and a release *recommendation*. It does not certify that an application is
 > secure, and a completed assessment is not comprehensive assurance. AI-supported findings are hypotheses, never
 > confirmed vulnerabilities, and SAFE does not replace professional security judgment. Read the
@@ -18,17 +20,19 @@ Version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/
 | Capability | In 1.1.0 |
 |---|---|
 | **Static analysis** | Pinned, checksum-verified scanners (Gitleaks, OSV-Scanner, Semgrep CE, Bandit, ShellCheck, Syft and SAFE native checks) in a macOS Seatbelt sandbox without network |
-| **Standards** | OWASP ASVS 5.0.0, CWE, FIRST CVSS v4.0, OWASP Top 10, API Top 10, WSTG and MASVS, imported from official artifacts with pinned hashes; coverage with explicit denominators |
+| **Standards** | OWASP ASVS 5.0.0, CWE, FIRST CVSS v4.0, OWASP Top 10, API Top 10, WSTG and MASVS, imported from official artifacts with pinned hashes; coverage with explicit denominators; requirement-level verification is not implemented |
 | **AI review** | Architecture, threat model, white-box review and an independent challenge. Runs with your own Claude Code session (manual workflow) or the official Anthropic API (owner-configured). Disclosure is approved by hash; USD 0 additional spending by default |
-| **Dynamic testing** | Disposable container replicas with P1–P5 policies and per-action approvals, a containerized browser and OWASP ZAP (scope limits in the manual) |
+| **Dynamic testing** | Disposable container replicas with P1–P5 policies and per-action approvals, a containerized browser and OWASP ZAP (one allowlisted nginx base image; deterministic proposals only; no general multi-service replica support) |
 | **Results** | Evidence classes, a contextual severity rubric, reports in JSON, SARIF, Markdown, HTML and CSV, an integrity check, a release gate, risk acceptance and remediation verification |
 | **SAFE Console** | A local web UI on `127.0.0.1` with one-time sign-in; audited against WCAG 2.2 AA |
 | **Native macOS (1.1.0)** | Swift/Objective-C rules and runtime observation of signed apps in a disposable, network-isolated macOS VM (I3) |
 | **Operations (1.1.0)** | Owner commands for billing authorization and AI permission, AI coverage and replan, backup/restore and controlled deletion |
 
-Everything stays on your Mac. Nothing is uploaded, no administrator rights are needed, and nothing starts at login.
+State, evidence and reports are local by default. Optional authorized AI providers can receive manifest-approved content; live inference is off by default. No administrator rights are needed, and nothing starts at login.
 
-## Quick start
+## Quick start — controlled synthetic validation only
+
+Use a purpose-built synthetic fixture, not an operational application. Do not rely on this workflow as comprehensive assurance.
 
 ```bash
 gh release download v1.1.0 --repo audiophreak/safe
@@ -38,7 +42,7 @@ uv tool install --python 3.14 ./safe_assessment_framework-1.1.0-py3-none-any.whl
 
 safe doctor && safe init
 safe tools install gitleaks osv-scanner osv-db syft shellcheck semgrep semgrep-rules bandit cyclonedx-schema sarif-schema
-safe target add ~/Projects/example-app --name example-app --attest
+safe target add ~/Projects/synthetic-example --name example-app --attest
 safe assess example-app --static --wait
 safe report asm_…                 # the assessment id printed above
 safe console                      # the web console

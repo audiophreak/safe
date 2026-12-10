@@ -1,5 +1,7 @@
 # Known limitations and accepted risks
 
+**Current readiness (2026-12-10): advanced beta / controlled framework validation.** The published 1.1.0 release completed its previously accepted scope, but comprehensive operational assessment readiness has not been demonstrated. Real application assessments are on hold until the owner accepts the production-readiness gate in [issue #5](https://github.com/audiophreak/safe/issues/5) and separately authorizes a target and scope.
+
 SAFE 1.1.0 carries the limitations below (1.0.0's, updated by the M11 framework completion). They are stated here so that you can decide how much
 weight to give each result. The complete record, with the evaluation evidence, is
 [`docs/known-limitations.md`](https://github.com/audiophreak/safe/blob/main/docs/known-limitations.md) and the

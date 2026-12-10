@@ -1,5 +1,7 @@
 # SAFE framework completion plan (post-v1.0.0)
 
+**Superseding owner direction (2026-12-10):** **Current readiness (2026-12-10): advanced beta / controlled framework validation.** The published 1.1.0 release completed its previously accepted scope, but comprehensive operational assessment readiness has not been demonstrated. Real application assessments are on hold until the owner accepts the production-readiness gate in [issue #5](https://github.com/audiophreak/safe/issues/5) and separately authorizes a target and scope. The maintenance-only outcome of M11 is historical; further framework readiness work is now tracked in issue #5. The original plan and accepted evidence below are preserved.
+
 *Status: **approved by the owner on 2026-12-06 with the amendments in §8**; M11 (C1–C6) authorized. **Results accepted 2026-12-07** (AC-M11-14 NOT MET accepted as a documented limitation; AC-M11-18 deferred);
 **v1.1.0 published and verified 2026-12-07** (tag `v1.1.0` on `a9ec49b`; docs/m11-release-readiness.md §7). M11 closed;
 maintenance only.*
