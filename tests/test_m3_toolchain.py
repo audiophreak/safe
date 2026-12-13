@@ -206,3 +206,32 @@ def test_sarif_import_rejects_oversized_and_non_json(layout: Layout) -> None:
         import_sarif(layout, b"x" * (64 * 1024 * 1024 + 1), source_name="big.sarif")
     with pytest.raises(ValidationFailed, match="JSON"):
         import_sarif(layout, b"\xff\xfe not json", source_name="bad.sarif")
+
+
+def test_python_tool_with_changed_base_interpreter_is_not_verified(layout: Layout, tmp_path: Path) -> None:
+    """1.2.0 (R6): a venv whose base interpreter changed after installation (e.g. a Homebrew Python patch upgrade)
+    cannot run inside the scanner sandbox, so it must never be reported as installed and verified."""
+    import os
+
+    spec = next(t for t in tc.load_manifest().tools if t.kind == "python")
+    d = tc.install_dir(tc.tools_dir(layout), spec.id, spec.version)
+    (d / "venv" / "bin").mkdir(parents=True)
+    new_python = tmp_path / "python@3.14" / "3.14.11" / "bin" / "python3.14"
+    new_python.parent.mkdir(parents=True)
+    new_python.write_bytes(b"interpreter")
+    os.symlink(new_python, d / "venv" / "bin" / "python")
+    req = (tc.resources.files("safe_framework.scanners") / "requirements" / str(spec.requirements)).read_bytes()
+    receipt = {
+        "executable": "venv/bin/python",
+        "python": str(tmp_path / "python@3.14" / "3.14.10" / "bin" / "python3.14"),
+        "requirements_sha256": hashlib.sha256(req).hexdigest(),
+    }
+    (d / "receipt.json").write_text(json.dumps(receipt))
+    status, tool = tc.discover(layout, spec)
+    assert tool is None and not status.available
+    assert "base Python interpreter changed" in status.reason and "3.14.10" in status.reason
+    assert f"safe tools install {spec.id}" in status.reason
+    receipt["python"] = os.path.realpath(new_python)
+    (d / "receipt.json").write_text(json.dumps(receipt))
+    status, tool = tc.discover(layout, spec)
+    assert status.available and tool is not None

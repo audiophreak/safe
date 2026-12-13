@@ -16,6 +16,7 @@ import os
 import re
 import sys
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from importlib import resources
@@ -42,6 +43,36 @@ SCA_MANIFESTS = (
     "Gemfile.lock",
     "composer.lock",
 )
+#: Ecosystem of each dependency manifest OSV-Scanner reads, and the ecosystems SAFE's offline application database
+#: covers (scanners/tools.yaml, data item osv-db). Manifests of other ecosystems are never reported as clean.
+MANIFEST_ECOSYSTEM = {
+    "requirements.txt": "PyPI",
+    "poetry.lock": "PyPI",
+    "Pipfile.lock": "PyPI",
+    "uv.lock": "PyPI",
+    "pdm.lock": "PyPI",
+    "package-lock.json": "npm",
+    "yarn.lock": "npm",
+    "pnpm-lock.yaml": "npm",
+    "go.mod": "Go",
+    "Cargo.lock": "crates.io",
+    "Package.resolved": "SwiftURL",
+    "Gemfile.lock": "RubyGems",
+    "composer.lock": "Packagist",
+}
+OSV_APP_ECOSYSTEMS = ("PyPI", "npm", "Go", "crates.io")
+
+
+def unmatched_manifests(files: Iterable[str]) -> list[str]:
+    """Manifests whose ecosystem has no offline database, as ``Ecosystem (path)``, sorted."""
+    out = set()
+    for f in files:
+        eco = MANIFEST_ECOSYSTEM.get(os.path.basename(f))
+        if eco is not None and eco not in OSV_APP_ECOSYSTEMS:
+            out.add(f"{eco} ({f})")
+    return sorted(out)
+
+
 SHELLCHECK_QUOTING = {2086, 2046, 2068, 2048, 2206, 2207, 2016}
 
 
@@ -127,6 +158,8 @@ class ScanInputs:
     osv_db_os: Path | None = None
     osv_db_os_acquired: str | None = None
     semgrep_iac_rules: Path | None = None
+    #: 1.2.0 (R6): when the application-dependency database snapshot was acquired (freshness check).
+    osv_db_acquired: str | None = None
 
 
 def facts_for(snapshot: Path, kind: str) -> TargetFacts:
@@ -413,11 +446,21 @@ class OsvAdapter(ScannerAdapterM3):
             return Support(False, "OSV-Scanner image scanning needs a container runtime; the SBOM path covers images")
         if not facts.any_name(SCA_MANIFESTS):
             return Support(False, "no supported dependency manifest or lockfile found")
+        matched = [f for f in facts.files if MANIFEST_ECOSYSTEM.get(os.path.basename(f)) in OSV_APP_ECOSYSTEMS]
+        if not matched:
+            # 1.2.0 (R6): only ecosystems without an offline database: NOT TESTED, never a clean result.
+            return Support(
+                False,
+                "no offline vulnerability database for "
+                + ", ".join(unmatched_manifests(facts.files))[:400]
+                + "; dependencies NOT TESTED",
+            )
         return Support(True, "dependency manifests present")
 
     def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
         s = _scratch(job_dir)
         (s / "osv.toml").write_text("")
+        (s / "osvdb-meta.json").write_text(json.dumps({"db_acquired_at": inputs.osv_db_acquired}, sort_keys=True))
         if inputs.osv_db is None:
             return
         src = inputs.osv_db / "content" / "osv-scanner"
@@ -456,6 +499,47 @@ class OsvAdapter(ScannerAdapterM3):
         )
 
     def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
+        """Application dependencies: the report, then the database freshness check (R6).
+
+        A database snapshot older than ``OSV_DB_STALE_DAYS`` (or of unknown age) can miss recent advisories, so a scan
+        against it is ``partial``, never a clean or complete result.
+        """
+        base = self._report(job, res, facts)
+        unmatched = unmatched_manifests(facts.files)
+        stderr_file = job.out_dir / "stderr"
+        stderr = stderr_file.read_text("utf-8", "replace")[-4000:] if stderr_file.is_file() else ""
+        if base.outcome is Outcome.TOOL_ERROR and "could not load db for" in stderr:
+            return dataclasses.replace(
+                base,
+                reason="scan aborted: no offline vulnerability database for "
+                + (", ".join(unmatched) or "an ecosystem in the snapshot")[:300]
+                + "; dependencies NOT TESTED",
+            )
+        if base.outcome not in (Outcome.SUCCEEDED_CLEAN, Outcome.SUCCEEDED_FINDINGS):
+            return base
+        if unmatched:
+            # Manifests of ecosystems without an offline database were not matched: never a complete result (R6).
+            base = dataclasses.replace(
+                base,
+                outcome=Outcome.PARTIAL,
+                reason=f"{base.reason}; not matched (no offline database): {', '.join(unmatched)}"[:500],
+                coverage={**dict(base.coverage), "unmatched_manifests": unmatched},
+            )
+        meta_file = job.scratch / "osvdb-meta.json"
+        acquired = json.loads(meta_file.read_text()).get("db_acquired_at") if meta_file.is_file() else None
+        age = db_age_days(acquired)
+        coverage = {**dict(base.coverage), "db_acquired_at": acquired, "db_age_days": age}
+        if age is None or age > OSV_DB_STALE_DAYS:
+            return dataclasses.replace(
+                base,
+                outcome=Outcome.PARTIAL,
+                reason=f"{base.reason}; OSV database is stale ({age} days; limit {OSV_DB_STALE_DAYS}): "
+                "recent advisories may be missing (refresh with `safe tools install osv-db`)",
+                coverage=coverage,
+            )
+        return dataclasses.replace(base, coverage=coverage)
+
+    def _report(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
         rc = res.get("exit_code")
         report = job.out_dir / "report.json"
         stderr = (
@@ -826,10 +910,36 @@ class SemgrepAdapter(ScannerAdapterM3):
             )
         cov = {
             "files_scanned": len(scanned),
+            # 1.2.0 (R4): scanned files per language with SAFE SAST rules, so requirement verification never treats a
+            # clean scan of a language without rules as evidence.
+            "languages_scanned": sast_languages(str(p) for p in scanned),
             "errors": [str(e.get("message", ""))[:200].replace(str(facts.snapshot), "<snapshot>") for e in errors[:20]],
             "skipped": len((data.get("paths") or {}).get("skipped") or []),
         }
         return ScanResult(outcome, reason, findings, checks, cov, raw_files={"report.json": report})
+
+
+#: Languages for which SAFE runs SAST rules (Semgrep community rules for Python, JavaScript/TypeScript and Bash; SAFE
+#: rules for Swift and Objective-C). Bandit adds Python. Other languages are not analyzed by SAST in this profile.
+SAST_LANGUAGE_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "python": (".py",),
+    "javascript": (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"),
+    "bash": (".sh", ".bash"),
+    "swift": (".swift",),
+    "objective-c": (".m", ".mm"),
+}
+
+
+def sast_languages(paths: Iterable[str]) -> dict[str, int]:
+    """Count scanned files per SAST-supported language (by suffix); every language key is always present."""
+    out = dict.fromkeys(SAST_LANGUAGE_SUFFIXES, 0)
+    for p in paths:
+        low = p.lower()
+        for lang, suffixes in SAST_LANGUAGE_SUFFIXES.items():
+            if low.endswith(suffixes):
+                out[lang] += 1
+                break
+    return out
 
 
 def _safe_rule_ids() -> list[str]:
@@ -1031,6 +1141,23 @@ NATIVE_CWE: dict[str, tuple[str, ...]] = {
 
 # ------------------------------------------------------------------------------------ OS packages / images (M8)
 OSV_DB_STALE_DAYS = 7
+
+
+def db_age_days(acquired: object) -> int | None:
+    """Whole days since an ISO-8601 acquisition time; None when unknown or unparseable (treated as stale)."""
+    import datetime as _dt
+
+    if not acquired:
+        return None
+    try:
+        when = _dt.datetime.fromisoformat(str(acquired).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        return None
+    return max(0, (_dt.datetime.now(_dt.UTC) - when).days)
+
+
 IAC_NAMES = re.compile(
     r"(^|/)(Dockerfile[^/]*|[^/]*\.dockerfile|(docker-)?compose[^/]*\.ya?ml|[^/]*\.tf|[^/]*\.ya?ml)$", re.IGNORECASE
 )
@@ -1111,15 +1238,13 @@ class OsvOsAdapter(OsvAdapter):
         )
 
     def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
-        import datetime as _dt
-
         meta = json.loads((job.scratch / "ospkg.json").read_text())
         category = "container_image" if meta["origin"] == "oci-image" else "os_packages"
         label = f"{meta['distro'] or 'unknown'} {meta['distro_version'] or ''}".strip()
         if not meta["supported"]:
             reason = "; ".join(meta["unsupported"] + meta["notes"]) or "no supported OS packages found"
             return ScanResult(Outcome.UNSUPPORTED, reason[:500], coverage=meta, raw_files=_raw(job))
-        base = super().interpret(job, res, facts)
+        base = self._report(job, res, facts)
         findings = []
         for f in base.findings:
             d = dict(f.detail)
@@ -1162,10 +1287,7 @@ class OsvOsAdapter(OsvAdapter):
         outcome, reason = base.outcome, base.reason
         if base.outcome in (Outcome.SUCCEEDED_CLEAN, Outcome.SUCCEEDED_FINDINGS):
             outcome = Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN
-            age = None
-            if meta.get("db_acquired_at"):
-                acquired = _dt.datetime.fromisoformat(str(meta["db_acquired_at"]).replace("Z", "+00:00"))
-                age = (_dt.datetime.now(_dt.UTC) - acquired).days
+            age = db_age_days(meta.get("db_acquired_at"))
             if age is None or age > OSV_DB_STALE_DAYS:
                 outcome, reason = (
                     Outcome.PARTIAL,

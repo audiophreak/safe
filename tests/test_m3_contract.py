@@ -7,6 +7,7 @@ pinned interpreter. Real-scanner tests live in tests/test_m3_static.py.
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import subprocess
@@ -58,7 +59,36 @@ def _job(tmp_path: Path) -> Job:
     jd = tmp_path / "job"
     (jd / "out").mkdir(parents=True)
     (jd / "scratch" / "view").mkdir(parents=True)
+    # A fresh OSV database snapshot (1.2.0 R6 freshness check; staleness is tested separately).
+    fresh = datetime.datetime.now(datetime.UTC).isoformat()
+    (jd / "scratch" / "osvdb-meta.json").write_text(json.dumps({"db_acquired_at": fresh}))
     return Job(jd, jd / "out", jd / "scratch", jd / "job.json", "0" * 64, ("tool",), Limits())
+
+
+@pytest.mark.parametrize("age_days", [8, None])
+def test_stale_or_unknown_osv_database_is_never_clean(tmp_path: Path, age_days: int | None) -> None:
+    """R6: an application-dependency scan against a stale (or undated) database is partial, never clean."""
+    adapter = next(a for a in ADAPTERS if a.adapter_id == "osv-scanner")
+    job = _job(tmp_path)
+    when = (
+        (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=age_days)).isoformat()
+        if age_days is not None
+        else None
+    )
+    (job.scratch / "osvdb-meta.json").write_text(json.dumps({"db_acquired_at": when}))
+    name, clean = ADAPTER_REPORTS["osv-scanner"]
+    (job.out_dir / name).write_text(clean)
+    res = adapter.interpret(job, OK_RES, FACTS)
+    assert res.outcome is Outcome.PARTIAL
+    assert "stale" in res.reason and res.coverage["db_age_days"] == age_days
+
+
+def test_sast_language_coverage_counts_only_languages_with_rules() -> None:
+    from safe_framework.scanners.adapters import sast_languages
+
+    got = sast_languages(["a.py", "b/c.TS", "d.go", "e.sh", "f.swift", "g.m", "README.md"])
+    assert got == {"python": 1, "javascript": 1, "bash": 1, "swift": 1, "objective-c": 1}
+    assert sast_languages([]) == dict.fromkeys(got, 0)
 
 
 FACTS = TargetFacts("source_repository", Path("/nonexistent/snap"), ("a.py", "run.sh", "requirements.txt"))
@@ -660,3 +690,26 @@ def test_static_runs_only_permitted_capabilities_at_p1() -> None:
         for e in plan
         if e.capability in (Capability.DAST_ACTIVE, Capability.EXPLOIT_VALIDATION, Capability.FUZZING)
     )
+
+
+def test_dependency_ecosystems_without_offline_database_are_never_clean(tmp_path: Path) -> None:
+    """R6: manifests of ecosystems SAFE has no offline database for are reported, never silently treated as clean."""
+    from safe_framework.scanners.adapters import OSV_APP_ECOSYSTEMS, unmatched_manifests
+    from safe_framework.scanners.toolchain import load_manifest
+
+    assert set(OSV_APP_ECOSYSTEMS) == set(load_manifest().data_item("osv-db").ecosystems)
+    adapter = next(a for a in ADAPTERS if a.adapter_id == "osv-scanner")
+    ruby_only = TargetFacts("source_repository", Path("/nonexistent"), ("Gemfile.lock", "app.rb"))
+    support = adapter.supports(ruby_only)
+    assert not support.supported and "RubyGems (Gemfile.lock)" in support.reason and "NOT TESTED" in support.reason
+    mixed = TargetFacts("source_repository", Path("/nonexistent"), ("go.mod", "web/Gemfile.lock", "composer.lock"))
+    assert adapter.supports(mixed).supported
+    assert unmatched_manifests(mixed.files) == ["Packagist (composer.lock)", "RubyGems (web/Gemfile.lock)"]
+    job = _job(tmp_path)
+    name, clean = ADAPTER_REPORTS["osv-scanner"]
+    (job.out_dir / name).write_text(clean)
+    res = adapter.interpret(job, OK_RES, mixed)
+    assert res.outcome is Outcome.PARTIAL and "not matched (no offline database)" in res.reason
+    (job.out_dir / "stderr").write_text("could not load db for RubyGems ecosystem: no offline version\n")
+    aborted = adapter.interpret(job, {**OK_RES, "exit_code": 127}, mixed)
+    assert aborted.outcome is Outcome.TOOL_ERROR and "no offline vulnerability database" in aborted.reason

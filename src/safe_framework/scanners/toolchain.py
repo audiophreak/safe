@@ -276,8 +276,16 @@ def install_tool(layout: Layout, spec: ToolSpec, manifest: ToolManifest) -> dict
     root = tools_dir(layout)
     ensure_private_dir(root)
     final = install_dir(root, spec.id, spec.version)
+    replaced = False
     if final.exists():
-        return {"tool": spec.id, "version": spec.version, "status": "already_installed"}
+        status, _ = discover(layout, spec)
+        if status.available or not status.reason.startswith(STALE_INTERPRETER):
+            # Healthy, or broken in a way that needs investigation (for example a hash mismatch): never overwritten.
+            return {"tool": spec.id, "version": spec.version, "status": "already_installed", "detail": status.reason}
+        # The only repair done automatically: a Python tool whose base interpreter changed (1.2.0, R6). The old
+        # environment is moved to the quarantine, never deleted, and the tool is installed again from the lock file.
+        _quarantine(root, final, "stale-interpreter")
+        replaced = True
     ensure_private_dir(root / spec.id)
     staging = root / ".staging" / f"{spec.id}-{secrets.token_hex(6)}"
     ensure_private_dir(root / ".staging")
@@ -367,7 +375,8 @@ def install_tool(layout: Layout, spec: ToolSpec, manifest: ToolManifest) -> dict
         atomic_write_private(staging / "receipt.json", canonical_json(receipt).encode())
         os.rename(staging, final)
         fsync_dir(final.parent)
-        return {"tool": spec.id, "version": spec.version, "status": "installed", "path": str(final)}
+        status_word = "reinstalled (previous environment quarantined)" if replaced else "installed"
+        return {"tool": spec.id, "version": spec.version, "status": status_word, "path": str(final)}
     except BaseException:
         _quarantine(root, staging, "failed")
         raise
@@ -532,11 +541,41 @@ def discover(layout: Layout, spec: ToolSpec) -> tuple[ToolStatus, InstalledTool 
         if actual != receipt.get("executable_sha256"):
             return ToolStatus(spec.id, spec.version, False, "executable hash differs from the receipt; refusing"), None
     else:
-        actual = _sha_file(Path(os.path.realpath(exe)))
+        real = os.path.realpath(exe)
+        recorded = receipt.get("python")
+        if recorded and real != recorded:
+            # The venv's base interpreter changed after installation (for example a Homebrew Python patch upgrade).
+            # The scanner sandbox allows only the recorded interpreter, so the tool cannot run: never report it as
+            # verified (1.2.0, R6 bounded failures).
+            return (
+                ToolStatus(
+                    spec.id,
+                    spec.version,
+                    False,
+                    f"{STALE_INTERPRETER} (was "
+                    f"{_short_python(str(recorded))}, now {_short_python(real)}); reinstall: "
+                    f"`safe tools install {spec.id}`",
+                ),
+                None,
+            )
+        actual = _sha_file(Path(real))
         req = resources.files("safe_framework.scanners") / "requirements" / str(spec.requirements)
         if hashlib.sha256(req.read_bytes()).hexdigest() != receipt.get("requirements_sha256"):
             return ToolStatus(spec.id, spec.version, False, "installed environment does not match the lock file"), None
     return ToolStatus(spec.id, spec.version, True, "installed and verified", str(root), actual), tool
+
+
+#: Reason prefix for a Python tool whose venv base interpreter changed after installation.
+STALE_INTERPRETER = "base Python interpreter changed since installation"
+
+
+def _short_python(path: str) -> str:
+    """A version-bearing tail of an interpreter path (no user paths in messages)."""
+    parts = Path(path).parts
+    for i, part in enumerate(parts):
+        if part.startswith("python@") or part == "Python.framework":
+            return "/".join(parts[i : i + 2])
+    return Path(path).name
 
 
 def data_snapshot(layout: Layout, spec: DataSpec) -> tuple[Path, dict[str, Any]] | None:

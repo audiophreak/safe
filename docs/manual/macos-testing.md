@@ -1,6 +1,6 @@
 # Native macOS testing
 
-## What 1.1.0 provides
+## What 1.2.0 provides
 
 | Area | Status |
 |---|---|

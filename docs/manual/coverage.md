@@ -16,13 +16,23 @@ safe standards coverage asm_… --catalog owasp-asvs
 safe standards coverage asm_… --catalog owasp-asvs --format csv --output asvs-coverage.csv
 ```
 
-## What to expect in 1.1.0
+## What to expect in 1.2.0
 
-- **Few verified ASVS requirements.** Requirement-level verification is not implemented as a separate phase:
-  static scanners and SAFE's deterministic checks produce verification results for the controls they can test. AI
-  findings are **mapped** to ASVS requirements (grounded mapping), but a mapping is a classification, not a
-  verification. Most ASVS requirements therefore remain `NOT TESTED` for a typical assessment. That is the honest
-  state, not a failure of the tool.
+- **Requirement-level ASVS 5.0.0 verification (since 1.2.0).** SAFE's verification-method inventory
+  (`safe standards methods`) names the 23 ASVS 5.0.0 requirements its deterministic scanners can partly check and
+  which scanner evidence counts:
+  - `FAIL` when a current finding from a listed scanner, of at least medium severity, matches the method (its
+    validated CWE, or a listed rule) and you have not dispositioned it as a false positive. Scanner findings are
+    unconfirmed until you triage them; the row says so.
+  - `PARTIALLY VERIFIED` when the scanner ran successfully over files in a language its rules cover and found
+    nothing. A clean scan is **never** `PASS`; the row lists what remains unverified.
+  - `NOT TESTED` otherwise, with the reason (no method, scanner failed or partial, stale database, no files in a
+    covered language).
+
+  The other 322 requirements stay `NOT TESTED` in every assessment: they need manual, design, configuration or
+  dynamic verification. AI findings are **mapped** to ASVS requirements (grounded mapping); a mapping is a
+  classification, never a verification. A typical assessment therefore shows a few `FAIL` or `PARTIALLY VERIFIED`
+  rows and many `NOT TESTED` rows. That is the honest state, not a failure of the tool.
 - **Disciplines that were not selected or not applicable** appear in the plan and the report as `NOT TESTED` with
   the reason.
 - **Applicability.** `safe standards exclude` records a `NOT APPLICABLE` decision with a justification of at least

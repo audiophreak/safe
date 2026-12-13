@@ -80,7 +80,7 @@ select, the environment's ceiling, the manifest's ceiling and the v1 production 
 | P4 | Exploit validation, each action approved by you individually |
 | P5 | Pre-authorized techniques under explicit manifest rules (technique classes, targets, action bound, time window, stop conditions) |
 
-**Production targets** are limited to P1/P2 in 1.1.0, under a separate production authorization. Exploitation,
+**Production targets** are limited to P1/P2 in 1.2.0, under a separate production authorization. Exploitation,
 destructive testing, denial of service, load, persistence and lateral movement are never performed.
 
 ## Authorization manifests

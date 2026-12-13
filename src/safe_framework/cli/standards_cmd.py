@@ -348,6 +348,51 @@ def standards_profiles(as_json: Annotated[bool, typer.Option("--json")] = False)
     out(data, as_json, human)
 
 
+@standards_app.command("methods")
+def standards_methods(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """SAFE's verification methods for official catalogs: which scanner evidence counts for which requirement.
+
+    Requirements without a method stay NOT TESTED in every assessment; a clean scan is at most PARTIALLY VERIFIED.
+    """
+    from safe_framework.standards.methods import load_method_sets
+
+    data = {
+        "method_sets": [
+            {
+                **loaded.identity(),
+                "catalog": f"{loaded.methods.catalog_id} {loaded.methods.catalog_version}",
+                "severity_floor": loaded.methods.severity_floor,
+                "methods": [
+                    {
+                        "requirement": m.requirement,
+                        "title": m.title,
+                        "scope": m.scope,
+                        "finding_adapters": list(m.findings.adapters),
+                        "cwe": list(m.findings.cwe),
+                        "coverage_adapters": list(m.coverage.adapters),
+                        "languages": list(m.coverage.languages),
+                        "gap": m.gap,
+                    }
+                    for m in loaded.methods.methods
+                ],
+            }
+            for loaded in load_method_sets().values()
+        ]
+    }
+
+    def human(d: dict[str, Any]) -> None:
+        for ms in d["method_sets"]:
+            typer.echo(
+                f"{ms['method_set_id']} {ms['version']} for {ms['catalog']}: {len(ms['methods'])} requirement(s) "
+                f"with a method (all partial; every other requirement stays NOT TESTED)"
+            )
+            for m in ms["methods"]:
+                langs = f" [{', '.join(m['languages'])}]" if m["languages"] else ""
+                typer.echo(f"  {m['requirement']:8} {m['title']}{langs}")
+
+    out(data, as_json, human)
+
+
 @standards_app.command("cwe")
 def standards_cwe(
     cwe_id: Annotated[str, typer.Argument(help="e.g. CWE-79")],

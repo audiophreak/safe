@@ -3,10 +3,13 @@
 SAFE (Security Assessment Framework for Everyone) is an open-source application security assessment platform that
 runs on your own Mac. It assesses application repositories you have registered and are authorized to assess. You
 operate it through the `safe` command or through the SAFE Console in your browser. Everything stays on your machine:
-state, evidence and reports are private local files, and nothing is uploaded.
+state, evidence and reports are private local files by default. Optional authorized AI providers can receive manifest-approved content; live inference is off by default.
 
-This manual covers SAFE **1.1.0**. It describes what this release actually does. Planned features that are not
+This manual covers SAFE **1.2.0** (readiness candidate; the latest published release is 1.1.0). It describes what this release actually does. Planned features that are not
 part of this release are named as such.
+
+!!! warning "Current operational readiness"
+    **Current readiness (2026-12-13): beta; standalone readiness candidate awaiting the owner's acceptance.** SAFE 1.2.0 completes the revised standalone deterministic profile ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision 2026-12-13; [supported profile and exclusions](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-program.md)). It is not designated production-ready before that acceptance, and real application assessments stay on hold until the acceptance and a separate target and scope authorization.
 
 !!! warning "What SAFE is, and what it is not"
     SAFE produces **evidence-backed findings** and an **evidence-based release recommendation**. It does not certify
@@ -18,20 +21,21 @@ part of this release are named as such.
 
     Read [Known limitations and accepted risks](limitations.md) before relying on any result.
 
-## What SAFE 1.1.0 does
+## What SAFE 1.2.0 does
 
-| Capability | Status in 1.1.0 |
+| Capability | Status in 1.2.0 |
 |---|---|
 | Static analysis with pinned, checksum-verified scanners (secrets, dependencies, SAST, shell, SBOM), sandboxed with macOS Seatbelt | Supported |
 | Standards catalogs (OWASP ASVS 5.0.0, CWE, CVSS v4.0 tables, OWASP Top 10, API Top 10, WSTG, MASVS), imported from official artifacts with pinned hashes | Supported |
+| Requirement-level OWASP ASVS 5.0.0 verification from deterministic scanner evidence (23 requirements with a SAFE method; at most PARTIALLY VERIFIED from a clean scan; all other requirements NOT TESTED with a reason; `safe standards methods`) | Supported since 1.2.0 (see [Coverage](coverage.md)) |
 | AI-assisted architecture review, threat modeling, white-box review and an independent challenge | Supported with the owner-operated **manual** workflow and the official **Anthropic API** provider (owner-configured; see [AI providers](ai-providers.md)) |
-| Dynamic testing of **SAFE-built, disposable container replicas** with P1–P5 policies and per-action owner approvals, including a containerized browser and OWASP ZAP | Supported (needs Docker Desktop) |
+| Dynamic testing of **SAFE-built, disposable container replicas** with P1–P5 policies and per-action owner approvals, including a containerized browser and OWASP ZAP | Limited to the allowlisted nginx base image and deterministic proposals (needs Docker Desktop); general multi-service and application-specific authenticated testing are not supported |
 | Reports (JSON, SARIF 2.1.0, Markdown, HTML, CSV), evidence integrity verification, release gate, risk acceptance, remediation verification | Supported |
 | SAFE Console: a local web UI on `127.0.0.1` | Supported |
 | Native macOS runtime observation in a disposable VM (I3) | Supported since 1.1.0: typed observation, no exploit validation (see [Native macOS testing](macos-testing.md)) |
 | Swift and Objective-C source rules; backup, restore and controlled deletion; owner billing and AI-permission commands | Supported since 1.1.0 (measured limits in [Limitations](limitations.md)) |
-| Automated Claude Code (`claude -p`) as a provider | **Not supported** in 1.1.0 (see [Claude Code](claude-code.md)) |
-| Linux and Windows | **Not supported.** SAFE 1.1.0 supports macOS on Apple silicon |
+| Automated Claude Code (`claude -p`) as a provider | **Not supported** in 1.2.0 (see [Claude Code](claude-code.md)) |
+| Linux and Windows | **Not supported.** SAFE 1.2.0 supports macOS on Apple silicon |
 
 ## Principles you will meet everywhere
 

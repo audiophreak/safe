@@ -103,6 +103,7 @@ def scan_inputs(layout: Layout) -> tuple[ScanInputs, dict[str, Any]]:
         data_versions={k: str(v.get("version")) for k, v in record.items()},
         osv_db_os=osv_os[0] if osv_os else None,
         osv_db_os_acquired=str(osv_os[1].get("acquired_at")) if osv_os else None,
+        osv_db_acquired=str(osv[1].get("acquired_at")) if osv and osv[1].get("acquired_at") else None,
         semgrep_iac_rules=iac[0] if iac else None,
     ), record
 

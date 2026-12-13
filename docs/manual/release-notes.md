@@ -1,5 +1,9 @@
 # SAFE 1.1.0 release notes
 
+**Current readiness (2026-12-13): beta; standalone readiness candidate awaiting the owner's acceptance.** SAFE 1.2.0 completes the revised standalone deterministic profile ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision 2026-12-13; [supported profile and exclusions](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-program.md)). Its pre-registered independent effectiveness validation (R7) did not meet five of eleven thresholds, so the readiness evaluation recommends **NO-GO** pending the owner's decision ([readiness report](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-report.md)). It is not designated production-ready, 1.2.0 is not published, and real application assessments stay on hold until readiness is accepted and a separate target and scope authorization is given.
+
+This notice describes the current readiness decision; the historical release notes, tag, assets and attestations below remain unchanged.
+
 SAFE 1.1.0 completes the framework planned after 1.0.0 (milestone M11). It was developed and validated with synthetic
 fixtures, purpose-built test applications and isolated environments only. Additional AI expenditure was USD 0 and no
 live model inference was used for it.

@@ -20,7 +20,7 @@ flowchart LR
     M6 --> M8
     M8 --> M9[M9 Docs & v1.0.0]
     M9 --> M11["M11 Framework completion<br/>(v1.1.0, closed)"]
-    M11 --> MAINT["Maintenance only"]
+    M11 --> SRP["Standalone readiness program<br/>(issue #5, 1.2.0 candidate)"]
     M9 -.-> M10["M10 Claude Status<br/>(suspended)"]
     M9 -.-> M12["M12 Target B<br/>(deferred)"]
 ```
@@ -193,6 +193,18 @@ authorized; M10 stays suspended and M12 deferred indefinitely.
 - **Result:** accepted 2026-12-07 with AC-M11-14 NOT MET (accepted limitation) and AC-M11-18 deferred; v1.1.0 published
   and verified 2026-12-07 ([m11-release-readiness.md](m11-release-readiness.md)).
 - **After M11:** maintenance only (current state), unless the owner authorizes a new scope.
+
+## Standalone readiness program (issue #5; owner revision 2026-12-13)
+
+- **Objective:** finish standalone SAFE within an explicit deterministic supported profile; no Strix or other external
+  platform dependency; optional AI capabilities kept, not expanded (Option 4B).
+- **Workstreams:** R1 reconciliation, R4 requirement-level standards verification, R6 toolchain coverage and
+  provenance, R7 pre-registered independent effectiveness validation, R8 readiness evaluation. R2, R3 and R5 are
+  deferred; R9 (first operational assessment) is suspended until the owner accepts readiness and separately
+  authorizes a target.
+- **Definition and results:** [standalone-readiness-program.md](standalone-readiness-program.md),
+  [standalone-readiness-report.md](standalone-readiness-report.md).
+- **Candidate:** 1.2.0 (beta until the owner's acceptance; no publication without separate authorization).
 
 ## M12 — Target B operational assessment (deferred)
 

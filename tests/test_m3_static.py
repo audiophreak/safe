@@ -7,6 +7,7 @@ as not validated. Only generated synthetic fixtures are scanned.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -387,3 +388,71 @@ def test_stop_during_a_real_scan_leaves_nothing_running(engine: Engine, tools: P
     adir = str(engine.layout.assessment_dir(aid))
     ps = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True).stdout
     assert not [line for line in ps.splitlines() if adir in line], "assessment-owned processes left running"
+
+
+# --------------------------------------------------------------------------- R4 (1.2.0): ASVS verification
+
+
+def _asvs(engine: Engine) -> tuple[str, ...]:
+    """The official ASVS 5.0.0 when the owner's artifacts are provided, else an ASVS-5.0.0-shaped synthetic catalog."""
+    from safe_framework.standards.descriptors import get_descriptor
+    from tests.test_r4_standards_verification import synthetic_asvs
+
+    store = CatalogStore(engine.layout.state_dir)
+    root = os.environ.get("SAFE_OFFICIAL_ARTIFACTS")
+    conn = engine.conn()
+    try:
+        if root and (Path(root) / "owasp-asvs-5.0.0.csv").is_file():
+            data = (Path(root) / "owasp-asvs-5.0.0.csv").read_bytes()
+            store.import_artifact(conn, get_descriptor("owasp-asvs"), data, retrieval="file", source="official")
+        else:
+            cat = synthetic_asvs()
+            lines = ["chapter_id,chapter_name,section_id,section_name,req_id,req_description,L"]
+            for i in cat.items:
+                ch, sec = i.id.split(".")[0], ".".join(i.id.split(".")[:2])
+                lines.append(f"V{ch},C{ch},V{sec},S{sec},V{i.id},{i.text},1")
+            from tests.test_m2_standards import official_like
+
+            data = ("\n".join(lines) + "\n").encode()
+            d = official_like(
+                "asvs_csv",
+                "csv",
+                catalog_id="owasp-asvs",
+                version="5.0.0",
+                expected_sha256=hashlib.sha256(data).hexdigest(),
+            )
+            store.import_artifact(conn, d, data, retrieval="file", source="synthetic")
+    finally:
+        conn.close()
+    return ("owasp-asvs",)
+
+
+def test_asvs_requirement_verification_on_vulnerable_and_hardened_twins(
+    engine: Engine, tools: Path, tmp_path: Path
+) -> None:
+    """Development fixtures only (never the held-out sets): scanner evidence drives FAIL / PARTIALLY VERIFIED; a clean
+    result is never PASS; requirements without a SAFE method stay NOT TESTED."""
+    (tmp_path / "v").mkdir()
+    (tmp_path / "h").mkdir()
+    vuln, hard = build_source(tmp_path / "v", vulnerable=True), build_source(tmp_path / "h", vulnerable=False)
+    _register(engine, vuln, "av")
+    _register(engine, hard, "ah")
+    cats = _asvs(engine)
+    store = CatalogStore(engine.layout.state_dir)
+    states: dict[str, dict[str, str]] = {}
+    for name in ("av", "ah"):
+        aid = run_static(engine, name, "quick", catalogs=cats)
+        conn = engine.conn()
+        try:
+            cov = assessment_coverage(store, conn, aid, "owasp-asvs")
+        finally:
+            conn.close()
+        assert cov.binding["verification_methods"]["applied"] is True
+        states[name] = {r.requirement_id: r.state.value for r in cov.matrix.rows}
+        assert "PASS" not in states[name].values()
+    v, h = states["av"], states["ah"]
+    for req in ("1.2.4", "1.2.5", "1.3.2", "1.5.2", "12.3.2", "13.3.1", "15.2.1"):
+        assert v[req] == "FAIL", (req, v[req])
+    for req in ("1.2.4", "1.2.5", "1.3.2", "1.5.2", "12.3.2", "13.3.1"):
+        assert h[req] == "PARTIALLY VERIFIED", (req, h[req])
+    assert v["6.2.1"] == h["6.2.1"] == "NOT TESTED"  # no SAFE method (authentication)

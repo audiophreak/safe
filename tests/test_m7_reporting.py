@@ -485,6 +485,34 @@ def test_remediation_is_verified_only_with_passing_evidence(engine: Engine, tmp_
         conn.close()
 
 
+def test_moved_but_unfixed_static_finding_is_never_verified_fixed(engine: Engine, tmp_path: Path) -> None:
+    """1.2.0: static fingerprints include the line, so a weakness that only moved must not count as fixed."""
+    s = seed(engine, tmp_path, snapshot="1" * 64, findings=("static_confirmed",))
+    ref = s["refs"]["static_confirmed"]
+    conn = _conn(engine)
+    try:
+        gov.set_disposition(conn, OWNER, s["aid"], ref, "fix_claimed", "patched in the next commit")
+        rec = next(r["id"] for r in gov.list_remediation(conn, assessment_id=s["aid"]) if r["finding_ref"] == ref)
+    finally:
+        conn.close()
+    row, _ = controller.create_assessment(engine, "webshop", "standard", simulate=True, idempotency_key="moved")
+    moved = seed(
+        engine,
+        tmp_path,
+        aid=str(row["id"]),
+        snapshot="2" * 64,
+        findings=("static_confirmed_moved",),
+        created_at="2026-12-05T10:00:00Z",
+    )
+    conn = _conn(engine)
+    try:
+        r = gov.verify_remediation(conn, OWNER, rec, moved["aid"])
+        assert r["result"] == "inconclusive" and r["basis"]["same_rule_findings"] == [moved["refs"]["static_confirmed"]]
+        assert r["state"] == "fix_claimed"  # never fixed_verified
+    finally:
+        conn.close()
+
+
 def test_discipline_selection_excludes_phases_and_is_recorded(engine: Engine, tmp_path: Path) -> None:
     from safe_framework.engine.planner import Depth, build_static_plan
 

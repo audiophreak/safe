@@ -447,6 +447,26 @@ def list_acceptances(conn: sqlite3.Connection, *, target_id: str | None = None) 
 
 
 # ---------------------------------------------------------------------------------------------- remediation
+def _same_weakness_elsewhere(conn: sqlite3.Connection, origin_id: str, new_id: str, ref: str) -> list[str]:
+    """Refs in the new assessment for the same file and rule as the origin's static finding (any line)."""
+    fp = ref.split(":", 1)[1]
+    old = conn.execute(
+        "SELECT f.discipline, f.path, o.tool_rule FROM findings f JOIN finding_observations o ON o.finding_id = f.id"
+        " WHERE f.assessment_id=? AND f.fingerprint=?",
+        (origin_id, fp),
+    ).fetchall()
+    if not old:
+        return []
+    rules = sorted({r["tool_rule"] for r in old})
+    rows = conn.execute(
+        "SELECT DISTINCT f.fingerprint FROM findings f JOIN finding_observations o ON o.finding_id = f.id"
+        " WHERE f.assessment_id=? AND f.discipline=? AND f.path IS ? AND o.tool_rule IN"
+        " (SELECT value FROM json_each(?)) ORDER BY f.fingerprint",
+        (new_id, old[0]["discipline"], old[0]["path"], json.dumps(rules)),
+    ).fetchall()
+    return [f"static:{r['fingerprint']}" for r in rows]
+
+
 def verify_remediation(
     conn: sqlite3.Connection, actor: object, remediation_id: str, verifying_assessment_id: str
 ) -> dict[str, Any]:
@@ -494,7 +514,17 @@ def verify_remediation(
                     " AND outcome IN ('succeeded_findings','succeeded_clean')",
                     (new["id"], json.dumps(tools), json.dumps(tools)),
                 ).fetchall()
-                if ran:
+                moved = _same_weakness_elsewhere(conn, origin["id"], new["id"], ref)
+                if ran and moved:
+                    # Static fingerprints include the line, so an unfixed weakness that only moved would otherwise
+                    # look fixed (1.2.0 correction): the same rule still fires in the same file, so no fix is shown.
+                    result, basis["reason"] = (
+                        "inconclusive",
+                        "the same rule still reports this file on the new version (the line changed); a fix is not "
+                        "shown",
+                    )
+                    basis["same_rule_findings"] = moved
+                elif ran:
                     result = "fixed_verified"
                     basis["reason"] = (
                         "the same deterministic tool ran successfully on the new version and did not report it"
