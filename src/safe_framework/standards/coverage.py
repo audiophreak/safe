@@ -15,7 +15,7 @@ Rules that cannot be configured away:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Set
+from collections.abc import Iterable, Mapping, Set
 
 from pydantic import Field, model_validator
 
@@ -144,9 +144,20 @@ def selection_uncertainties(selection: ApplicabilitySelection, applicable: Itera
     ]
 
 
+#: Results whose source starts with this prefix come from SAFE's verification-method sets (standards.methods).
+_METHOD_PREFIX = "method "
+
+
 def _combine(results: list[RequirementResult]) -> tuple[CoverageState, str]:
     real = [r for r in results if not r.simulated]
-    if any(r.outcome is ResultOutcome.FAIL for r in results):
+    fails = [r for r in results if r.outcome is ResultOutcome.FAIL]
+    if fails:
+        if all(r.source.startswith(_METHOD_PREFIX) for r in fails):
+            return (
+                CoverageState.FAIL,
+                "non-conformance indicated by deterministic scanner findings (scanner observations stay unconfirmed "
+                "until triaged; a false-positive disposition withdraws them)",
+            )
         return CoverageState.FAIL, "confirmed non-conformance"
     if not real:
         return CoverageState.NOT_TESTED, "no verification evidence"
@@ -167,6 +178,7 @@ def coverage_matrix(
     assessment_evidence_ids: Set[str] | None = None,
     assessment_finding_ids: Set[str] | None = None,
     not_tested_reason: str = "not verified in this assessment",
+    not_tested_reasons: Mapping[str, str] | None = None,
 ) -> CoverageMatrix:
     """Coverage of one pinned catalog for one assessment.
 
@@ -199,7 +211,11 @@ def coverage_matrix(
     rows: list[CoverageRow] = []
     for item in applicable_items:
         res = by_req.pop(item.id, [])
-        state, reason = _combine(res) if res else (CoverageState.NOT_TESTED, not_tested_reason)
+        state, reason = (
+            _combine(res)
+            if res
+            else (CoverageState.NOT_TESTED, (not_tested_reasons or {}).get(item.id, not_tested_reason))
+        )
         applicability = Applicability.APPLICABLE
         if item.id in unsure:
             applicability = Applicability.UNCERTAIN

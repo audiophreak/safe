@@ -20,6 +20,7 @@ from safe_framework.standards.coverage import (
     coverage_matrix,
     selection_uncertainties,
 )
+from safe_framework.standards.methods import check_against, method_results_for, method_set_for
 from safe_framework.standards.models import (
     CoverageMatrix,
     Exclusion,
@@ -177,8 +178,21 @@ def assessment_coverage(
     unsure = [u for u in unsure if u.requirement_id not in na_ids]  # a NOT APPLICABLE decision resolves it
     evidence = {r["id"] for r in conn.execute("SELECT id FROM evidence WHERE assessment_id=?", (assessment_id,))}
     finding_ids = {r["id"] for r in conn.execute("SELECT id FROM findings WHERE assessment_id=?", (assessment_id,))}
+    reasons: dict[str, str] | None = None
+    methods_info: dict[str, Any] | None = None
     if results is None:
         results = control_results_for(conn, assessment_id, cat)
+        loaded = method_set_for(cat)
+        if loaded is not None:
+            missing = check_against(loaded, cat)
+            if missing:
+                # Never apply a method set to a catalog it was not written for (fail closed: requirements stay
+                # NOT TESTED with the generic reason).
+                methods_info = {**loaded.identity(), "applied": False, "reason": f"ids not in catalog: {missing[:5]}"}
+            else:
+                method_results, reasons = method_results_for(conn, assessment_id, cat, loaded)
+                results = [*results, *method_results]
+                methods_info = {**loaded.identity(), "applied": True}
     results = [r for r in results if r.requirement_id not in na_ids]
     matrix = coverage_matrix(
         assessment_id,
@@ -190,6 +204,7 @@ def assessment_coverage(
         assessment_evidence_ids=evidence,
         assessment_finding_ids=finding_ids,
         not_tested_reason=NO_VERIFICATION_REASON if row["mode"] != "static" else STATIC_NOT_TESTED_REASON,
+        not_tested_reasons=reasons,
     )
     pin = next(p for p in pinned_catalogs(conn, assessment_id) if p["catalog_id"] == catalog_id)
     binding = {
@@ -210,5 +225,6 @@ def assessment_coverage(
         ),
         "selection": sel.model_dump(mode="json"),
         "verification_results": "recorded (static checks)" if results else "none",
+        "verification_methods": methods_info,
     }
     return AssessmentCoverage(matrix, binding)

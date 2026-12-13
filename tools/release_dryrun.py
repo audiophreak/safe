@@ -56,6 +56,7 @@ REQUIRED_IN_WHEEL = (
     "safe_framework/standards/authored/safe-macos-native-baseline-1.1.0.yaml",
     "safe_framework/standards/authored/safe-macos-native-baseline-1.2.0.yaml",
     "safe_framework/standards/authored/safe-macos-native-baseline-1.2.1.yaml",
+    "safe_framework/standards/methods/owasp-asvs-5.0.0.yaml",
 )
 FORBIDDEN_PARTS = ("tests/", ".env", "node_modules/", "__pycache__/", ".pyc", ".DS_Store", "uv.lock")
 FAILURES: list[str] = []

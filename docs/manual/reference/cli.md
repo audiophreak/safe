@@ -836,7 +836,7 @@ Stop the local service. Running assessments continue unless --stop-assessments i
 
 Security standards catalogs, coverage and CVSS.
 
-Subcommands: `coverage`, `cvss`, `cwe`, `exclude`, `import`, `licences`, `list`, `profiles`, `uncertain`, `verify`.
+Subcommands: `coverage`, `cvss`, `cwe`, `exclude`, `import`, `licences`, `list`, `methods`, `profiles`, `uncertain`, `verify`.
 
 ### `safe standards coverage`
 
@@ -906,6 +906,14 @@ Licence, attribution and redistribution terms of every catalog SAFE knows.
 ### `safe standards list`
 
 Show committed descriptors (pinned or not) and imported catalog versions.
+
+| Parameter | Kind | Meaning |
+|---|---|---|
+| `--json` | flag |  |
+
+### `safe standards methods`
+
+SAFE's verification methods for official catalogs: which scanner evidence counts for which requirement.
 
 | Parameter | Kind | Meaning |
 |---|---|---|
