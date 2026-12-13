@@ -403,7 +403,17 @@ there) are not implemented and are never reported as passed.
 - **Remediation verification.** Static fingerprints include the line, so a weakness that only moved lines used to look
   fixed; since 1.2.0 the same rule in the same file makes verification inconclusive. A weakness moved to a different
   file can still look fixed.
-- **Effectiveness evidence (R7)** comes from purpose-built, independently authored reference applications with a
-  pre-registered plan; results and any NOT MET threshold are in the readiness report. Known-fixture detection is not
-  evidence of general detection effectiveness.
+- **Effectiveness evidence (R7): five of eleven registered thresholds NOT MET** on the frozen, independently authored
+  held-out set (one run, 2026-12-13; nothing tuned afterwards). Deterministic recall 33/40 (82.5 %, threshold 90 %);
+  SAST 14/20 (70 %, threshold 80 %): missed were SQL injection through a TypeScript template literal, `jwt.decode`
+  used for authentication, a session cookie with `secure`/`httpOnly` false, salted SHA-1 password hashing and an
+  Express `res.download` path traversal (all in the TypeScript service), lxml XXE with `resolve_entities=True`, and a
+  Kubernetes pod with `runAsUser: 0`. Precision 0.768 under the strict definition (threshold 0.80). Hardened twins: no
+  confirmed High/Critical finding, but 4 and 8 dependency advisories (threshold ≤ 3) against the versions the author
+  chose as fixed (published advisories, not false positives). ASVS verification agreement 124/138 (89.9 %, threshold
+  90 %). Remediation: no false `fixed_verified`, but only 51/67 truly fixed claims verified (76 %, threshold 90 %),
+  because a remaining same-rule finding in the same file makes verification inconclusive (by design) and two IaC rules
+  still report the hardened file. Severity, reproducibility, release decisions, evidence integrity, report privacy and
+  honest reporting of untested scope met their thresholds. Known-fixture detection is not evidence of general
+  detection effectiveness. Details: [standalone-readiness-report.md](standalone-readiness-report.md) §6.
 

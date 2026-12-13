@@ -233,6 +233,8 @@ qualifications of the new AI controls accepted; AC-M11-22 met on RC `a9ec49b`; *
 
 The program's criteria AC-S01…S10 are defined in [standalone-readiness-program.md](standalone-readiness-program.md)
 §6, and R7's registered thresholds T1–T11 in [r7-effectiveness-validation-plan.md](r7-effectiveness-validation-plan.md).
-Results are recorded in [standalone-readiness-report.md](standalone-readiness-report.md). R2, R3 and R5 are deferred;
+Results are recorded in [standalone-readiness-report.md](standalone-readiness-report.md): AC-S04 (R7) **NOT MET** (T1, T2, T3,
+T6, T7 not met; T4, T5, T8–T11 met), the other criteria met; **NO-GO** recommended on the registered criteria, owner
+decision pending. R2, R3 and R5 are deferred;
 R9 stays suspended until the owner accepts readiness and separately authorizes a target and scope.
 

@@ -7,6 +7,8 @@ Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md
 
 The standalone readiness program (issue #5, owner revision 2026-12-13). SAFE stays beta until the owner accepts
 operational readiness. Supported profile and exclusions: [docs/standalone-readiness-program.md](docs/standalone-readiness-program.md).
+Readiness evaluation: NO-GO recommended on the registered criteria (R7: five of eleven effectiveness thresholds
+not met), owner decision pending ([docs/standalone-readiness-report.md](docs/standalone-readiness-report.md)).
 
 ### Added
 
