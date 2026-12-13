@@ -4,11 +4,11 @@
 deterministic scanners, standards mapping and coverage accounting, owner-approved AI review, isolated dynamic testing and an
 evidence-based release gate, through a local web console and a CLI.**
 
-Latest published version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [User manual](docs/manual/index.md) ·
+Readiness candidate **1.2.0** (latest published release: 1.1.0) · macOS on Apple silicon · Apache-2.0 · [User manual](docs/manual/index.md) ·
 [Release notes](docs/manual/release-notes.md) · [Known limitations](docs/manual/limitations.md)
 
 > [!IMPORTANT]
-> **Current readiness (2026-12-10): advanced beta / controlled framework validation.** The published 1.1.0 release completed its previously accepted scope, but comprehensive operational assessment readiness has not been demonstrated. Real application assessments are on hold until the owner accepts the production-readiness gate in [issue #5](https://github.com/audiophreak/safe/issues/5) and separately authorizes a target and scope.
+> **Current readiness (2026-12-13): beta; standalone readiness candidate awaiting the owner's acceptance.** SAFE 1.2.0 completes the revised standalone deterministic profile ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision 2026-12-13; [supported profile and exclusions](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-program.md)). It is not designated production-ready before that acceptance, and real application assessments stay on hold until the acceptance and a separate target and scope authorization.
 >
 > SAFE produces evidence-backed findings and a release *recommendation*. It does not certify that an application is
 > secure, and a completed assessment is not comprehensive assurance. AI-supported findings are hypotheses, never
@@ -17,10 +17,10 @@ Latest published version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [U
 
 ## What SAFE does
 
-| Capability | In 1.1.0 |
+| Capability | In 1.2.0 |
 |---|---|
 | **Static analysis** | Pinned, checksum-verified scanners (Gitleaks, OSV-Scanner, Semgrep CE, Bandit, ShellCheck, Syft and SAFE native checks) in a macOS Seatbelt sandbox without network |
-| **Standards** | OWASP ASVS 5.0.0, CWE, FIRST CVSS v4.0, OWASP Top 10, API Top 10, WSTG and MASVS, imported from official artifacts with pinned hashes; coverage with explicit denominators; requirement-level verification is not implemented |
+| **Standards** | OWASP ASVS 5.0.0, CWE, FIRST CVSS v4.0, OWASP Top 10, API Top 10, WSTG and MASVS, imported from official artifacts with pinned hashes; coverage with explicit denominators; requirement-level ASVS 5.0.0 verification for the 23 requirements SAFE's deterministic scanners can partly check (never PASS from a clean scan; the rest NOT TESTED) |
 | **AI review** | Architecture, threat model, white-box review and an independent challenge. Runs with your own Claude Code session (manual workflow) or the official Anthropic API (owner-configured). Disclosure is approved by hash; USD 0 additional spending by default |
 | **Dynamic testing** | Disposable container replicas with P1–P5 policies and per-action approvals, a containerized browser and OWASP ZAP (one allowlisted nginx base image; deterministic proposals only; no general multi-service replica support) |
 | **Results** | Evidence classes, a contextual severity rubric, reports in JSON, SARIF, Markdown, HTML and CSV, an integrity check, a release gate, risk acceptance and remediation verification |
@@ -31,6 +31,8 @@ Latest published version **1.1.0** · macOS on Apple silicon · Apache-2.0 · [U
 State, evidence and reports are local by default. Optional authorized AI providers can receive manifest-approved content; live inference is off by default. No administrator rights are needed, and nothing starts at login.
 
 ## Quick start — controlled synthetic validation only
+
+The commands install the latest published release (1.1.0); 1.2.0 is the readiness candidate on `main`.
 
 Use a purpose-built synthetic fixture, not an operational application. Do not rely on this workflow as comprehensive assurance.
 

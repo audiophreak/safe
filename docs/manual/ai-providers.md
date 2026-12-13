@@ -9,12 +9,12 @@ Live AI is **off by default**. Additional AI spending is **USD 0** by default.
 
 ## Providers
 
-| Provider | Who runs the model | Status in 1.1.0 |
+| Provider | Who runs the model | Status in 1.2.0 |
 |---|---|---|
 | `fake` | Nobody: deterministic offline stub | Enabled by default. For tests and demonstrations only; **not a security capability**, and its results are labelled simulated |
 | `manual` | You, in your own Claude Code session | Enabled by default. SAFE exports the requests and imports your answers; SAFE initiates no inference. Results are recorded as **operator-declared** |
 | `anthropic_api` | SAFE, through the official Anthropic API with your API key | Supported, owner-configured, disabled until you configure it (below). Validated in M8 with Fable 5.2 and Opus 5.5 |
-| `claude_code` | SAFE, running the `claude` binary non-interactively | **Not supported in 1.1.0** ([Claude Code](claude-code.md)) |
+| `claude_code` | SAFE, running the `claude` binary non-interactively | **Not supported in 1.2.0** ([Claude Code](claude-code.md)) |
 
 `safe ai providers` shows each provider's availability, billing class and authorization. It never runs a model and
 never contacts a service.

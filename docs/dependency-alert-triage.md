@@ -53,3 +53,18 @@ that relaxes `wcmatch~=8.3`; any scan TIMEOUT caused by path matching; at the la
   2026-12-14 and Semgrep 1.188.0 on 2026-12-16.
   Neither is a v1.0 blocker by the analysis above. They are listed for the owner's decision at the M8 gate.
 - After an upgrade, close the alerts by merging the fix. Do not dismiss them.
+
+## Reconciliation for the standalone readiness program (2026-12-13)
+
+Rechecked against the registries on 2026-12-13 (issue #5, owner revision 2026-12-13). No alert is dismissed and the
+two-week release-age buffer is unchanged. Hosted CI still has no pull-request trigger (workflow_dispatch and tags
+only), so the build-pipeline reachability statements above still hold.
+
+| Alerts | Package | Action / disposition | Residual risk | Upstream | Review trigger |
+|---|---|---|---|---|---|
+| #2, #12, #13 | `cross-spawn` | **Upgraded 7.0.6 → 7.1.2** (published 2026-11-29, past the buffer) through the lockfile; console lint, typecheck and unit tests pass and the shipped static export is byte-identical. Closes issue #1 when merged | none (Windows-only flaw; Next.js also vendors its own copy, used only by build tooling on macOS) | — | — |
+| #14 | `minimatch` 11.0.9 (typescript-estree) | 11.0.10 fits `^11.0.1` but is eligible only on **2026-12-14**; development-only, matches only the repository's own globs | none at runtime; build-time only | 11.0.10 released | 2026-12-14: lockfile update |
+| #1, #3 | `minimatch` 3.1.5 (ESLint), 10.2.6 (ts-morph) | unchanged: no fix in the 3.x/10.x lines; dependents exclude 11.x; development-only | none at runtime | ESLint plugins and ts-morph moving to minimatch ≥ 11 | each console dependency update; 2027-01-05 at the latest |
+| #5, #9 | `opentelemetry-api` 1.37.0 (Semgrep pin set) | Semgrep 1.188.0 (published 2026-12-02) allows the fix; eligible **2026-12-16**; Semgrep 1.189.0 (2026-12-09) later. Not reachable (metrics off, no network, no trace headers parsed) | none identified | Semgrep ≥ 1.188.0 | 2026-12-16: pin update with the scanner regression suite (issue #2) |
+| #4, #6, #7, #8, #10 | `mcp` 1.29.0 (Semgrep pin set) | unchanged: every Semgrep release through 1.189.0 still pins `mcp==1.29.0`; SAFE never runs `semgrep mcp`; sandbox without network | none identified (code path not executed) | a Semgrep release that relaxes the pin | each Semgrep pin update; 2027-01-05 at the latest |
+| #11 | `wcmatch` 8.5.2 (Semgrep pin set) | unchanged: Semgrep 1.189.0 still requires `wcmatch~=8.3`; bounded by the per-file timeout, the job's wall-clock and CPU limits and the sandbox | availability only: one scan of one target can be slowed to the limits (TIMEOUT is never PASS) | a Semgrep release allowing wcmatch ≥ 11.2 | each Semgrep pin update; any path-matching TIMEOUT; 2027-01-05 at the latest |

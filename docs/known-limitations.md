@@ -1,4 +1,4 @@
-# Known limitations and open security concerns (M1–M11, v1.1.0)
+# Known limitations and open security concerns (M1–M11, v1.1.0; standalone readiness program, 1.2.0)
 
 Status as of 2026-12-03. Each item states what is true today; none is hidden behind a capability
 claim. Items marked **[future]** are planned for a later milestone.
@@ -9,9 +9,10 @@ claim. Items marked **[future]** are planned for a later milestone.
    SAST, SBOM, Git-history secrets (M7), macOS/shell/launchd configuration checks). AI review (M4)
    and dynamic testing (M5) are separate sessions. Release decisions are evaluated on demand
    (`safe gate`, M7); the stored outcome field stays `NOT_ASSESSED`. Detection was measured only on SAFE's synthetic fixtures
-   (m3-implementation §3), and no general detection rate is claimed. ASVS and other official
-   requirements stay NOT TESTED (no official mapping); only SAFE-authored controls receive check
-   results, and partial checks never yield PASS. **[future]**
+   (m3-implementation §3), and no general detection rate is claimed. **Since 1.2.0 (R4)** 23 ASVS 5.0.0
+   requirements receive requirement-level results from deterministic scanner evidence (FAIL, or at most PARTIALLY
+   VERIFIED from a clean scan; see the 1.2.0 section); the other ASVS requirements and the other official catalogs
+   stay NOT TESTED. SAFE-authored controls receive check results; partial checks never yield PASS.
 1a. **Scanner containment** depends on macOS Seatbelt (`sandbox-exec`, deprecated by Apple).
    Residual limits per ADR-0020: file metadata is readable, memory is uncapped, and a process that
    clears its environment and detaches can escape the sweep. On other platforms scanners stay
@@ -378,3 +379,31 @@ live-model effectiveness unmeasured; accepted limitation; deferred.
   inference it could only be exercised with the deterministic stub, which demonstrates nothing beyond the existing
   synthetic provider. Deferred with the live-model campaigns: SAFE 1.1.0 does not let a model propose runtime
   tests.
+
+## Standalone readiness program (1.2.0 candidate, 2026-12-13)
+
+SAFE remains **beta** until the owner accepts operational readiness; the supported profile and every exclusion are in
+[standalone-readiness-program.md](standalone-readiness-program.md). Deferred capabilities (R2, R3, R5 and the list
+there) are not implemented and are never reported as passed.
+
+- **ASVS requirement verification (R4) is partial by design.** The method inventory (`safe-asvs-methods` 1.0.0) covers
+  23 of 345 ASVS 5.0.0 requirements. FAIL means a deterministic scanner finding matched the method; it is unconfirmed
+  until triaged, and a false-positive disposition withdraws it. A clean scan gives at most PARTIALLY VERIFIED, only for
+  languages with at least two backing rules (Python and JavaScript/TypeScript for most methods); nothing is ever PASS.
+  Methods match the scanner's validated CWE (claimed CWEs only when no CWE release is pinned) or listed rules; rules
+  that cannot tell a weak hash from a weak cipher can report under both 11.3.2 and 11.4.1. The inventory was reviewed
+  independently (two passes, all findings resolved or disclosed); it is SAFE-authored content, not OWASP guidance. A
+  15.2.1 FAIL does not assess whether the owner's remediation time frame (V15.1.1) is breached.
+- **Dependency databases (R6).** Application dependencies are matched only for PyPI, npm, Go and crates.io, OS
+  packages only for Alpine, Debian and Ubuntu. Other ecosystems' lockfiles make the result partial (or NOT TESTED when
+  they are the only manifests); a database older than 7 days makes it partial. The database is a dated snapshot.
+- **Python-based scanners and interpreter upgrades (R6).** A Homebrew (or other) Python patch upgrade breaks Semgrep and
+  Bandit environments; SAFE now reports them as not verified and `safe tools install semgrep bandit` repairs them
+  (the old environment is quarantined). Until repaired, SAST is a tool error, never clean.
+- **Remediation verification.** Static fingerprints include the line, so a weakness that only moved lines used to look
+  fixed; since 1.2.0 the same rule in the same file makes verification inconclusive. A weakness moved to a different
+  file can still look fixed.
+- **Effectiveness evidence (R7)** comes from purpose-built, independently authored reference applications with a
+  pre-registered plan; results and any NOT MET threshold are in the readiness report. Known-fixture detection is not
+  evidence of general detection effectiveness.
+

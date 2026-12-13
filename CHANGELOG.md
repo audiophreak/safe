@@ -3,6 +3,39 @@
 All notable changes to SAFE are recorded here. The project follows [Semantic Versioning](https://semver.org/).
 Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
+## 1.2.0 — readiness candidate (unpublished; date set at publication)
+
+The standalone readiness program (issue #5, owner revision 2026-12-13). SAFE stays beta until the owner accepts
+operational readiness. Supported profile and exclusions: [docs/standalone-readiness-program.md](docs/standalone-readiness-program.md).
+
+### Added
+
+- **Requirement-level ASVS 5.0.0 verification (R4).** A SAFE-authored, versioned verification-method inventory
+  (`safe-asvs-methods` 1.0.0, 23 requirements) turns deterministic scanner evidence into FAIL or PARTIALLY VERIFIED
+  results (never PASS from a clean scan); every other requirement stays NOT TESTED with a reason. Independently
+  reviewed. New `safe standards methods`.
+- Semgrep scanner runs record scanned files per SAST-supported language.
+
+### Changed
+
+- The package classifier is `Development Status :: 4 - Beta` until the owner accepts operational readiness.
+- Agent rules moved to `AGENTS.md` (`CLAUDE.md` imports it).
+
+### Fixed
+
+- Application-dependency scans against an OSV database older than 7 days (or undated) are partial, never clean.
+- Lockfiles of ecosystems without an offline database (RubyGems, Packagist, SwiftURL) were silently ignored next to
+  supported manifests and aborted the scan without explanation on their own; they now make the result partial or NOT
+  TESTED with the reason.
+- A Python-based scanner whose base interpreter changed after installation (e.g. a Homebrew Python patch upgrade) was
+  still reported as installed and verified while every scan failed; it is now reported, and `safe tools install`
+  quarantines the stale environment and reinstalls it.
+- Remediation verification no longer reports a weakness as fixed when it only moved to another line of the same file.
+
+### Security
+
+- Console build dependency `cross-spawn` upgraded to 7.1.2 (Dependabot alerts 2, 12, 13; development-only).
+
 ## 1.1.0 — 2026-12-07
 
 The framework-completion release (M11). Release notes: [docs/manual/release-notes.md](docs/manual/release-notes.md).

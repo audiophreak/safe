@@ -1,10 +1,17 @@
 # SAFE — Project status and progress ledger
 
-## Current owner direction — 2026-12-10
+## Current owner direction — 2026-12-13
 
-**Current readiness (2026-12-10): advanced beta / controlled framework validation.** The published 1.1.0 release completed its previously accepted scope, but comprehensive operational assessment readiness has not been demonstrated. Real application assessments are on hold until the owner accepts the production-readiness gate in [issue #5](https://github.com/audiophreak/safe/issues/5) and separately authorizes a target and scope.
+**Standalone readiness program** ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision
+2026-12-13, superseding the 2026-12-10 forward-looking scope and its hosted-CI approval restriction): finish standalone
+SAFE within an explicit deterministic supported profile (docs/standalone-readiness-program.md). No Strix or other
+external platform dependency; optional AI capabilities kept, not expanded (Option 4B); R2, R3, R5 deferred; R9
+suspended. SAFE stays **beta** until the owner formally accepts operational readiness; real application assessments
+stay on hold until that acceptance and a separate target and scope authorization. M10 suspended, M12 deferred; M8–M11
+historical acceptances, releases, tags and attestations unchanged.
 
-The owner reopens framework development for a focused operational-readiness program. This supersedes the maintenance-only direction prospectively; M8–M11 historical acceptances remain intact. M10 remains suspended and M12 deferred; no real target assessment or live inference is authorized. Issue #5 tracks readiness requirements; first implementation scope and any hosted CI or release require separate approval.
+*History: 2026-12-10 the owner reopened framework development for an operational-readiness program (advanced beta /
+controlled framework validation; no real-application testing).*
 
 SAFE (Security Assessment Framework for Everyone) is an open-source, locally hosted application
 security assessment platform. This file is the durable, public-safe ledger that lets any session
@@ -15,7 +22,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **Operational-readiness program — R1 scope reconciliation pending** (owner direction 2026-12-10, issue #5). M11 completed its accepted scope, not operational assurance. M10 suspended and M12 deferred; no real application assessments authorized |
+| Current milestone | **Standalone readiness program (issue #5, owner revision 2026-12-13): R1, R4, R6, R7, R8 executed; readiness candidate 1.2.0 awaiting the owner's acceptance** (docs/standalone-readiness-report.md). R2, R3, R5 deferred; R9 suspended. M10 suspended, M12 deferred; no real application assessments |
+| Standalone program state | **Executed 2026-12-13; candidate under owner review** (see the readiness report). Beta classifier until acceptance |
 | M11 state | **Closed** 2026-12-07: results accepted (AC-M11-14 NOT MET, accepted limitation; AC-M11-18 deferred); v1.1.0 published and verified (AC-M11-23; docs/m11-release-readiness.md §7) |
 | M9 state | **Closed** 2026-12-06: v1.0.0 published and verified (AC-M9-01…06; docs/m9-release-readiness.md) |
 | M8 state | **Accepted** 2026-12-06 (M9 assignment), including the Stage E severity result with all documented qualifications (docs/m8-closure-matrix.md) |
@@ -26,7 +34,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M4 state | **Conditionally accepted** 2026-12-02; later closed: AC-M4-01 met for the API adapter (live, Stages C–E; the Claude Code adapter is deferred scope, owner decision 2026-12-06), AC-M4-08 met on Stage A evidence with recorded deviations, D3/D5 decided (included credits; metered spending off) |
 | M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6; AC-M5-06 and AC-M5-17 met 2026-12-04 in the owner-provisioned I3 VM; R-44 mitigated in M6 |
 | M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (met in M7, except UI-02 and the WCAG audit). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
-| Next milestone | R1 readiness gap and scope reconciliation; subsequent implementation increments require explicit scope approval; no operational assessments until R8 and separate target authorization |
+| Next milestone | Owner decision on the 1.2.0 readiness candidate (acceptance or NO-GO); publication and any operational assessment each need separate authorization |
 | Version | **`1.1.0` published 2026-12-07 (tag `v1.1.0` on `a9ec49b`; tagged CI 47751864806 and release 47751864831 success, signed build-provenance and SBOM attestations verified; https://github.com/audiophreak/safe/releases/tag/v1.1.0)**. Previous: `1.0.0` (2026-12-06, tag `v1.0.0` on `1659913`) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -52,6 +60,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | Scope correction / M11 | M10 suspended, M12 deferred (D9); framework completion plan approved with amendments; M11 C1–C6 authorized; no v1.1.0 tag or publication without separate authorization | 2026-12-06 |
 | M11 | C1–C6 results accepted with scope decisions: AC-M11-14 NOT MET accepted as a documented limitation (26/29, one hardened-target finding preserved; no further calibration); AC-M11-18 NOT DELIVERED, deferred; offline/synthetic validation qualifications of the new AI controls accepted; dependency dispositions and remediation schedule retained. RC `a9ec49b012fe` approved for v1.1.0 publication through the established verification procedure. No further milestones, assessments or feature campaigns; M10 suspended, M12 deferred indefinitely | 2026-12-07 |
 | M11 closure | v1.1.0 publication and post-publication verification reported complete by the owner; AC-M11-23 and M11 closed; SAFE moved to maintenance only. Published release and tag are not modified; M10 suspended, M12 deferred indefinitely; no operational assessments | 2026-12-07 |
+| Readiness program (issue #5) | 2026-12-10: framework development reopened for an operational-readiness program (no real-application testing). 2026-12-13: scope revised to standalone completion of the deterministic profile; R2/R3/R5 deferred, R9 suspended; routine commits, pushes, PRs, merges and hosted CI need no prior approval (recorded in AGENTS.md); no paid services, extra AI spending, publication or real-target testing without separate authorization | 2026-12-13 |
 | M6 | Conditionally accepted: AC-M6-07 satisfied (current visual design acceptable for v1.0 development; aesthetic refinements deferred until after v1.0); subject to disclosure remediation and the outstanding AC-M6-01/05/06/08 functionality; R-48 not permanently accepted; all earlier exceptions retained; M7 authorized; GitHub publication of `audiophreak/safe` authorized after disclosure remediation and publication validation | 2026-12-03 |
 
 ## Owner decisions
