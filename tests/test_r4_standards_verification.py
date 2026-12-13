@@ -234,8 +234,9 @@ def _backing(rules: list[tuple[str, set[int], str, int]], m: Any) -> dict[str, s
 
 
 def test_every_method_language_is_backed_by_pinned_rules() -> None:
-    """A clean scan counts as partial evidence only for languages that have at least one rule able to fail the method
-    (at or above the severity floor), and every method rests on at least two rules (review finding R4-1/R4-3)."""
+    """A clean scan counts as partial evidence only for languages with at least two rules able to fail the method (at
+    or above the severity floor; review findings R4-1, R4-3 and N1). Runs wherever the pinned rules are installed
+    (always in the local consolidated validation); the Bandit table must be refreshed when Bandit is upgraded."""
     rules = _rule_inventory()
     if rules is None:
         pytest.skip("pinned Semgrep community rules not installed: NOT validated")
@@ -245,8 +246,8 @@ def test_every_method_language_is_backed_by_pinned_rules() -> None:
             continue
         backing = _backing(rules, m)
         for lang in m.coverage.languages:
-            if not backing.get(lang):
-                problems.append(f"{m.requirement}: no rule for {lang}")
+            if len(backing.get(lang, ())) < 2:
+                problems.append(f"{m.requirement}: fewer than two rules for {lang}")
         if len(set().union(*backing.values()) if backing else set()) < 2:
             problems.append(f"{m.requirement}: fewer than two backing rules")
     assert problems == []

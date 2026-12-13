@@ -100,7 +100,7 @@ class Method(StrictModel):
     coverage: CoverageCriteria
     gap: str = Field(min_length=10, max_length=600)
     #: Wording for FAIL rows when the generic "finding(s) from deterministic scanners" note would overstate.
-    fail_note: str | None = Field(default=None, max_length=300)
+    fail_note: str | None = Field(default=None, max_length=200)
 
 
 class MethodSet(StrictModel):

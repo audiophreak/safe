@@ -11,8 +11,7 @@
 #   catalog; the scanner-claimed CWEs only when the assessment pins no CWE release) or whose rule matches
 #   `include_rules`, that passes `require_rule_match` and does not match `exclude_rules`. Findings the owner
 #   dispositioned as false positive do not count. Scanner findings are unconfirmed; the coverage row says so.
-# * Every (method, language) pair is backed by at least one pinned rule at or above the floor, and every method by at
-#   least two rules (tests/test_r4_standards_verification.py); languages without such rules are not listed.
+# * Every (method, language) pair is backed by at least two pinned rules at or above the floor (tests/test_r4_standards_verification.py); languages without such rules are not listed.
 # * PARTIALLY VERIFIED: no such finding, and a listed coverage adapter ran successfully over files it has rules for
 #   (`languages`). A clean scanner result is never PASS: every method here has `scope: partial` and lists its gap.
 # * NOT TESTED otherwise (no method, scanner did not run, failed, was partial, or had no rules for the languages).
@@ -52,7 +51,7 @@ methods:
         - "^bandit:B10[2]$"
         - "^bandit:B307$"
         - "^semgrep:python\\.(lang|aws-lambda)\\.security\\.(audit\\.)?dangerous-subprocess-use$"
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, objective-c]}
     gap: >-
       Command construction through wrappers and indirect calls is not traced. The generic "dangerous subprocess use"
       rules (which fire on any argument-list call with a non-literal value, including safe ones) are excluded here and
@@ -86,11 +85,6 @@ methods:
       exclude_rules: ["dangerous-globals-use$", "globals-misuse-code-execution$"]
     coverage: {adapters: [semgrep], languages: [python]}
     gap: Only template-construction patterns known to the pinned rules are checked (Python frameworks).
-  - requirement: "1.3.10"
-    title: Externally controlled format strings
-    findings: {adapters: [semgrep], cwe: [134]}
-    coverage: {adapters: [semgrep], languages: [javascript, swift, objective-c]}
-    gap: Only format-string patterns known to the pinned rules are checked.
   - requirement: "1.5.1"
     title: Restrictive XML parser configuration (XXE)
     findings: {adapters: [semgrep, bandit], cwe: [611, 776], include_rules: ["^bandit:B(31[3-9]|320)$"]}
@@ -105,7 +99,7 @@ methods:
       cwe: [502]
       include_rules: ["^bandit:B506$"]
       exclude_rules: ["grpc-nodejs-insecure-connection$"]
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: Type allowlists and integrity protection of serialized data are not verified.
   # ---- V3 Web Frontend Security -----------------------------------------------------------------------------------
   - requirement: "3.3.1"
@@ -121,7 +115,7 @@ methods:
   - requirement: "3.5.1"
     title: Cross-site request forgery protection
     findings: {adapters: [semgrep], cwe: [352]}
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    coverage: {adapters: [semgrep], languages: [python]}
     gap: Only disabled or missing framework protections known to the rules are checked; request origin validation is not tested dynamically.
   # ---- V5 File Handling ---------------------------------------------------------------------------------------------
   - requirement: "5.3.2"
@@ -139,12 +133,12 @@ methods:
       adapters: [semgrep]
       cwe: [287, 345, 347]
       require_rule_match: "(?i)jwt"
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    coverage: {adapters: [semgrep], languages: [python]}
     gap: Only JWT decoding patterns known to the rules are checked; other token formats and libraries are not.
   - requirement: "9.1.2"
     title: Token algorithm allowlist (no "none" algorithm)
     findings: {adapters: [semgrep], include_rules: ["(?i)jwt.*none-alg$"]}
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    coverage: {adapters: [semgrep], languages: [javascript]}
     gap: Only acceptance of the "none" algorithm is detected; algorithm allowlists configured elsewhere are not verified.
   # ---- V11 Cryptography ---------------------------------------------------------------------------------------------
   - requirement: "11.2.3"
@@ -164,7 +158,7 @@ methods:
       include_rules: ["^bandit:B30[45]$"]
       require_rule_match: "(?i)(cipher|ecb|^bandit:B30[45]$)"
       exclude_rules: ["(?i)(jwt|ssl|tls)"]
-    coverage: {adapters: [semgrep, bandit], languages: [python, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: Algorithms selected in configuration or by libraries at run time are not verified; rules that cannot tell a weak hash from a weak cipher may report under both requirements.
   - requirement: "11.4.1"
     title: Approved hash functions
@@ -174,7 +168,7 @@ methods:
       include_rules: ["^bandit:B303$", "^bandit:B324$"]
       require_rule_match: "(?i)(md2|md4|md5|sha1|sha-1|hash|^bandit:B303$|^bandit:B324$)"
       exclude_rules: ["(?i)(jwt|ssl|tls|password)"]
-    coverage: {adapters: [semgrep, bandit], languages: [python, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: Non-security uses of weak hashes are reported too and need triage; hashes chosen in configuration are not verified.
   # ---- V12 Secure Communication -------------------------------------------------------------------------------------
   - requirement: "12.1.1"
@@ -196,7 +190,7 @@ methods:
   - requirement: "12.3.2"
     title: TLS clients validate server certificates
     findings: {adapters: [semgrep, bandit], cwe: [295], exclude_rules: ["httpsconnection-detected$"]}
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: >-
       Validation disabled through configuration, environment variables or custom trust stores is not verified.
       Bandit B507 (SSH host-key verification) is counted as the equivalent peer-verification failure for SSH clients.

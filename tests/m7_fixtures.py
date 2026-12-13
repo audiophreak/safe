@@ -124,6 +124,8 @@ def seed(
 
             if "static_confirmed" in findings:
                 static("static_confirmed", "source_confirmed", "high", f"Debug enabled {HOSTILE}", "app/settings.py", 3)
+            if "static_confirmed_moved" in findings:  # the same weakness, unfixed, on another line (1.2.0)
+                static("static_confirmed", "source_confirmed", "high", f"Debug enabled {HOSTILE}", "app/settings.py", 9)
             if "static_scanner" in findings:
                 static("static_scanner", "scanner_observation", "medium", FORMULA, "app/views.py", 12)
             if "static_critical_suspected" in findings:
