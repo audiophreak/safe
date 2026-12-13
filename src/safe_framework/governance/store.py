@@ -447,24 +447,99 @@ def list_acceptances(conn: sqlite3.Connection, *, target_id: str | None = None) 
 
 
 # ---------------------------------------------------------------------------------------------- remediation
+def _iac_inventory(conn: sqlite3.Connection, assessment_id: str, path: str) -> set[str] | None:
+    """Resource keys of ``path`` recorded by the assessment's IaC scan (None when not recorded)."""
+    row = conn.execute(
+        "SELECT coverage_json FROM scanner_runs WHERE assessment_id=? AND adapter_id='semgrep-iac'"
+        " ORDER BY created_at DESC, id DESC LIMIT 1",
+        (assessment_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    inv = (json.loads(row["coverage_json"] or "{}") or {}).get("iac_resources")
+    if not isinstance(inv, dict):
+        return None
+    return set(inv.get(path) or [])
+
+
 def _same_weakness_elsewhere(conn: sqlite3.Connection, origin_id: str, new_id: str, ref: str) -> list[str]:
-    """Refs in the new assessment for the same file and rule as the origin's static finding (any line)."""
+    """Refs in the new assessment that may be the origin's static finding moved or renamed, so a fix is not shown.
+
+    Code (SAST) findings: the same rule in the same file at any line (a weakness that only moved keeps its rule).
+    Dependency findings: the same package still affected by one of the same advisories, at any version and in any
+    manifest. IaC findings with a resource identity (1.2.0 improvement cycle): the same rule in the same file on the
+    same resource, on a finding without a resource identity, or on another resource when the original resource no
+    longer exists in the new version (it may have been renamed); the same rule on *another, still-existing* resource is
+    a different instance and does not hide the fix.
+    """
     fp = ref.split(":", 1)[1]
     old = conn.execute(
-        "SELECT f.discipline, f.path, o.tool_rule FROM findings f JOIN finding_observations o ON o.finding_id = f.id"
-        " WHERE f.assessment_id=? AND f.fingerprint=?",
+        "SELECT f.discipline, f.path, f.detail_json, o.tool_rule FROM findings f"
+        " JOIN finding_observations o ON o.finding_id = f.id WHERE f.assessment_id=? AND f.fingerprint=?",
         (origin_id, fp),
     ).fetchall()
     if not old:
         return []
     rules = sorted({r["tool_rule"] for r in old})
+    discipline = old[0]["discipline"]
+    detail = json.loads(old[0]["detail_json"] or "{}")
+    if discipline == "sca":
+        package = str(detail.get("package") or "").lower()
+        rows = conn.execute(
+            "SELECT DISTINCT f.fingerprint, f.detail_json FROM findings f JOIN finding_observations o"
+            " ON o.finding_id = f.id WHERE f.assessment_id=? AND f.discipline='sca' AND o.tool_rule IN"
+            " (SELECT value FROM json_each(?)) ORDER BY f.fingerprint",
+            (new_id, json.dumps(rules)),
+        ).fetchall()
+        return [
+            f"static:{r['fingerprint']}"
+            for r in rows
+            if str(json.loads(r["detail_json"] or "{}").get("package") or "").lower() == package
+        ]
     rows = conn.execute(
-        "SELECT DISTINCT f.fingerprint FROM findings f JOIN finding_observations o ON o.finding_id = f.id"
-        " WHERE f.assessment_id=? AND f.discipline=? AND f.path IS ? AND o.tool_rule IN"
+        "SELECT DISTINCT f.fingerprint, f.detail_json FROM findings f JOIN finding_observations o"
+        " ON o.finding_id = f.id WHERE f.assessment_id=? AND f.discipline=? AND f.path IS ? AND o.tool_rule IN"
         " (SELECT value FROM json_each(?)) ORDER BY f.fingerprint",
-        (new_id, old[0]["discipline"], old[0]["path"], json.dumps(rules)),
+        (new_id, discipline, old[0]["path"], json.dumps(rules)),
     ).fetchall()
-    return [f"static:{r['fingerprint']}" for r in rows]
+    resource = detail.get("resource") if discipline == "iac_config" else None
+    if not resource:
+        return [f"static:{r['fingerprint']}" for r in rows]
+    inventory = _iac_inventory(conn, new_id, str(old[0]["path"] or ""))
+    still_exists = inventory is not None and resource in inventory
+    out = []
+    for r in rows:
+        other = json.loads(r["detail_json"] or "{}").get("resource")
+        if not other or other == resource or not still_exists:
+            out.append(f"static:{r['fingerprint']}")
+    return out
+
+
+def _usable_runs(rows: list[sqlite3.Row], path: str | None) -> list[sqlite3.Row]:
+    """Runs whose result can show a fix: succeeded runs, and (1.2.0 improvement cycle) a dependency scan that is
+    partial only because manifests of ecosystems without an offline database were present, when the database was fresh
+    and the finding's own manifest was among the scanned sources. A stale database, errors or a missing manifest never
+    count."""
+    from safe_framework.scanners.adapters import OSV_DB_STALE_DAYS
+
+    out = []
+    for r in rows:
+        if r["outcome"] in ("succeeded_findings", "succeeded_clean"):
+            out.append(r)
+            continue
+        if r["outcome"] != "partial" or r["adapter_id"] != "osv-scanner":
+            continue
+        cov = json.loads(r["coverage_json"] or "{}") or {}
+        age = cov.get("db_age_days")
+        if (
+            cov.get("unmatched_manifests")
+            and isinstance(age, int)
+            and age <= OSV_DB_STALE_DAYS
+            and path is not None
+            and path in (cov.get("sources") or [])
+        ):
+            out.append(r)
+    return out
 
 
 def verify_remediation(
@@ -508,20 +583,32 @@ def verify_remediation(
             old = _finding_index(conn, origin["id"]).get(ref)
             if source == "static" and old is not None:
                 tools = old["tools"]
-                ran = conn.execute(
-                    "SELECT id, adapter_id, tool_id, outcome FROM scanner_runs WHERE assessment_id=? AND"
-                    " (tool_id IN (SELECT value FROM json_each(?)) OR adapter_id IN (SELECT value FROM json_each(?)))"
-                    " AND outcome IN ('succeeded_findings','succeeded_clean')",
-                    (new["id"], json.dumps(tools), json.dumps(tools)),
-                ).fetchall()
+                ran = _usable_runs(
+                    conn.execute(
+                        "SELECT id, adapter_id, tool_id, outcome, coverage_json FROM scanner_runs WHERE assessment_id=?"
+                        " AND (tool_id IN (SELECT value FROM json_each(?)) OR adapter_id IN"
+                        " (SELECT value FROM json_each(?))) AND outcome IN ('succeeded_findings','succeeded_clean',"
+                        "'partial')",
+                        (new["id"], json.dumps(tools), json.dumps(tools)),
+                    ).fetchall(),
+                    old.get("path"),
+                )
                 moved = _same_weakness_elsewhere(conn, origin["id"], new["id"], ref)
-                if ran and moved:
+                if ran and moved and old.get("discipline") == "sca":
+                    # 1.2.0 improvement cycle: an advisory that still affects the package at its new version (or in
+                    # another manifest) is the same weakness, not an open question.
+                    result, basis["reason"] = (
+                        "still_present",
+                        "the same advisory still affects this package on the new version",
+                    )
+                    basis["same_rule_findings"] = moved
+                elif ran and moved:
                     # Static fingerprints include the line, so an unfixed weakness that only moved would otherwise
                     # look fixed (1.2.0 correction): the same rule still fires in the same file, so no fix is shown.
                     result, basis["reason"] = (
                         "inconclusive",
-                        "the same rule still reports this file on the new version (the line changed); a fix is not "
-                        "shown",
+                        "the same rule still reports this file on the new version (the line changed) or on a resource "
+                        "that may be the renamed original; a fix is not shown",
                     )
                     basis["same_rule_findings"] = moved
                 elif ran:
@@ -529,7 +616,7 @@ def verify_remediation(
                     basis["reason"] = (
                         "the same deterministic tool ran successfully on the new version and did not report it"
                     )
-                    basis["passing_runs"] = [dict(r) for r in ran]
+                    basis["passing_runs"] = [{k: r[k] for k in ("id", "adapter_id", "tool_id", "outcome")} for r in ran]
                 else:
                     result, basis["reason"] = (
                         "inconclusive",

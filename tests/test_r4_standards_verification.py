@@ -164,7 +164,7 @@ def _rule_inventory() -> list[tuple[str, set[int], str, int]] | None:
     JavaScript and Bash, SAFE's own rules, and Bandit's tests (CWEs and severities as published by Bandit 1.9.4)."""
     import yaml
 
-    from safe_framework.scanners.adapters import safe_rules_dir
+    from safe_framework.scanners.adapters import NON_SECURITY_CATEGORIES, REPLACED_COMMUNITY_RULES, safe_rules_dir
 
     tools = Path(os.environ.get("SAFE_TEST_TOOLS_DIR", str(Path.home() / "Library/Application Support/SAFE/tools")))
     roots = sorted((tools / "semgrep-rules").glob("*/content")) if (tools / "semgrep-rules").is_dir() else []
@@ -189,7 +189,13 @@ def _rule_inventory() -> list[tuple[str, set[int], str, int]] | None:
             base = ".".join(f.relative_to(roots[-1]).with_suffix("").parts[:-1])
             for r in doc.get("rules") or []:
                 meta = r.get("metadata") or {}
-                out.append((f"semgrep:{base}.{r['id']}", cwes(meta), lang, rank.get(str(r.get("severity")), 0)))
+                rid = f"{base}.{r['id']}"
+                # 1.2.0: SAFE reports security-category community rules only, and replaces two imprecise ones
+                if str(meta.get("category") or "").strip("'\"").lower() in NON_SECURITY_CATEGORIES:
+                    continue
+                if rid in REPLACED_COMMUNITY_RULES:
+                    continue
+                out.append((f"semgrep:{rid}", cwes(meta), lang, rank.get(str(r.get("severity")), 0)))
     safe_lang = {"python": "python", "javascript": "javascript", "typescript": "javascript", "swift": "swift"}
     for f in sorted(safe_rules_dir().glob("*.yaml")):
         for r in yaml.safe_load(f.read_text(encoding="utf-8"))["rules"]:

@@ -76,6 +76,13 @@ five failed thresholds (Option A with refinements). This plan fixes how that cyc
    same run and reported beside it. Both requirements stay: 0 false `fixed_verified` (over all claims) and ≥ 90 % of
    truly fixed claims `fixed_verified`.
 
+## 4a. Harness corrections recorded before the v2 set exists
+
+- **T5 genuinely re-assesses.** SAFE treats an identical assessment request within the same minute as a retry and
+  returns the existing assessment; a fast T5 re-assessment could therefore compare an assessment with itself. Every
+  harness assessment now uses a unique idempotency key (found while developing the cycle, 2026-12-13). This can only
+  make T5 stricter. T5 also records the differing findings and requirement states when it is NOT MET.
+
 ## 5. Reporting
 
 `r7-v2-effectiveness.json` in the validation run; the readiness report shows v1 and v2 side by side for every

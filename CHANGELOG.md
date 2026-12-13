@@ -7,11 +7,26 @@ Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md
 
 The standalone readiness program (issue #5, owner revision 2026-12-13). SAFE stays beta until the owner accepts
 operational readiness. Supported profile and exclusions: [docs/standalone-readiness-program.md](docs/standalone-readiness-program.md).
-Readiness evaluation: NO-GO recommended on the registered criteria (R7: five of eleven effectiveness thresholds
-not met), owner decision pending ([docs/standalone-readiness-report.md](docs/standalone-readiness-report.md)).
+Readiness evaluation: R7 v1 NO-GO (five of eleven effectiveness thresholds not met) accepted by the owner, who
+authorised one bounded improvement cycle; the re-measurement on an independent held-out set (R7 v2) is in
+[docs/standalone-readiness-report.md](docs/standalone-readiness-report.md).
 
 ### Added
 
+- **Improvement cycle after R7 v1 (owner decision 2026-12-13).** SAFE-authored Semgrep rule packs for JavaScript/
+  TypeScript (SQL and NoSQL built from strings, JWT decoding without verification and the `none` algorithm, cookie and
+  session flags, weak hashes, ciphers, ECB and static IVs, disabled TLS verification, request data reaching file paths,
+  outbound URLs, deep merges, `vm` and template compilers, unsafe YAML and unserialisation, insecure randomness,
+  hard-coded JWT secrets, CORS with credentials, low PBKDF2 iterations), Python (lxml and SAX external entities, SSRF and
+  file responses from request data in Flask, Django and FastAPI, cookie and session flags, framework debug switches,
+  open redirects, unfiltered tar extraction) and IaC (Kubernetes root users, containers that may run as root,
+  capabilities, sensitive host paths, credential env values; Terraform internet-open ingress and plaintext listeners;
+  Dockerfile remote scripts, unverified downloads, baked-in credentials, world-writable files, unpinned base images).
+  Developed on SAFE-authored development fixtures (`tests/r7_cycle_dev_fixtures.py`), never on held-out content.
+- ASVS method inventory `safe-asvs-methods` 1.1.0: JavaScript/TypeScript coverage for 1.3.7, 1.5.2, 3.3.1, 3.3.4, 9.1.1,
+  11.3.2, 11.4.1 and 12.3.2 (each backed by at least two rules); Terraform plaintext listeners can fail 12.3.1 and IaC
+  credentials 13.3.1.
+- IaC findings carry a resource identity; IaC scans record the resource inventory per file.
 - **Requirement-level ASVS 5.0.0 verification (R4).** A SAFE-authored, versioned verification-method inventory
   (`safe-asvs-methods` 1.0.0, 23 requirements) turns deterministic scanner evidence into FAIL or PARTIALLY VERIFIED
   results (never PASS from a clean scan); every other requirement stays NOT TESTED with a reason. Independently
@@ -20,6 +35,12 @@ not met), owner decision pending ([docs/standalone-readiness-report.md](docs/sta
 
 ### Changed
 
+- SAFE reports security-category community Semgrep rules only; non-security results are counted per category in the
+  scanner run's `coverage.not_reported`. Two imprecise community rules are replaced by SAFE rules. Bandit import
+  notices are folded into a call-level finding of the same CWE in the same file.
+- IaC finding fingerprints use file, resource and rule instead of the line, so a moved IaC finding keeps its identity.
+  History comparisons between an assessment made before and after this change show IaC findings as resolved and new
+  once.
 - The package classifier is `Development Status :: 4 - Beta` until the owner accepts operational readiness.
 - Agent rules moved to `AGENTS.md` (`CLAUDE.md` imports it).
 
@@ -33,6 +54,10 @@ not met), owner decision pending ([docs/standalone-readiness-report.md](docs/sta
   still reported as installed and verified while every scan failed; it is now reported, and `safe tools install`
   quarantines the stale environment and reinstalls it.
 - Remediation verification no longer reports a weakness as fixed when it only moved to another line of the same file.
+- Remediation verification: a dependency advisory that still affects the package at its new version is `still_present`
+  (was inconclusive); an IaC rule on another, still-existing resource no longer hides a fix; a dependency scan that is
+  partial only because of lockfiles without an offline database counts for the scanned manifests when the database is
+  fresh (R7 v1 finding T7).
 
 ### Security
 

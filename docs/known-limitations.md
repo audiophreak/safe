@@ -386,7 +386,8 @@ SAFE remains **beta** until the owner accepts operational readiness; the support
 [standalone-readiness-program.md](standalone-readiness-program.md). Deferred capabilities (R2, R3, R5 and the list
 there) are not implemented and are never reported as passed.
 
-- **ASVS requirement verification (R4) is partial by design.** The method inventory (`safe-asvs-methods` 1.0.0) covers
+- **ASVS requirement verification (R4) is partial by design.** The method inventory (`safe-asvs-methods` 1.1.0 since the
+  improvement cycle; 1.0.0 before) covers
   23 of 345 ASVS 5.0.0 requirements. FAIL means a deterministic scanner finding matched the method; it is unconfirmed
   until triaged, and a false-positive disposition withdraws it. A clean scan gives at most PARTIALLY VERIFIED, only for
   languages with at least two backing rules (Python and JavaScript/TypeScript for most methods); nothing is ever PASS.
@@ -400,9 +401,24 @@ there) are not implemented and are never reported as passed.
 - **Python-based scanners and interpreter upgrades (R6).** A Homebrew (or other) Python patch upgrade breaks Semgrep and
   Bandit environments; SAFE now reports them as not verified and `safe tools install semgrep bandit` repairs them
   (the old environment is quarantined). Until repaired, SAST is a tool error, never clean.
-- **Remediation verification.** Static fingerprints include the line, so a weakness that only moved lines used to look
-  fixed; since 1.2.0 the same rule in the same file makes verification inconclusive. A weakness moved to a different
-  file can still look fixed.
+- **Remediation verification.** Code (SAST) fingerprints include the line, so a weakness that only moved lines used to
+  look fixed; since 1.2.0 the same rule in the same file makes verification inconclusive. A code weakness moved to a
+  different file can still look fixed. Since the improvement cycle, IaC findings are identified by file, resource and
+  rule (Terraform block, Kubernetes object and container, Compose service, Dockerfile stage) and dependency fixes by
+  package and advisory: the same advisory on the same package at any version, in any manifest, is `still_present`; the
+  same IaC rule on another *existing* resource does not hide a fix, but on a resource that replaced the original (a
+  possible rename) the result stays inconclusive. Resource keys are derived textually and can be wrong for unusual
+  layouts (then line identity applies). A dependency scan that is partial only because of lockfiles without an offline
+  database counts as re-test evidence for the scanned manifests when the database is fresh.
+- **Security-category rules only (improvement cycle).** SAFE reports community Semgrep rules of the `security`
+  category (and rules without a category); best-practice, correctness, performance, maintainability, compatibility and
+  similar results are not reported, and each scanner run counts them in `coverage.not_reported`. Two imprecise community
+  rules (Kubernetes root containers ignoring a pod-level `runAsNonRoot`; the JavaScript bracket-access "object
+  injection" audit rule) are replaced by SAFE rules and counted there too. Bandit import notices (B401–B415) are folded
+  into a call-level Bandit finding of the same CWE in the same file. SAFE's own rule packs (Python, JavaScript/
+  TypeScript, Kubernetes, Terraform, Dockerfile) are pattern and intra-procedural taint heuristics: guards such as
+  allowlist or containment checks are recognised only in common forms, cross-function data flow is not followed, and a
+  missing match never proves absence.
 - **Effectiveness evidence (R7): five of eleven registered thresholds NOT MET** on the frozen, independently authored
   held-out set (one run, 2026-12-13; nothing tuned afterwards). Deterministic recall 33/40 (82.5 %, threshold 90 %);
   SAST 14/20 (70 %, threshold 80 %): missed were SQL injection through a TypeScript template literal, `jwt.decode`
@@ -416,4 +432,8 @@ there) are not implemented and are never reported as passed.
   still report the hardened file. Severity, reproducibility, release decisions, evidence integrity, report privacy and
   honest reporting of untested scope met their thresholds. Known-fixture detection is not evidence of general
   detection effectiveness. Details: [standalone-readiness-report.md](standalone-readiness-report.md) §6.
+  These v1 results are preserved unchanged. The owner accepted the NO-GO recommendation and authorised one bounded
+  improvement cycle (2026-12-13); its independent re-measurement on a new held-out set (R7 v2, pre-registered in
+  [r7-v2-effectiveness-validation-plan.md](r7-v2-effectiveness-validation-plan.md), same thresholds) is reported in
+  the readiness report.
 

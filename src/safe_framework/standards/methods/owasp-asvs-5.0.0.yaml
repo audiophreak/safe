@@ -16,7 +16,7 @@
 #   (`languages`). A clean scanner result is never PASS: every method here has `scope: partial` and lists its gap.
 # * NOT TESTED otherwise (no method, scanner did not run, failed, was partial, or had no rules for the languages).
 method_set_id: safe-asvs-methods
-version: 1.0.0
+version: 1.1.0
 catalog_id: owasp-asvs
 catalog_version: 5.0.0
 title: SAFE deterministic verification methods for OWASP ASVS 5.0.0
@@ -83,8 +83,8 @@ methods:
       adapters: [semgrep]
       cwe: [96, 1336]
       exclude_rules: ["dangerous-globals-use$", "globals-misuse-code-execution$"]
-    coverage: {adapters: [semgrep], languages: [python]}
-    gap: Only template-construction patterns known to the pinned rules are checked (Python frameworks).
+    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    gap: Only template-construction patterns known to the pinned and SAFE rules are checked.
   - requirement: "1.5.1"
     title: Restrictive XML parser configuration (XXE)
     findings: {adapters: [semgrep, bandit], cwe: [611, 776], include_rules: ["^bandit:B(31[3-9]|320)$"]}
@@ -99,18 +99,18 @@ methods:
       cwe: [502]
       include_rules: ["^bandit:B506$"]
       exclude_rules: ["grpc-nodejs-insecure-connection$"]
-    coverage: {adapters: [semgrep, bandit], languages: [python]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
     gap: Type allowlists and integrity protection of serialized data are not verified.
   # ---- V3 Web Frontend Security -----------------------------------------------------------------------------------
   - requirement: "3.3.1"
     title: Cookies set with the Secure attribute
     findings: {adapters: [semgrep], cwe: [614]}
-    coverage: {adapters: [semgrep], languages: [python]}
+    coverage: {adapters: [semgrep], languages: [python, javascript]}
     gap: Cookies set by infrastructure, middleware defaults or configuration, and cookie name prefixes, are not verified.
   - requirement: "3.3.4"
     title: Script-inaccessible cookies set with HttpOnly
     findings: {adapters: [semgrep], cwe: [1004]}
-    coverage: {adapters: [semgrep], languages: [python]}
+    coverage: {adapters: [semgrep], languages: [python, javascript]}
     gap: Cookies set outside the analysed code, and which cookies scripts need, are not verified.
   - requirement: "3.5.1"
     title: Cross-site request forgery protection
@@ -133,11 +133,11 @@ methods:
       adapters: [semgrep]
       cwe: [287, 345, 347]
       require_rule_match: "(?i)jwt"
-    coverage: {adapters: [semgrep], languages: [python]}
+    coverage: {adapters: [semgrep], languages: [python, javascript]}
     gap: Only JWT decoding patterns known to the rules are checked; other token formats and libraries are not.
   - requirement: "9.1.2"
     title: Token algorithm allowlist (no "none" algorithm)
-    findings: {adapters: [semgrep], include_rules: ["(?i)jwt.*none-alg$"]}
+    findings: {adapters: [semgrep], include_rules: ["(?i)jwt.*none-alg$", "(?i)jwt-none-algorithm$"]}
     coverage: {adapters: [semgrep], languages: [javascript]}
     gap: Only acceptance of the "none" algorithm is detected; algorithm allowlists configured elsewhere are not verified.
   # ---- V11 Cryptography ---------------------------------------------------------------------------------------------
@@ -158,7 +158,7 @@ methods:
       include_rules: ["^bandit:B30[45]$"]
       require_rule_match: "(?i)(cipher|ecb|^bandit:B30[45]$)"
       exclude_rules: ["(?i)(jwt|ssl|tls)"]
-    coverage: {adapters: [semgrep, bandit], languages: [python]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
     gap: Algorithms selected in configuration or by libraries at run time are not verified; rules that cannot tell a weak hash from a weak cipher may report under both requirements.
   - requirement: "11.4.1"
     title: Approved hash functions
@@ -168,7 +168,7 @@ methods:
       include_rules: ["^bandit:B303$", "^bandit:B324$"]
       require_rule_match: "(?i)(md2|md4|md5|sha1|sha-1|hash|^bandit:B303$|^bandit:B324$)"
       exclude_rules: ["(?i)(jwt|ssl|tls|password)"]
-    coverage: {adapters: [semgrep, bandit], languages: [python]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
     gap: Non-security uses of weak hashes are reported too and need triage; hashes chosen in configuration are not verified.
   # ---- V12 Secure Communication -------------------------------------------------------------------------------------
   - requirement: "12.1.1"
@@ -182,15 +182,16 @@ methods:
     gap: Server and proxy TLS configuration outside the analysed code is not verified; no TLS endpoint is probed.
   - requirement: "12.3.1"
     title: Encrypted transport for inbound and outbound connections
-    findings: {adapters: [semgrep, bandit], cwe: [319], include_rules: ["grpc-nodejs-insecure-connection$"]}
+    findings: {adapters: [semgrep, bandit, semgrep-iac], cwe: [319], include_rules: ["grpc-nodejs-insecure-connection$"]}
     coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: >-
       Connections configured outside the analysed code (databases, brokers, monitoring) are not verified; rules for
-      plain-HTTP URLs also fire on local and test addresses and need triage.
+      plain-HTTP URLs also fire on local and test addresses and need triage. Plaintext load-balancer listeners in
+      Terraform are reported (FAIL only); a clean IaC scan is not counted as coverage.
   - requirement: "12.3.2"
     title: TLS clients validate server certificates
     findings: {adapters: [semgrep, bandit], cwe: [295], exclude_rules: ["httpsconnection-detected$"]}
-    coverage: {adapters: [semgrep, bandit], languages: [python]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
     gap: >-
       Validation disabled through configuration, environment variables or custom trust stores is not verified.
       Bandit B507 (SSH host-key verification) is counted as the equivalent peer-verification failure for SSH clients.
@@ -198,7 +199,7 @@ methods:
   - requirement: "13.3.1"
     title: Backend secrets kept out of source code (secrets management)
     findings:
-      adapters: [gitleaks, gitleaks-history, semgrep, bandit]
+      adapters: [gitleaks, gitleaks-history, semgrep, bandit, semgrep-iac]
       cwe: [259, 321, 798]
       include_rules: ["hardcoded-(jwt|passport)-secret$", "jwt-python-hardcoded-secret$"]
     coverage: {adapters: [gitleaks]}

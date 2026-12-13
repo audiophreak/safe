@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -72,8 +73,16 @@ def _repo(root: Path, fx: Any) -> Path:
 
 
 def _assess(engine: Engine, name: str, cats: tuple[str, ...]) -> str:
+    # A unique idempotency key makes every call a new assessment: SAFE deduplicates identical requests within a
+    # minute, which would let a fast T5 re-assessment reuse the first one and pass trivially (corrected before v2).
     row, _ = controller.create_assessment(
-        engine, name, "standard", static=True, simulate=False, catalogs=[CatalogSelection(c) for c in cats]
+        engine,
+        name,
+        "standard",
+        static=True,
+        simulate=False,
+        catalogs=[CatalogSelection(c) for c in cats],
+        idempotency_key=f"r7-{uuid.uuid4().hex}",
     )
     aid = str(row["id"])
     controller.start_assessment(engine, aid)
@@ -394,11 +403,19 @@ def run_r7(
         return sorted((f["path"] or "", f["start_line"] or 0, f["title"], f["severity"]) for f in doc["findings"])
 
     repro: dict[str, bool] = {}
+    repro_diff: dict[str, Any] = {}
     for fx in fixtures:
         if fx.hardened:
             continue
         again = _doc(engine, _assess(engine, fx.name, cats))
         repro[fx.name] = norm(again[0]) == norm(docs[fx.name][0]) and again[1] == docs[fx.name][1]
+        if not repro[fx.name]:
+            first, second = set(norm(docs[fx.name][0])), set(norm(again[0]))
+            repro_diff[fx.name] = {
+                "only_first": [list(x) for x in sorted(first - second)][:10],
+                "only_second": [list(x) for x in sorted(second - first)][:10],
+                "states": sorted(k for k in docs[fx.name][1] if docs[fx.name][1][k] != again[1].get(k))[:20],
+            }
 
     # ---- T6 standards verification and T11 honest reporting
     pairs: list[dict[str, Any]] = []
@@ -613,7 +630,11 @@ def run_r7(
             "exact": f"{exact}/{len(tps)}",
             "result": _met(bool(tps) and within / len(tps) >= 0.90),
         },
-        "T5_reproducibility": {"fixtures": repro, "result": _met(bool(repro) and all(repro.values()))},
+        "T5_reproducibility": {
+            "fixtures": repro,
+            "differences": repro_diff,
+            "result": _met(bool(repro) and all(repro.values())),
+        },
         "T6_standards": {
             "agreement": f"{agree}/{len(counted)}",
             "excluded_post_freeze": sum(p["excluded"] for p in pairs),

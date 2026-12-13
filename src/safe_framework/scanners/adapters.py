@@ -23,7 +23,9 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from safe_framework.fsutil import read_contained
 from safe_framework.scanners.execution import Job, JobRequest, Limits
+from safe_framework.scanners.iac_resource import resource_inventory, resource_key
 from safe_framework.scanners.toolchain import InstalledTool
 
 MAX_REPORT_BYTES = 128 * 1024 * 1024
@@ -864,11 +866,22 @@ class SemgrepAdapter(ScannerAdapterM3):
         checks: list[CheckRecord] = []
         sev = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
         fired: set[str] = set()
+        not_reported: dict[str, int] = {}
         for r in results:
             extra = r.get("extra") or {}
             meta = extra.get("metadata") or {}
             safe_rule = meta.get("safe_rule")
             rule = str(safe_rule or normalize_rule_id(str(r.get("check_id", "unknown"))))
+            if not safe_rule:
+                category = str(meta.get("category") or "").strip().strip("'\"").lower()
+                if category in NON_SECURITY_CATEGORIES:
+                    # 1.2.0 improvement cycle: SAFE reports security-category rules only; best-practice, correctness,
+                    # performance and similar results are counted in the run's coverage, never silently dropped.
+                    not_reported[f"category:{category}"] = not_reported.get(f"category:{category}", 0) + 1
+                    continue
+                if rule in REPLACED_COMMUNITY_RULES:
+                    not_reported[f"replaced:{rule}"] = not_reported.get(f"replaced:{rule}", 0) + 1
+                    continue
             path = _rel(str(r.get("path", "")), facts.snapshot)
             line = int((r.get("start") or {}).get("line") or 0) or None
             findings.append(
@@ -915,8 +928,31 @@ class SemgrepAdapter(ScannerAdapterM3):
             "languages_scanned": sast_languages(str(p) for p in scanned),
             "errors": [str(e.get("message", ""))[:200].replace(str(facts.snapshot), "<snapshot>") for e in errors[:20]],
             "skipped": len((data.get("paths") or {}).get("skipped") or []),
+            "not_reported": dict(sorted(not_reported.items())),
         }
         return ScanResult(outcome, reason, findings, checks, cov, raw_files={"report.json": report})
+
+
+#: Community rule categories SAFE does not report (1.2.0 improvement cycle, R7 v1 finding T3): they describe
+#: maintainability, performance, operational best practice or correctness, not security weaknesses. Results of these
+#: rules are counted per category in the scanner run's ``coverage.not_reported``. Rules without a category are kept.
+NON_SECURITY_CATEGORIES = frozenset(
+    {"best-practice", "correctness", "maintainability", "performance", "compatibility", "caching", "portability"}
+)
+
+#: Pinned community rules replaced by more precise SAFE rules (1.2.0 improvement cycle; R7 v1 false positives). Their
+#: results are counted in ``coverage.not_reported``; the replacement covers the same weakness class:
+#: * the Kubernetes root-container rule ignores a pod-level ``runAsNonRoot: true`` that containers inherit
+#:   (replaced by safe.kubernetes.container-may-run-as-root and safe.kubernetes.run-as-root-user);
+#: * the bracket-notation "object injection" audit rule fires on every computed property read, such as
+#:   ``process.env[name]`` or an array index (replaced by safe.javascript.prototype-pollution-assignment, which follows
+#:   request data into a computed property write or a deep merge).
+REPLACED_COMMUNITY_RULES = frozenset(
+    {
+        "yaml.kubernetes.security.run-as-non-root",
+        "javascript.lang.security.audit.detect-bracket-object-injection",
+    }
+)
 
 
 #: Languages for which SAFE runs SAST rules (Semgrep community rules for Python, JavaScript/TypeScript and Bash; SAFE
@@ -1023,6 +1059,7 @@ class BanditAdapter(ScannerAdapterM3):
             )
             for r in results
         ]
+        findings, folded = fold_import_notices(findings)
         errors = data.get("errors") or []
         outcome = Outcome.PARTIAL if errors else (Outcome.SUCCEEDED_FINDINGS if findings else Outcome.SUCCEEDED_CLEAN)
         return ScanResult(
@@ -1030,9 +1067,43 @@ class BanditAdapter(ScannerAdapterM3):
             f"{len(findings)} issue(s)" + (f"; {len(errors)} file error(s)" if errors else ""),
             findings,
             [],
-            {"errors": len(errors)},
+            {"errors": len(errors), "import_notices_folded": folded},
             raw_files={"report.json": report},
         )
+
+
+#: Bandit's import-blacklist tests (B401–B415) report that a module is imported, not that it is misused.
+_BANDIT_IMPORT_NOTICE = re.compile(r"^B4(0[1-9]|1[0-5])$")
+
+
+def fold_import_notices(findings: list[RawFinding]) -> tuple[list[RawFinding], int]:
+    """Native deduplication (1.2.0 improvement cycle, R7 v1 finding T3): an import notice in a file where Bandit also
+    reports a call-level weakness of the same CWE adds nothing; it is folded into that finding (recorded in its
+    ``detail.import_notices``) instead of standing as a separate finding. An import notice without such a call-level
+    finding is kept unchanged."""
+    calls = [f for f in findings if not _BANDIT_IMPORT_NOTICE.match(f.rule)]
+    notes: dict[int, list[str]] = {}
+    kept: list[RawFinding] = []
+    for f in findings:
+        if _BANDIT_IMPORT_NOTICE.match(f.rule):
+            target = next(
+                (i for i, c in enumerate(calls) if c.path == f.path and set(c.cwe_claimed) & set(f.cwe_claimed)),
+                None,
+            )
+            if target is not None:
+                notes.setdefault(target, []).append(f"{f.rule} at line {f.start_line}")
+                continue
+        kept.append(f)
+    if not notes:
+        return kept, 0
+    index = {id(c): i for i, c in enumerate(calls)}
+    out = [
+        dataclasses.replace(f, detail={**dict(f.detail), "import_notices": notes[index[id(f)]]})
+        if id(f) in index and index[id(f)] in notes
+        else f
+        for f in kept
+    ]
+    return out, sum(len(v) for v in notes.values())
 
 
 # ------------------------------------------------------------------------------------ SAFE native
@@ -1340,16 +1411,34 @@ class SemgrepIacAdapter(SemgrepAdapter):
 
     def interpret(self, job: Job, res: dict[str, Any], facts: TargetFacts) -> ScanResult:
         base = super().interpret(job, res, facts)
-        findings = [
-            dataclasses.replace(
-                f,
-                tool="semgrep-iac",
-                discipline="iac_config",
-                detail={**dict(f.detail), "category": _iac_category(f.path or "")},
-            )
-            for f in base.findings
-        ]
-        return dataclasses.replace(base, findings=findings, checks=[])
+        texts: dict[str, str | None] = {}
+
+        def text(path: str) -> str | None:
+            if path not in texts:
+                try:
+                    texts[path] = read_contained(
+                        facts.snapshot, path, max_bytes=2_000_000, require_single_link=False
+                    ).decode("utf-8", "replace")
+                except (OSError, ValueError):
+                    texts[path] = None
+            return texts[path]
+
+        findings = []
+        for f in base.findings:
+            detail = {**dict(f.detail), "category": _iac_category(f.path or "")}
+            body = text(f.path) if f.path else None
+            key = resource_key(f.path or "", body, f.start_line) if body is not None else None
+            if key:
+                detail["resource"] = key  # 1.2.0: line-independent identity (fingerprint, remediation verification)
+            findings.append(dataclasses.replace(f, tool="semgrep-iac", discipline="iac_config", detail=detail))
+        inventory: dict[str, list[str]] = {}
+        for rel in sorted(p for p in facts.files if IAC_NAMES.search(p))[:500]:
+            body = text(rel)
+            keys = resource_inventory(rel, body) if body is not None else []
+            if keys:
+                inventory[rel] = keys
+        coverage = {**dict(base.coverage), "iac_resources": inventory}
+        return dataclasses.replace(base, findings=findings, checks=[], coverage=coverage)
 
 
 def _iac_category(path: str) -> str:
