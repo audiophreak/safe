@@ -6,9 +6,13 @@
 # deterministic profile does not perform. Mapping a finding to a requirement is never verification on its own.
 #
 # Rules applied by safe_framework.standards.methods (they cannot be configured away):
-# * FAIL: at least one current finding from a listed adapter, at or above `severity_floor`, whose scanner-claimed CWE
-#   is listed (or whose rule matches `include_rules`), and whose rule does not match `exclude_rules`. Findings the
-#   owner dispositioned as false positive do not count. Scanner findings are unconfirmed; the coverage row says so.
+# * FAIL: at least one current finding from a listed adapter, at or above `severity_floor` (judged on the current
+#   observation; `any_finding` methods have no floor), whose CWE is listed (CWEs validated against the pinned CWE
+#   catalog; the scanner-claimed CWEs only when the assessment pins no CWE release) or whose rule matches
+#   `include_rules`, that passes `require_rule_match` and does not match `exclude_rules`. Findings the owner
+#   dispositioned as false positive do not count. Scanner findings are unconfirmed; the coverage row says so.
+# * Every (method, language) pair is backed by at least one pinned rule at or above the floor, and every method by at
+#   least two rules (tests/test_r4_standards_verification.py); languages without such rules are not listed.
 # * PARTIALLY VERIFIED: no such finding, and a listed coverage adapter ran successfully over files it has rules for
 #   (`languages`). A clean scanner result is never PASS: every method here has `scope: partial` and lists its gap.
 # * NOT TESTED otherwise (no method, scanner did not run, failed, was partial, or had no rules for the languages).
@@ -22,18 +26,23 @@ methods:
   # ---- V1 Encoding and Sanitization -----------------------------------------------------------------------------
   - requirement: "1.2.1"
     title: Context-aware output encoding (cross-site scripting)
-    findings: {adapters: [semgrep, bandit], cwe: [79, 80, 116], include_rules: ["^bandit:B70[124]$"]}
+    findings:
+      adapters: [semgrep, bandit]
+      cwe: [79, 80, 116]
+      include_rules: ["^bandit:B70[124]$", "raw-html-format$"]
     coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
     gap: >-
       Only code patterns known to the pinned SAST rules are checked; template, framework and client-side encoding
-      outside those patterns, and every rendering context, need review or dynamic testing.
+      outside those patterns, and every rendering context, need review or dynamic testing. DOM-sink rules also bear
+      on V3.2.2 (safe rendering functions), which has no separate method.
   - requirement: "1.2.4"
     title: Parameterized database queries (SQL and NoSQL injection)
     findings: {adapters: [semgrep, bandit], cwe: [89, 564, 943]}
     coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
     gap: >-
       Query construction in frameworks, stored procedures and data access layers the rules do not model is not
-      checked; data flow is not proven end to end.
+      checked; data flow is not proven end to end. Audit rules (raw SQL, formatted queries) also fire on
+      parameterized raw SQL and need triage.
   - requirement: "1.2.5"
     title: OS command injection
     findings:
@@ -43,56 +52,71 @@ methods:
         - "^bandit:B10[2]$"
         - "^bandit:B307$"
         - "^semgrep:python\\.(lang|aws-lambda)\\.security\\.(audit\\.)?dangerous-subprocess-use$"
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, bash, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
     gap: >-
-      Command construction through wrappers and indirect calls is not traced; argument-list calls with untrusted
-      values are reported only by informational rules that do not count here.
+      Command construction through wrappers and indirect calls is not traced. The generic "dangerous subprocess use"
+      rules (which fire on any argument-list call with a non-literal value, including safe ones) are excluded here and
+      remain ordinary findings; argument-list calls with untrusted values are therefore not checked.
   - requirement: "1.3.2"
     title: No dynamic code execution (eval and similar)
     findings:
       adapters: [semgrep, bandit]
       cwe: [94, 95]
-      include_rules: ["^bandit:B10[2]$", "^bandit:B307$"]
-      exclude_rules: ["^bandit:B201$", "^bandit:B70[124]$"]
+      include_rules: ["^bandit:B10[2]$", "^bandit:B307$", "dangerous-globals-use$", "globals-misuse-code-execution$"]
+      exclude_rules: ["^bandit:B201$", "^bandit:B70[124]$", "exposed-chrome-devtools$"]
     coverage: {adapters: [semgrep, bandit], languages: [python, javascript, bash]}
     gap: >-
       Whether unavoidable dynamic execution sanitizes its input is not verified; expression languages and
       reflection outside the rules are not checked.
   - requirement: "1.3.6"
     title: Server-side request forgery
-    findings: {adapters: [semgrep], cwe: [918]}
+    findings:
+      adapters: [semgrep]
+      cwe: [918]
+      exclude_rules: ["\\.(puppeteer|playwright|chrome-remote-interface)\\.", "puppeteer-injection$", "raw-html-format$"]
     coverage: {adapters: [semgrep], languages: [python, javascript]}
-    gap: Destination allowlists and network-level controls are not verified; only request patterns in the rules.
+    gap: >-
+      Destination allowlists and network-level controls are not verified; only request patterns in the rules.
+      Headless-browser injection rules tagged CWE-918 are excluded (they are code or HTML injection).
   - requirement: "1.3.7"
     title: Server-side template injection
-    findings: {adapters: [semgrep], cwe: [96, 1336]}
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
-    gap: Only template-construction patterns known to the pinned rules are checked.
+    findings:
+      adapters: [semgrep]
+      cwe: [96, 1336]
+      exclude_rules: ["dangerous-globals-use$", "globals-misuse-code-execution$"]
+    coverage: {adapters: [semgrep], languages: [python]}
+    gap: Only template-construction patterns known to the pinned rules are checked (Python frameworks).
   - requirement: "1.3.10"
     title: Externally controlled format strings
     findings: {adapters: [semgrep], cwe: [134]}
-    coverage: {adapters: [semgrep], languages: [python, javascript, swift, objective-c]}
+    coverage: {adapters: [semgrep], languages: [javascript, swift, objective-c]}
     gap: Only format-string patterns known to the pinned rules are checked.
   - requirement: "1.5.1"
     title: Restrictive XML parser configuration (XXE)
     findings: {adapters: [semgrep, bandit], cwe: [611, 776], include_rules: ["^bandit:B(31[3-9]|320)$"]}
     coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
-    gap: Parser configuration set outside the analysed code (libraries, runtime defaults) is not verified.
+    gap: >-
+      Parser configuration set outside the analysed code (libraries, runtime defaults) is not verified. The Python
+      XML-parser rules also fire where the standard library no longer resolves external entities; triage them.
   - requirement: "1.5.2"
     title: Safe deserialization of untrusted data
-    findings: {adapters: [semgrep, bandit], cwe: [502], include_rules: ["^bandit:B506$"]}
+    findings:
+      adapters: [semgrep, bandit]
+      cwe: [502]
+      include_rules: ["^bandit:B506$"]
+      exclude_rules: ["grpc-nodejs-insecure-connection$"]
     coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
     gap: Type allowlists and integrity protection of serialized data are not verified.
   # ---- V3 Web Frontend Security -----------------------------------------------------------------------------------
   - requirement: "3.3.1"
     title: Cookies set with the Secure attribute
     findings: {adapters: [semgrep], cwe: [614]}
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    coverage: {adapters: [semgrep], languages: [python]}
     gap: Cookies set by infrastructure, middleware defaults or configuration, and cookie name prefixes, are not verified.
   - requirement: "3.3.4"
     title: Script-inaccessible cookies set with HttpOnly
     findings: {adapters: [semgrep], cwe: [1004]}
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    coverage: {adapters: [semgrep], languages: [python]}
     gap: Cookies set outside the analysed code, and which cookies scripts need, are not verified.
   - requirement: "3.5.1"
     title: Cross-site request forgery protection
@@ -102,15 +126,26 @@ methods:
   # ---- V5 File Handling ---------------------------------------------------------------------------------------------
   - requirement: "5.3.2"
     title: File paths built from trusted data (path traversal)
-    findings: {adapters: [semgrep, bandit], cwe: [22, 23, 36, 73], exclude_rules: ["^bandit:B310$"]}
+    findings:
+      adapters: [semgrep, bandit]
+      cwe: [22, 23, 36, 73]
+      exclude_rules: ["^bandit:B310$", "unguarded-recursive-delete$"]
     coverage: {adapters: [semgrep], languages: [python, javascript]}
     gap: Path validation in helpers and storage layers outside the rules is not traced.
   # ---- V9 Self-contained Tokens -----------------------------------------------------------------------------------
-  - requirement: "9.1.2"
-    title: Token algorithm allowlist and signature verification
-    findings: {adapters: [semgrep], cwe: [327, 347], include_rules: ["(?i)jwt"], require_rule_match: "(?i)jwt"}
+  - requirement: "9.1.1"
+    title: Self-contained tokens validated by signature or MAC
+    findings:
+      adapters: [semgrep]
+      cwe: [287, 345, 347]
+      require_rule_match: "(?i)jwt"
     coverage: {adapters: [semgrep], languages: [python, javascript]}
-    gap: Algorithm allowlists configured outside the analysed code, and non-JWT token formats, are not verified.
+    gap: Only JWT decoding patterns known to the rules are checked; other token formats and libraries are not.
+  - requirement: "9.1.2"
+    title: Token algorithm allowlist (no "none" algorithm)
+    findings: {adapters: [semgrep], include_rules: ["(?i)jwt.*none-alg$"]}
+    coverage: {adapters: [semgrep], languages: [python, javascript]}
+    gap: Only acceptance of the "none" algorithm is detected; algorithm allowlists configured elsewhere are not verified.
   # ---- V11 Cryptography ---------------------------------------------------------------------------------------------
   - requirement: "11.2.3"
     title: At least 128-bit security for cryptographic keys
@@ -119,7 +154,7 @@ methods:
       cwe: [326]
       include_rules: ["^bandit:B505$"]
       require_rule_match: "(?i)(key-size|^bandit:B505$)"
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: Key sizes chosen in configuration, key stores or external services are not verified.
   - requirement: "11.3.2"
     title: Approved ciphers and modes
@@ -129,7 +164,7 @@ methods:
       include_rules: ["^bandit:B30[45]$"]
       require_rule_match: "(?i)(cipher|ecb|^bandit:B30[45]$)"
       exclude_rules: ["(?i)(jwt|ssl|tls)"]
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, swift, objective-c]}
     gap: Algorithms selected in configuration or by libraries at run time are not verified; rules that cannot tell a weak hash from a weak cipher may report under both requirements.
   - requirement: "11.4.1"
     title: Approved hash functions
@@ -139,18 +174,8 @@ methods:
       include_rules: ["^bandit:B303$", "^bandit:B324$"]
       require_rule_match: "(?i)(md2|md4|md5|sha1|sha-1|hash|^bandit:B303$|^bandit:B324$)"
       exclude_rules: ["(?i)(jwt|ssl|tls|password)"]
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
+    coverage: {adapters: [semgrep, bandit], languages: [python, swift, objective-c]}
     gap: Non-security uses of weak hashes are reported too and need triage; hashes chosen in configuration are not verified.
-  - requirement: "11.4.2"
-    title: Computationally intensive password hashing
-    findings: {adapters: [semgrep], cwe: [759, 760, 916], include_rules: ["(?i)md5-used-as-password"]}
-    coverage: {adapters: [semgrep], languages: [python, javascript]}
-    gap: KDF parameters and password storage outside the analysed code are not verified.
-  - requirement: "11.5.1"
-    title: Cryptographically secure random numbers for unguessable values
-    findings: {adapters: [semgrep, bandit], cwe: [330, 335, 338]}
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
-    gap: Entropy (128 bits) and the security purpose of each random value are not verified; low-severity heuristics do not count.
   # ---- V12 Secure Communication -------------------------------------------------------------------------------------
   - requirement: "12.1.1"
     title: Only recommended TLS protocol versions
@@ -159,29 +184,29 @@ methods:
       cwe: [326, 327, 757]
       include_rules: ["^bandit:B50[234]$"]
       require_rule_match: "(?i)((ssl|tls).*(version|protocol|v1|v2|v3)|^bandit:B50[234]$)"
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: Server and proxy TLS configuration outside the analysed code is not verified; no TLS endpoint is probed.
-  - requirement: "12.1.2"
-    title: Only recommended TLS cipher suites
-    findings: {adapters: [semgrep], include_rules: ["(?i)no-set-ciphers"]}
-    coverage: {adapters: [semgrep], languages: [python]}
-    gap: Cipher suites configured in servers, proxies or libraries outside the analysed code are not verified.
   - requirement: "12.3.1"
     title: Encrypted transport for inbound and outbound connections
-    findings: {adapters: [semgrep, bandit], cwe: [319]}
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
-    gap: Connections configured outside the analysed code (databases, brokers, monitoring) are not verified.
+    findings: {adapters: [semgrep, bandit], cwe: [319], include_rules: ["grpc-nodejs-insecure-connection$"]}
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
+    gap: >-
+      Connections configured outside the analysed code (databases, brokers, monitoring) are not verified; rules for
+      plain-HTTP URLs also fire on local and test addresses and need triage.
   - requirement: "12.3.2"
     title: TLS clients validate server certificates
-    findings: {adapters: [semgrep, bandit], cwe: [295]}
+    findings: {adapters: [semgrep, bandit], cwe: [295], exclude_rules: ["httpsconnection-detected$"]}
     coverage: {adapters: [semgrep, bandit], languages: [python, javascript, swift, objective-c]}
-    gap: Validation disabled through configuration, environment variables or custom trust stores is not verified.
+    gap: >-
+      Validation disabled through configuration, environment variables or custom trust stores is not verified.
+      Bandit B507 (SSH host-key verification) is counted as the equivalent peer-verification failure for SSH clients.
   # ---- V13 Configuration ------------------------------------------------------------------------------------------
   - requirement: "13.3.1"
     title: Backend secrets kept out of source code (secrets management)
     findings:
       adapters: [gitleaks, gitleaks-history, semgrep, bandit]
       cwe: [259, 321, 798]
+      include_rules: ["hardcoded-(jwt|passport)-secret$", "jwt-python-hardcoded-secret$"]
     coverage: {adapters: [gitleaks]}
     gap: >-
       Only secret formats known to the pinned detectors are found; whether a secrets-management solution is used
@@ -193,20 +218,17 @@ methods:
       cwe: [215, 489]
       include_rules: ["^bandit:B201$", "(?i)debug"]
       require_rule_match: "(?i)(debug|^bandit:B201$)"
-    coverage: {adapters: [semgrep, bandit], languages: [python, javascript]}
+      exclude_rules: ["\\.best-practice\\."]
+    coverage: {adapters: [semgrep, bandit], languages: [python]}
     gap: Debug settings in deployment configuration and environment variables are not verified.
   # ---- V15 Secure Coding and Architecture ---------------------------------------------------------------------------
   - requirement: "15.2.1"
     title: No components with known vulnerabilities beyond remediation time frames
+    fail_note: known-vulnerable component(s) present; whether the documented remediation time frame (V15.1.1) is breached is not assessed by SAFE
     findings: {adapters: [osv-scanner, osv-os], any_finding: true}
-    coverage: {adapters: [osv-scanner, osv-os]}
+    coverage: {adapters: [osv-scanner, osv-os], require_packages: true}
     gap: >-
       SAFE reports known-vulnerable components from a dated offline database (stale databases never count) for the
-      ecosystems it supports; whether a component breaches the documented remediation time frame (V15.1.1) is the
-      owner's decision, recorded through dispositions or risk acceptance.
-  - requirement: "15.3.6"
-    title: JavaScript prototype pollution
-    findings: {adapters: [semgrep], cwe: [1321]}
-    coverage: {adapters: [semgrep], languages: [javascript]}
-    gap: Only object-merge and assignment patterns known to the pinned rules are checked.
-  # ---- V16 Security Logging and Error Handling ----------------------------------------------------------------------
+      ecosystems it has databases for (PyPI, npm, Go, crates.io; Alpine, Debian, Ubuntu packages); other ecosystems
+      are reported as not matched. Whether a component breaches the documented remediation time frame (V15.1.1) is
+      the owner's decision; only a false-positive disposition withdraws a finding here, a risk acceptance does not.

@@ -80,6 +80,8 @@ class CoverageCriteria(StrictModel):
     adapters: tuple[str, ...] = Field(min_length=1)
     #: SAST languages whose analysis makes a clean run count (empty: the adapter is language-independent).
     languages: tuple[str, ...] = ()
+    #: The run must report at least one parsed package (dependency scanners): a clean scan of nothing is no evidence.
+    require_packages: bool = False
 
     @field_validator("languages")
     @classmethod
@@ -97,6 +99,8 @@ class Method(StrictModel):
     findings: FindingCriteria
     coverage: CoverageCriteria
     gap: str = Field(min_length=10, max_length=600)
+    #: Wording for FAIL rows when the generic "finding(s) from deterministic scanners" note would overstate.
+    fail_note: str | None = Field(default=None, max_length=300)
 
 
 class MethodSet(StrictModel):
@@ -179,13 +183,28 @@ class _Finding:
 
 
 def _matches(c: FindingCriteria, f: _Finding, floor: str) -> bool:
-    if f.adapter not in c.adapters or SEVERITY_RANK.get(f.severity, 0) < SEVERITY_RANK[floor]:
+    if f.adapter not in c.adapters:
+        return False
+    if not c.any_finding and SEVERITY_RANK.get(f.severity, 0) < SEVERITY_RANK[floor]:
         return False
     if any(re.search(p, f.rule) for p in c.exclude_rules):
         return False
     if c.require_rule_match is not None and not re.search(c.require_rule_match, f.rule):
         return False
     return c.any_finding or bool(set(c.cwe) & f.cwes) or any(re.search(p, f.rule) for p in c.include_rules)
+
+
+_SEMGREP_SEVERITY = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
+_BANDIT_SEVERITY = {"HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+
+
+def _observation_severity(adapter: str, raw: dict[str, Any], fallback: str) -> str:
+    """Severity of this observation (a finding's stored severity is the maximum over all its observations)."""
+    if adapter in ("semgrep", "semgrep-iac"):
+        return _SEMGREP_SEVERITY.get(str(raw.get("severity")), fallback)
+    if adapter == "bandit":
+        return _BANDIT_SEVERITY.get(str(raw.get("issue_severity")), fallback)
+    return fallback
 
 
 def _run_languages(adapter: str, coverage: dict[str, Any]) -> set[str] | None:
@@ -222,8 +241,8 @@ def method_results_for(
         disposition[r["finding_ref"]] = r["disposition"]
     findings: list[_Finding] = []
     for r in conn.execute(
-        "SELECT f.id, f.fingerprint, f.kind, f.severity, f.cwe_json, f.cwe_claimed_json, o.tool_rule,"
-        " o.evidence_id, o.scanner_run_id, s.adapter_id FROM findings f"
+        "SELECT f.id, f.fingerprint, f.kind, f.severity, f.cwe_json, f.cwe_claimed_json, f.cwe_status, o.tool_rule,"
+        " o.raw_json, o.evidence_id, o.scanner_run_id, s.adapter_id FROM findings f"
         " JOIN finding_observations o ON o.finding_id = f.id JOIN scanner_runs s ON s.id = o.scanner_run_id"
         " WHERE f.assessment_id=? ORDER BY f.id, o.tool_rule",
         (assessment_id,),
@@ -233,14 +252,21 @@ def method_results_for(
         ref = f"static:{r['fingerprint']}"
         if disposition.get(ref) == "false_positive":
             continue
-        validated = _cwes(json.loads(r["cwe_json"] or "[]"))
-        cwes = validated or _cwes(json.loads(r["cwe_claimed_json"] or "[]"))
+        cwes = _cwes(json.loads(r["cwe_json"] or "[]"))
+        if not cwes and str(r["cwe_status"] or "").startswith("unvalidated"):
+            # No CWE release pinned by the assessment: the scanner's claimed CWEs are all there is. CWEs the pinned
+            # catalog refused never count.
+            cwes = _cwes(json.loads(r["cwe_claimed_json"] or "[]"))
+        try:
+            raw = json.loads(r["raw_json"] or "{}")
+        except ValueError:
+            raw = {}
         findings.append(
             _Finding(
                 r["id"],
                 ref,
                 r["kind"],
-                r["severity"],
+                _observation_severity(r["adapter_id"], raw if isinstance(raw, dict) else {}, r["severity"]),
                 frozenset(cwes),
                 str(r["tool_rule"]),
                 r["adapter_id"],
@@ -260,7 +286,7 @@ def method_results_for(
                     evidence.update(json.loads(run["evidence_ids_json"]))
             rules = sorted({f.rule for f in hits})
             unconfirmed = sum(1 for f in hits if f.kind != "source_confirmed")
-            note = (
+            note = (m.fail_note + ": " if m.fail_note else "") + (
                 f"{len(ids)} finding(s) from deterministic scanners ({', '.join(rules[:4])}"
                 f"{', …' if len(rules) > 4 else ''}); "
                 + (f"{unconfirmed} unconfirmed scanner observation(s): triage pending" if unconfirmed else "confirmed")
@@ -289,10 +315,14 @@ def method_results_for(
             if run["outcome"] not in SUCCEEDED:
                 problems.append(f"{adapter}: {run['outcome']}")
                 continue
+            cov = json.loads(run["coverage_json"] or "{}")
+            if m.coverage.require_packages and not (isinstance(cov.get("packages"), int) and cov["packages"] > 0):
+                problems.append(f"{adapter}: no packages parsed")
+                continue
             if not m.coverage.languages:
                 covered.append((adapter, None))
                 continue
-            langs = _run_languages(adapter, json.loads(run["coverage_json"] or "{}"))
+            langs = _run_languages(adapter, cov)
             if langs is None:
                 problems.append(f"{adapter}: language coverage not recorded (scan predates SAFE 1.2.0)")
                 continue

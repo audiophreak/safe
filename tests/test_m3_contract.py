@@ -690,3 +690,26 @@ def test_static_runs_only_permitted_capabilities_at_p1() -> None:
         for e in plan
         if e.capability in (Capability.DAST_ACTIVE, Capability.EXPLOIT_VALIDATION, Capability.FUZZING)
     )
+
+
+def test_dependency_ecosystems_without_offline_database_are_never_clean(tmp_path: Path) -> None:
+    """R6: manifests of ecosystems SAFE has no offline database for are reported, never silently treated as clean."""
+    from safe_framework.scanners.adapters import OSV_APP_ECOSYSTEMS, unmatched_manifests
+    from safe_framework.scanners.toolchain import load_manifest
+
+    assert set(OSV_APP_ECOSYSTEMS) == set(load_manifest().data_item("osv-db").ecosystems)
+    adapter = next(a for a in ADAPTERS if a.adapter_id == "osv-scanner")
+    ruby_only = TargetFacts("source_repository", Path("/nonexistent"), ("Gemfile.lock", "app.rb"))
+    support = adapter.supports(ruby_only)
+    assert not support.supported and "RubyGems (Gemfile.lock)" in support.reason and "NOT TESTED" in support.reason
+    mixed = TargetFacts("source_repository", Path("/nonexistent"), ("go.mod", "web/Gemfile.lock", "composer.lock"))
+    assert adapter.supports(mixed).supported
+    assert unmatched_manifests(mixed.files) == ["Packagist (composer.lock)", "RubyGems (web/Gemfile.lock)"]
+    job = _job(tmp_path)
+    name, clean = ADAPTER_REPORTS["osv-scanner"]
+    (job.out_dir / name).write_text(clean)
+    res = adapter.interpret(job, OK_RES, mixed)
+    assert res.outcome is Outcome.PARTIAL and "not matched (no offline database)" in res.reason
+    (job.out_dir / "stderr").write_text("could not load db for RubyGems ecosystem: no offline version\n")
+    aborted = adapter.interpret(job, {**OK_RES, "exit_code": 127}, mixed)
+    assert aborted.outcome is Outcome.TOOL_ERROR and "no offline vulnerability database" in aborted.reason

@@ -43,6 +43,36 @@ SCA_MANIFESTS = (
     "Gemfile.lock",
     "composer.lock",
 )
+#: Ecosystem of each dependency manifest OSV-Scanner reads, and the ecosystems SAFE's offline application database
+#: covers (scanners/tools.yaml, data item osv-db). Manifests of other ecosystems are never reported as clean.
+MANIFEST_ECOSYSTEM = {
+    "requirements.txt": "PyPI",
+    "poetry.lock": "PyPI",
+    "Pipfile.lock": "PyPI",
+    "uv.lock": "PyPI",
+    "pdm.lock": "PyPI",
+    "package-lock.json": "npm",
+    "yarn.lock": "npm",
+    "pnpm-lock.yaml": "npm",
+    "go.mod": "Go",
+    "Cargo.lock": "crates.io",
+    "Package.resolved": "SwiftURL",
+    "Gemfile.lock": "RubyGems",
+    "composer.lock": "Packagist",
+}
+OSV_APP_ECOSYSTEMS = ("PyPI", "npm", "Go", "crates.io")
+
+
+def unmatched_manifests(files: Iterable[str]) -> list[str]:
+    """Manifests whose ecosystem has no offline database, as ``Ecosystem (path)``, sorted."""
+    out = set()
+    for f in files:
+        eco = MANIFEST_ECOSYSTEM.get(os.path.basename(f))
+        if eco is not None and eco not in OSV_APP_ECOSYSTEMS:
+            out.add(f"{eco} ({f})")
+    return sorted(out)
+
+
 SHELLCHECK_QUOTING = {2086, 2046, 2068, 2048, 2206, 2207, 2016}
 
 
@@ -416,6 +446,15 @@ class OsvAdapter(ScannerAdapterM3):
             return Support(False, "OSV-Scanner image scanning needs a container runtime; the SBOM path covers images")
         if not facts.any_name(SCA_MANIFESTS):
             return Support(False, "no supported dependency manifest or lockfile found")
+        matched = [f for f in facts.files if MANIFEST_ECOSYSTEM.get(os.path.basename(f)) in OSV_APP_ECOSYSTEMS]
+        if not matched:
+            # 1.2.0 (R6): only ecosystems without an offline database: NOT TESTED, never a clean result.
+            return Support(
+                False,
+                "no offline vulnerability database for "
+                + ", ".join(unmatched_manifests(facts.files))[:400]
+                + "; dependencies NOT TESTED",
+            )
         return Support(True, "dependency manifests present")
 
     def prepare_scratch(self, job_dir: Path, facts: TargetFacts, inputs: ScanInputs) -> None:
@@ -466,8 +505,26 @@ class OsvAdapter(ScannerAdapterM3):
         against it is ``partial``, never a clean or complete result.
         """
         base = self._report(job, res, facts)
+        unmatched = unmatched_manifests(facts.files)
+        stderr_file = job.out_dir / "stderr"
+        stderr = stderr_file.read_text("utf-8", "replace")[-4000:] if stderr_file.is_file() else ""
+        if base.outcome is Outcome.TOOL_ERROR and "could not load db for" in stderr:
+            return dataclasses.replace(
+                base,
+                reason="scan aborted: no offline vulnerability database for "
+                + (", ".join(unmatched) or "an ecosystem in the snapshot")[:300]
+                + "; dependencies NOT TESTED",
+            )
         if base.outcome not in (Outcome.SUCCEEDED_CLEAN, Outcome.SUCCEEDED_FINDINGS):
             return base
+        if unmatched:
+            # Manifests of ecosystems without an offline database were not matched: never a complete result (R6).
+            base = dataclasses.replace(
+                base,
+                outcome=Outcome.PARTIAL,
+                reason=f"{base.reason}; not matched (no offline database): {', '.join(unmatched)}"[:500],
+                coverage={**dict(base.coverage), "unmatched_manifests": unmatched},
+            )
         meta_file = job.scratch / "osvdb-meta.json"
         acquired = json.loads(meta_file.read_text()).get("db_acquired_at") if meta_file.is_file() else None
         age = db_age_days(acquired)
