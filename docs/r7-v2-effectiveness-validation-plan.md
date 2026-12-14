@@ -88,3 +88,18 @@ five failed thresholds (Option A with refinements). This plan fixes how that cyc
 `r7-v2-effectiveness.json` in the validation run; the readiness report shows v1 and v2 side by side for every
 threshold, strict and adjudicated precision, both T7 values, the implementation-freeze commit, the corpus freeze and
 review record, and every exclusion. Known-fixture detection is not evidence of general detection effectiveness.
+
+## 6. Freeze record (written after the freeze, before the run)
+
+- **Implementation freeze:** commit `02f59bb566e273ba0a0b26a964dcebf0c9b358fd` (2026-12-13), preceded by the full
+  suite on the frozen implementation: 1292 passed, 6 skipped, 0 failed. No v2 content was in the repository or
+  exposed to SAFE before this commit.
+- **Corpus freeze:** `tests/heldout_r7_v2.py`, `FROZEN = "2026-12-13"`, SHA-256
+  `f943e79f254f9be7ba589ce2ef6959725bd3733513aacd39476d0da4aa556167`; 3 applications, 53 ground-truth items
+  (A 17, B 17, C 19; SAST 26, secrets 7, dependency 6, IaC 10, logic 4). Copied byte for byte from the sealed copy.
+- **Review record:** `tests/heldout_r7_v2_review/` — the reviewer's report (`review.md`: one blocking and six minor
+  defects, corrected by the author and then confirmed), the author's response (`author-response.md`), the dependency
+  vetting output against the pinned database snapshot `20261213T170742Z-c68dff` (`vetting.json`) and the author's
+  structural check script (`check_heldout.py`).
+- Both are excluded from ruff (`pyproject.toml`) so that they stay byte-identical to the recorded hashes; nothing in
+  them was reformatted or edited.
