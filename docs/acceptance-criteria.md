@@ -235,7 +235,9 @@ The program's criteria AC-S01…S10 are defined in [standalone-readiness-program
 §6, and R7's registered thresholds T1–T11 in [r7-effectiveness-validation-plan.md](r7-effectiveness-validation-plan.md).
 Results are recorded in [standalone-readiness-report.md](standalone-readiness-report.md): AC-S04 (R7) **NOT MET** — v1 (preserved): T1, T2,
 T3, T6, T7 not met; v2 after the owner-authorised improvement cycle: T1 and T7 not met, the other nine met — the other
-criteria met; formal result **NO-GO** on the registered criteria, acceptance of the v2 shortfalls as documented
-limitations recommended, owner decision pending. R2, R3 and R5 are deferred;
-R9 stays suspended until the owner accepts readiness and separately authorizes a target and scope.
+criteria met; formal result **NO-GO** on the registered criteria (preserved). **Owner decision 2026-12-14 (option A):
+the v2 shortfalls (T1, T7) accepted as documented limitations and operational readiness of SAFE 1.2.0 at `b122637`
+accepted within the approved standalone profile, as explicit owner risk acceptance** (readiness report §14; tracking
+issues #8 and #9). R2, R3 and R5 are deferred; R9 (a first operational assessment) still needs a separate target and
+scope authorization.
 

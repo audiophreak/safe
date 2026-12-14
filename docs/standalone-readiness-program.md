@@ -66,8 +66,8 @@ correlation; automated remediation; PDF reports; enterprise multi-user functiona
 | R5 Governed model-directed assessment | Formally deferred (AC-M11-18 stays NOT DELIVERED) | Deferred |
 | R6 Toolchain coverage and provenance | Pinned, hash-verified tools and data; application-database freshness; unmatched ecosystems; stale-interpreter detection and repair; clear unsupported results | Completed |
 | R7 Independent effectiveness validation | Pre-registered plan, isolated author, frozen held-out set, single run | v2 after the owner-authorised improvement cycle: **9 of 11 met; T1 and T7 NOT MET** (report §6.2). v1 executed once; **6 of 11 thresholds met, T1, T2, T3, T6, T7 NOT MET** (results preserved; report §6) |
-| R8 Formal readiness evaluation | Candidate, consolidated validation, hosted CI, release rehearsal, GO/NO-GO | Completed twice. Candidate `b122637` (after the improvement cycle): formal result **NO-GO** on the registered criteria (R7 v2 T1, T7); acceptance of the two shortfalls as documented limitations recommended; owner decision pending (report §1, §13). Candidate `5743ea2`: NO-GO, accepted by the owner 2026-12-13 |
-| R9 First operational assessment | Not executed | Suspended until owner readiness acceptance and a separate target authorization |
+| R8 Formal readiness evaluation | Candidate, consolidated validation, hosted CI, release rehearsal, GO/NO-GO | Completed twice. Candidate `b122637` (after the improvement cycle): formal result **NO-GO** on the registered criteria (R7 v2 T1, T7); **owner decision 2026-12-14: option A, the two shortfalls accepted as documented limitations and operational readiness of 1.2.0 at `b122637` accepted (explicit risk acceptance; report §14)**. Candidate `5743ea2`: NO-GO, accepted by the owner 2026-12-13 |
+| R9 First operational assessment | Not executed | Readiness accepted 2026-12-14; still suspended until a separate target and scope authorization |
 
 ## 4. Classification of requirements (requirements-traceability.md families)
 
@@ -91,7 +91,7 @@ disposition.
 | TOOL-01…05, DEP-01/02 | CV | RPM/unknown distributions, Windows images, registry images: unsupported (reported, never clean) |
 | EVD-01…09, GATE-01…03 | CV | |
 | RES-01…03 | CV | memory-pressure pausing optional (DF) |
-| VAL-01…03 | CV with qualifications (M8); **RR for R7** | R7 v2: T1 (overall recall 87.8 %) and T7 (89.2 %, no false fixed) NOT MET; v1: T1, T2, T3, T6, T7 NOT MET (preserved); owner disposition required (report §12) |
+| VAL-01…03 | CV with qualifications (M8); **RR for R7** | R7 v2: T1 (overall recall 87.8 %) and T7 (89.2 %, no false fixed) NOT MET; v1: T1, T2, T3, T6, T7 NOT MET (preserved); **accepted by the owner 2026-12-14 as documented limitations** (report §14; issues #8, #9) |
 
 No requirement of the supported profile is left unimplemented. Its independent effectiveness validation (R7) did not
 meet five of eleven registered thresholds on the first set and two of eleven on the second, after the improvement
@@ -112,7 +112,9 @@ cycle; that result is a residual risk requiring the owner's disposition, not a p
 | Issue #2 Semgrep ≥ 1.188.0 (alerts 5, 9) | BX + RR | fix eligible 2026-12-16 under the release-age buffer; not reachable |
 | Issue #3 minimatch (alerts 1, 3, 14) and mcp (alerts 4, 6, 7, 8, 10) | BX + RR | minimatch 11.0.10 eligible 2026-12-14 (alert 14); 3.x/10.x and mcp have no fix inside dependents' ranges; development-only or not reachable |
 | Issue #4 wcmatch (alert 11) | RR | bounded availability risk; Semgrep still pins `wcmatch~=8.3` |
-| Issue #5 | R1–R8 completed; R9 suspended | closes on the owner's readiness decision |
+| Issue #5 | R1–R8 completed; readiness accepted 2026-12-14 | **closed** with the owner's decision (option A) |
+| Issue #8 (clean osv-scanner results list no packages) | RR, maintenance | owner-accepted T7 shortfall; correction on development fixtures only |
+| Issue #9 (R7 v2 detection gaps, path-traversal false positive) | RR, maintenance | owner-accepted T1 shortfall; rules on development fixtures only |
 
 Dispositions with reachability, mitigations, residual risk, upstream and review triggers are in
 [dependency-alert-triage.md](dependency-alert-triage.md).

@@ -382,7 +382,10 @@ live-model effectiveness unmeasured; accepted limitation; deferred.
 
 ## Standalone readiness program (1.2.0 candidate, 2026-12-13)
 
-SAFE remains **beta** until the owner accepts operational readiness; the supported profile and every exclusion are in
+**Owner decision 2026-12-14:** operational readiness of SAFE 1.2.0 at `b122637` accepted within the approved standalone
+profile (option A); the R7 v2 shortfalls below (T1, T7) are **accepted as documented limitations** (explicit owner risk
+acceptance; tracked in issues #8 and #9). The measured results and the formal NO-GO on the registered criteria are
+preserved. Before that decision SAFE was beta; the supported profile and every exclusion are in
 [standalone-readiness-program.md](standalone-readiness-program.md). Deferred capabilities (R2, R3, R5 and the list
 there) are not implemented and are never reported as passed.
 
@@ -449,7 +452,8 @@ there) are not implemented and are never reported as passed.
   without a vulnerable package are absent from its report. Consequences (both conservative): remediation of a fixed
   dependency in a repository that also holds an unsupported-ecosystem lockfile ends *inconclusive* (11 of the 14 R7 v2
   T7 shortfalls), and ASVS 15.2.1 is NOT TESTED rather than PARTIALLY VERIFIED on a clean manifest. Found on the
-  held-out set and therefore not corrected in this candidate.
+  held-out set and therefore not corrected in this candidate. Tracked in issue #8.
 - **`safe.python.path-traversal-file-response`** does not recognise allowlist membership checks as guards (one false
-  positive in SAFE's own console code, self-assessment of the candidate).
+  positive in SAFE's own console code, self-assessment of the candidate). Tracked with the R7 v2 detection gaps in
+  issue #9.
 

@@ -1,8 +1,10 @@
 # SAFE 1.2.0 — standalone operational readiness report (R8, after the R7 improvement cycle)
 
-*Status: **readiness candidate awaiting the owner's acceptance decision**. SAFE stays **beta** until then and is not
-designated production-ready. No real application was assessed (R9 suspended). This report is upload-safe: it
-contains no secrets, credentials, personal data, private paths or assessment evidence.*
+*Status: **operational readiness accepted by the owner on 2026-12-14** (option A in §13; explicit owner risk
+acceptance of the R7 v2 T1 and T7 shortfalls, §14). The formal NO-GO on the registered criteria and every measured
+result below stay recorded unchanged. No real application was assessed; real application assessments still need a
+separate target and scope authorization (R9). This report is upload-safe: it contains no secrets, credentials,
+personal data, private paths or assessment evidence.*
 
 ## 1. Executive summary and recommendation
 
@@ -40,15 +42,18 @@ Why acceptance is defensible now (analysis, no result reclassified; §6):
 - Precision, standards verification, hardened-twin behaviour, severity, reproducibility, gate correctness, integrity,
   privacy and honest reporting all met their thresholds on an independent set.
 
-What stays true either way: SAFE stays **beta**; nothing is tagged or published; no real application was assessed
-(R9 suspended); publication and any real-target assessment each need your separate authorization.
+**Owner decision (2026-12-14): option A.** The owner accepted the R7 v2 shortfalls (T1, T7) as documented limitations
+and accepted operational readiness of SAFE 1.2.0 at candidate `b122637` within the approved standalone assessment
+profile, as explicit owner risk acceptance (§14), and authorized publication of v1.2.0. The formal NO-GO on the
+registered criteria is preserved; no result or threshold was changed. Real application assessments still need a
+separate target and scope authorization (R9).
 
 ## 2. Candidate
 
 | Item | Value |
 |---|---|
-| Version | **1.2.0** (database schema 9, unchanged from 1.1.0; classifier `Development Status :: 4 - Beta`) |
-| Candidate commit | **`b122637`** (`b12263760d388299f3a9fef68fef1006609726c5`) on branch `readiness/r7-improvement-cycle`, [pull request #7](https://github.com/audiophreak/safe/pull/7). Product code is the implementation freeze `02f59bb`; after it came only the frozen v2 corpus and review record (`797b0ba`) and a disclosure-checker fix in `tools/` and `tests/` (`b122637`, §7). Later commits may change only records |
+| Version | **1.2.0** (database schema 9, unchanged from 1.1.0; classifier `Development Status :: 4 - Beta` in the validated artifacts, which are not rebuilt after acceptance) |
+| Candidate commit | **`b122637`** (`b12263760d388299f3a9fef68fef1006609726c5`) on branch `readiness/r7-improvement-cycle`, merged to `main` by [pull request #7](https://github.com/audiophreak/safe/pull/7) (merge `220b883`, tree identical to the branch). Product code is the implementation freeze `02f59bb`; after it came only the frozen v2 corpus and review record (`797b0ba`) and a disclosure-checker fix in `tools/` and `tests/` (`b122637`, §7). Later commits may change only records |
 | Wheel (local release dry run on `b122637`) | `safe_assessment_framework-1.2.0-py3-none-any.whl`, sha256 `887b1ec5e0e0aa4fe7199f6536fd6c47eafe449015b546e642fa0912a1553444` |
 | Previous candidate | `5743ea2` (v1 evaluation, NO-GO accepted 2026-12-13; merged to `main` via [pull request #6](https://github.com/audiophreak/safe/pull/6)); its results are preserved below |
 | Scope authority | [issue #5, owner revision 2026-12-13](https://github.com/audiophreak/safe/issues/5#issuecomment-7676346064); [standalone-readiness-program.md](standalone-readiness-program.md); owner decision of 2026-12-13 (Option A with refinements) |
@@ -367,7 +372,7 @@ The complete list is [known-limitations.md](known-limitations.md) (section "1.2.
 
 ## 13. Owner actions and acceptance instructions
 
-Your decision on readiness. The formal result on the registered criteria is NO-GO (§1). Options:
+**Decided 2026-12-14: option A** (§14). The options as presented to the owner, preserved:
 
 - **(A) Recommended: accept the two R7 v2 shortfalls as documented limitations and accept operational readiness of
   SAFE 1.2.0 at `b122637`**, with the residual risks in §12. Reasons: the critical safety property of T7 (no false
@@ -387,3 +392,28 @@ Whatever you choose:
 To accept (A), state: "Accept the R7 v2 shortfalls (T1, T7) as documented limitations and accept operational readiness
 of SAFE 1.2.0 at `b122637`". Publication would then follow the established procedure (tag on the candidate commit,
 tagged CI, draft release with attestation verification, then publication), only after your separate authorization.
+
+## 14. Owner decision and risk acceptance (2026-12-14)
+
+The owner chose **option A**: "I accept the R7 v2 shortfalls (T1 and T7) as documented limitations and accept
+operational readiness of SAFE 1.2.0 at candidate commit b122637, within the approved standalone assessment profile."
+
+Recorded as **explicit owner risk acceptance** of the residual risks in §12:
+
+| Accepted | Measured (preserved) | Tracking |
+|---|---|---|
+| T1 deterministic recall below 90 % | 43/49 (87.8 %); every category ≥ 80 % | [issue #9](https://github.com/audiophreak/safe/issues/9) (detection gaps, path-traversal false positive) |
+| T7 verification rate below 90 % | 116/130 (89.2 %); 0 false `fixed_verified` | [issue #8](https://github.com/audiophreak/safe/issues/8) (clean osv-scanner results list no packages) |
+| Dependency alerts (§9) | 11 open alerts with dispositions | [issues #2](https://github.com/audiophreak/safe/issues/2), [#3](https://github.com/audiophreak/safe/issues/3), [#4](https://github.com/audiophreak/safe/issues/4) (unchanged) |
+
+Preserved unchanged: the R7 v1 results (five thresholds NOT MET) and the v1 NO-GO, the R7 v2 results, all thresholds,
+the formal NO-GO on the registered criteria, and the earlier accepted limitations (AC-M11-14, AC-M11-18, M11 offline AI
+evidence). The validated artifacts keep the `Beta` package classifier; they are published as validated, not rebuilt.
+
+Scope of the acceptance: the approved standalone deterministic profile (§3) only. Not authorized by it: real
+application assessments (R9 needs a separate target and scope authorization), further feature development and further
+effectiveness evaluations. SAFE moves to maintenance after publication. [Issue #5](https://github.com/audiophreak/safe/issues/5)
+is closed with this decision.
+
+Publication of v1.2.0 was authorized in the same decision and follows the established procedure (§13); its record is
+in §15 once complete.

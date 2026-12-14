@@ -1,6 +1,14 @@
 # SAFE — Project status and progress ledger
 
-## Current owner direction — 2026-12-13
+## Current owner direction — 2026-12-14
+
+**Readiness accepted; maintenance.** The owner accepted operational readiness of SAFE 1.2.0 at `b122637` within the
+approved standalone profile (option A, explicit risk acceptance of the R7 v2 T1 and T7 shortfalls;
+docs/standalone-readiness-report.md §14) and authorized publication of v1.2.0. After publication SAFE is maintenance
+only: no feature development, no further effectiveness evaluation, no real application assessment (R9 needs a separate
+target and scope authorization). M10 suspended, M12 deferred indefinitely.
+
+*Previous direction (2026-12-13):*
 
 **Standalone readiness program** ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision
 2026-12-13, superseding the 2026-12-10 forward-looking scope and its hosted-CI approval restriction): finish standalone
@@ -22,8 +30,8 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 
 | Item | Value |
 |---|---|
-| Current milestone | **Standalone readiness program (issue #5, owner revision 2026-12-13): R1, R4, R6, R7, R8 executed; first evaluation (`5743ea2`) NO-GO accepted; one bounded improvement cycle executed; re-evaluation of candidate 1.2.0 (`b122637`): formal NO-GO on the registered criteria (R7 v2: T1 87.8 %, T7 89.2 % NOT MET; the other nine met), acceptance of the two shortfalls as documented limitations recommended, owner decision pending** (docs/standalone-readiness-report.md). R2, R3, R5 deferred; R9 suspended. M10 suspended, M12 deferred; no real application assessments |
-| Standalone program state | **Improvement cycle executed; owner decision pending (2026-12-14 UTC)**: implementation frozen at `02f59bb`; R7 v2 measured once (9 of 11 met); candidate `b122637` validated locally, clean-home install PASS, hosted CI and release rehearsal on `b122637` (report §7.1); options A (accept the two shortfalls, recommended), B (decline), C (further cycle). Beta classifier until acceptance |
+| Current milestone | **Standalone readiness program (issue #5): operational readiness of SAFE 1.2.0 at `b122637` accepted by the owner 2026-12-14** (option A; explicit owner risk acceptance of the R7 v2 T1 and T7 shortfalls; formal NO-GO on the registered criteria preserved; docs/standalone-readiness-report.md §14). Publication of v1.2.0 authorized; afterwards maintenance only. R2, R3, R5 deferred; R9 needs a separate target and scope authorization. M10 suspended, M12 deferred; no real application assessments |
+| Standalone program state | **Readiness accepted 2026-12-14 (option A)**: R7 v1 and v2 results preserved; issue #5 closed; maintenance issues [#8](https://github.com/audiophreak/safe/issues/8) (clean osv-scanner results list no packages) and [#9](https://github.com/audiophreak/safe/issues/9) (detection gaps); dependency issues #2–#4 unchanged. v1.2.0 publication of `b122637` authorized (report §15) |
 | M11 state | **Closed** 2026-12-07: results accepted (AC-M11-14 NOT MET, accepted limitation; AC-M11-18 deferred); v1.1.0 published and verified (AC-M11-23; docs/m11-release-readiness.md §7) |
 | M9 state | **Closed** 2026-12-06: v1.0.0 published and verified (AC-M9-01…06; docs/m9-release-readiness.md) |
 | M8 state | **Accepted** 2026-12-06 (M9 assignment), including the Stage E severity result with all documented qualifications (docs/m8-closure-matrix.md) |
@@ -34,7 +42,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M4 state | **Conditionally accepted** 2026-12-02; later closed: AC-M4-01 met for the API adapter (live, Stages C–E; the Claude Code adapter is deferred scope, owner decision 2026-12-06), AC-M4-08 met on Stage A evidence with recorded deviations, D3/D5 decided (included credits; metered spending off) |
 | M5 state | **Conditionally accepted** 2026-12-02 (M6 assignment). AC-M5-02 and AC-M5-20 closed in M6; AC-M5-06 and AC-M5-17 met 2026-12-04 in the owner-provisioned I3 VM; R-44 mitigated in M6 |
 | M6 state | **Conditionally accepted** 2026-12-03, subject to disclosure remediation (done, see M7 ledger) and the outstanding functional requirements AC-M6-01/05/06/08 (met in M7, except UI-02 and the WCAG audit). AC-M6-07 visual acceptance satisfied (owner). R-48 not permanently accepted |
-| Next milestone | Owner decision on the NO-GO recommendation for 1.2.0 (A, B or C in the readiness report §13); publication and any operational assessment each need separate authorization |
+| Next milestone | None. Maintenance only after v1.2.0 publication; no feature development, no further effectiveness evaluation and no real application assessment without separate owner authorization |
 | Version | **`1.1.0` published 2026-12-07 (tag `v1.1.0` on `a9ec49b`; tagged CI 47751864806 and release 47751864831 success, signed build-provenance and SBOM attestations verified; https://github.com/audiophreak/safe/releases/tag/v1.1.0)**. Previous: `1.0.0` (2026-12-06, tag `v1.0.0` on `1659913`) |
 | Naming (D1) | SAFE · `safe` · SAFE Console · distribution `safe-assessment-framework` · import `safe_framework` |
 | Licence (D2) | Apache-2.0 |
@@ -61,6 +69,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | M11 | C1–C6 results accepted with scope decisions: AC-M11-14 NOT MET accepted as a documented limitation (26/29, one hardened-target finding preserved; no further calibration); AC-M11-18 NOT DELIVERED, deferred; offline/synthetic validation qualifications of the new AI controls accepted; dependency dispositions and remediation schedule retained. RC `a9ec49b012fe` approved for v1.1.0 publication through the established verification procedure. No further milestones, assessments or feature campaigns; M10 suspended, M12 deferred indefinitely | 2026-12-07 |
 | M11 closure | v1.1.0 publication and post-publication verification reported complete by the owner; AC-M11-23 and M11 closed; SAFE moved to maintenance only. Published release and tag are not modified; M10 suspended, M12 deferred indefinitely; no operational assessments | 2026-12-07 |
 | Readiness program (issue #5) | 2026-12-10: framework development reopened for an operational-readiness program (no real-application testing). 2026-12-13: scope revised to standalone completion of the deterministic profile; R2/R3/R5 deferred, R9 suspended; routine commits, pushes, PRs, merges and hosted CI need no prior approval (recorded in AGENTS.md); no paid services, extra AI spending, publication or real-target testing without separate authorization | 2026-12-13 |
+| Readiness acceptance (issue #5) | Option A: R7 v2 shortfalls (T1, T7) accepted as documented limitations and operational readiness of SAFE 1.2.0 at `b122637` accepted within the approved standalone profile, as explicit owner risk acceptance; all evaluation results, thresholds and the formal NO-GO preserved; issue #5 closed; maintenance issues for the detection gaps and the osv-scanner remediation defect; dependency tracking unchanged; v1.2.0 publication and required hosted CI authorized; then maintenance. No further feature development, effectiveness evaluation or real application assessment | 2026-12-14 |
 | M6 | Conditionally accepted: AC-M6-07 satisfied (current visual design acceptable for v1.0 development; aesthetic refinements deferred until after v1.0); subject to disclosure remediation and the outstanding AC-M6-01/05/06/08 functionality; R-48 not permanently accepted; all earlier exceptions retained; M7 authorized; GitHub publication of `audiophreak/safe` authorized after disclosure remediation and publication validation | 2026-12-03 |
 
 ## Owner decisions
@@ -346,6 +355,7 @@ details, private targets) are kept outside this repository in `~/SecurityAssessm
 | 2026-12-14 | Post-run analysis and adjudication | Independent adjudicator: both unmatched findings `false_positive` (adjudicated precision 0.987). T7 diagnosis: osv-scanner without `--all-packages` lists no clean manifests, so 11 of 14 shortfalls are conservative *inconclusive*; also explains two T6 15.2.1 NOT TESTED rows. Not corrected (found on held-out data) |
 | 2026-12-14 | Clean-home install check `safe-m9-install-check-20261214T015010Z-b2c8c5` on `b122637`; self-assessment triage | Install **PASS** (0 failures). Self-assessment: 3201 findings, 0 confirmed High/Critical; one new false-positive class from the cycle's path-traversal rule (allowlist), recorded as a limitation |
 | 2026-12-14 | PR #7, release rehearsal 49194539993, CI 49194597922 on `b122637`; readiness report v1 vs v2 | Rehearsal **success** (wheel byte-identical to the dry run); CI **success** (6/6 jobs; macOS 1191 passed, Ubuntu 1082 passed per job, 0 failed). Formal NO-GO on registered criteria; option A (accept T1/T7 shortfalls as limitations) recommended; dependency alerts re-checked (11, none eligible yet) |
+| 2026-12-14 | Owner: option A accepted; readiness of 1.2.0 at `b122637` accepted | Explicit owner risk acceptance of T1 (43/49) and T7 (116/130, 0 false fixed); v1/v2 results, thresholds and formal NO-GO preserved. PR #7 merged (`220b883`). Maintenance issues #8 (osv-scanner clean results list no packages) and #9 (detection gaps, path-traversal false positive) opened; issue #5 closed; #2–#4 unchanged. v1.2.0 publication authorized |
 | 2026-12-05 | M8 | **Not complete; ready for the owner's acceptance decision.** Stage C done; consolidated validation, release dry run and hosted CI (47568853472) passed on the final tree. Open: ASVS mapping NOT MET (38/44), visible recall PRELIMINARY, Dependabot upgrades eligible 2026-12-12/16. No M9, no tag, no release |
 | 2026-12-05 | Consolidated validation, first run (`safe-m8-validate-20261205T171954Z-895910`, `dd156a5`) | **FAIL**: 985 passed, 4 failed, 1 skipped. 3 failures in `test_policy_adapters` were a test defect: its manifests were valid for one hour around an import-time clock, and the suite now runs for 79 minutes. 1 Docker read timeout in `test_runtime_heldout_v1` (health probe of the hardened container) passed on re-run (28/28). The release dry run did not run |
 | 2026-12-05 | Test-clock fix (`54496de`) | The manifests that must be current or expired are now built from the call-time clock. No product code or threshold changed |

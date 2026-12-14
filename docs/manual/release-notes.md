@@ -1,8 +1,41 @@
+# SAFE 1.2.0 release notes
+
+SAFE 1.2.0 completes the standalone deterministic assessment profile ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision 2026-12-13; [supported profile and exclusions](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-program.md)). It was developed and validated with synthetic fixtures, purpose-built test applications and isolated environments only; no real application was assessed. Additional AI expenditure was USD 0 and no live model inference was used.
+
+**Readiness.** The owner accepted operational readiness of SAFE 1.2.0 within the approved standalone profile on 2026-12-14, with explicit risk acceptance of two effectiveness shortfalls (below). The formal result on the pre-registered criteria was NO-GO and stays recorded ([readiness report](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-report.md)). The readiness claim covers only the supported profile. Real application assessments need a separate target and scope authorization. The package classifier stays `Development Status :: 4 - Beta` in these validated artifacts.
+
+## What is new
+
+- **Requirement-level OWASP ASVS 5.0.0 verification.** A versioned method inventory (`safe-asvs-methods` 1.1.0) turns deterministic scanner evidence into FAIL or PARTIALLY VERIFIED results for its requirements; a clean scan is never PASS, and every other requirement stays NOT TESTED with a reason (`safe standards methods`).
+- **SAFE rule packs** for JavaScript/TypeScript, Python and infrastructure as code (Kubernetes, Terraform, Dockerfiles), and security-category-only reporting of community Semgrep rules.
+- **Remediation identity.** IaC findings carry a resource identity; dependency findings are matched by package and advisory; a weakness that only moved within a file is not reported as fixed.
+- **Honest dependency coverage.** Stale or undated advisory databases and lockfiles without an offline database make a scan partial or NOT TESTED, never clean.
+- **Stale scanner environments** after a Python upgrade are detected and reinstalled by `safe tools install`.
+
+## Measured results and limits
+
+Independent effectiveness validation (R7), pre-registered thresholds, measured once on a new independently authored and reviewed held-out set (v2) after one bounded improvement cycle:
+
+| Threshold | Result |
+|---|---|
+| T1 deterministic recall (≥ 90 %, every category ≥ 80 %) | 43/49 (87.8 %), every category ≥ 80 %: **not met** (accepted limitation) |
+| T2 hardened twins | 0 confirmed High/Critical, 0 suspected: met |
+| T3 strict precision (≥ 0.80) | 0.987: met |
+| T4 severity within one level | 40/43: met |
+| T5 reproducibility | 3/3: met |
+| T6 ASVS agreement (≥ 90 %) | 130/138: met |
+| T7 remediation (0 false fixed; ≥ 90 % verified) | 0 false fixed; 116/130 (89.2 %): **not met** (accepted limitation) |
+| T8–T11 release decisions, integrity, privacy, honest untested scope | all met |
+
+The first measurement (v1) met 6 of 11 and stays recorded. Known gaps are tracked in [issue #8](https://github.com/audiophreak/safe/issues/8) (a clean dependency scan lists no packages, so a fixed dependency can stay *inconclusive*) and [issue #9](https://github.com/audiophreak/safe/issues/9) (unflagged weakness forms). See [Limitations](limitations.md).
+
+## Upgrade
+
+Install the new wheel over the old one (`uv tool install --force --python 3.14 …`). The database schema stays 9. IaC findings get new fingerprints, so a history comparison across the upgrade shows them once as resolved and new ([Upgrade and uninstall](upgrade-uninstall.md)).
+
+---
+
 # SAFE 1.1.0 release notes
-
-**Current readiness (2026-12-13): beta; standalone readiness candidate awaiting the owner's acceptance.** SAFE 1.2.0 completes the revised standalone deterministic profile ([issue #5](https://github.com/audiophreak/safe/issues/5), owner revision 2026-12-13; [supported profile and exclusions](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-program.md)). Its pre-registered independent effectiveness validation (R7) met 6 of 11 thresholds on the first held-out set; after one bounded improvement cycle, the single re-measurement on a new independent set met 9 of 11 (T1 overall recall 87.8 % and the T7 verification rate 89.2 % stay NOT MET, with no false "fixed"). The formal result on the registered criteria is **NO-GO**; acceptance of the two shortfalls as documented limitations is recommended, pending the owner's decision ([readiness report](https://github.com/audiophreak/safe/blob/main/docs/standalone-readiness-report.md)). It is not designated production-ready, 1.2.0 is not published, and real application assessments stay on hold until readiness is accepted and a separate target and scope authorization is given.
-
-This notice describes the current readiness decision; the historical release notes, tag, assets and attestations below remain unchanged.
 
 SAFE 1.1.0 completes the framework planned after 1.0.0 (milestone M11). It was developed and validated with synthetic
 fixtures, purpose-built test applications and isolated environments only. Additional AI expenditure was USD 0 and no
