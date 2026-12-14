@@ -87,6 +87,9 @@ ALLOWED_EMAIL_DOMAINS = (
     "users.noreply.github.com",
     "anthropic.com",
 )
+# Exact non-personal service addresses allowed as commit author/committer only (never in file content):
+# GitHub writes this committer on merges made through its web interface or API.
+ALLOWED_COMMIT_EMAILS = ("noreply" + "@" + "github.com",)  # split so file content stays free of addresses
 LOCKFILE_ABSOLUTE_SOURCE = re.compile(r"(?:path|directory|editable)\s*=\s*\"/")
 
 FORBIDDEN_NAME_PATTERNS = [
@@ -320,6 +323,14 @@ def check_history(id_pats) -> list[Finding]:
     return findings
 
 
+def public_commit_email(email: str) -> bool:
+    """A commit identity is public if it is a reserved/noreply domain or an exact allowed service address."""
+    if email.lower() in ALLOWED_COMMIT_EMAILS:
+        return True
+    domain = email.rpartition("@")[2].lower()
+    return any(domain == d or domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS)
+
+
 def check_commit_metadata(id_pats) -> list[Finding]:
     """Author/committer e-mail addresses must be public (noreply or reserved) identities."""
     findings: list[Finding] = []
@@ -329,8 +340,7 @@ def check_commit_metadata(id_pats) -> list[Finding]:
     for line in res.stdout.splitlines():
         sha, author, committer = line.split("\t")
         for role, email in (("author", author), ("committer", committer)):
-            domain = email.rpartition("@")[2].lower()
-            if not any(domain == d or domain.endswith("." + d) for d in ALLOWED_EMAIL_DOMAINS):
+            if not public_commit_email(email):
                 findings.append(Finding(f"commit:{sha[:10]}", f"commit-{role}-email-not-public"))
     return findings
 

@@ -30,8 +30,13 @@ verification.
 | Result | When |
 |---|---|
 | `fixed_verified` | All of these hold: the later assessment is of the same target, non-simulated and completed; it assessed a **changed** version; the finding is absent there; and the deterministic tool that found it ran successfully there, or a runtime validation refuted it |
-| `still_present` | The finding is still reported on the later version |
-| `inconclusive` | Any other case: the same version, the tool did not run or failed, the assessment was incomplete, or the finding came only from AI and cannot be re-tested deterministically |
+| `still_present` | The finding is still reported on the later version, or (dependencies) the same advisory still affects the same package at its new version or in another manifest |
+| `inconclusive` | Any other case: the same version, the tool did not run or failed, the assessment was incomplete, the same rule still reports the same file on another line (code) or on a resource that may be the renamed original (infrastructure as code), or the finding came only from AI and cannot be re-tested deterministically |
+
+Infrastructure-as-code findings are identified by file, resource and rule (a Terraform block, a Kubernetes object and
+container, a Compose service, a Dockerfile stage), so the same rule on a different, still-existing resource does not
+hide a fix. A dependency scan that is partial only because the repository also contains lockfiles without an offline
+database still counts as re-test evidence for the manifests it scanned, provided the database is fresh.
 
 A verified fix applies to the later version, not to the version originally assessed. Every step is recorded in the
 governance audit chain and shown in reports and on the console's Risk & remediation page.

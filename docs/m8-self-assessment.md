@@ -100,6 +100,23 @@ SAFE's output is **not** the sole authority. Two independent methods were applie
   deliberate poll or hold sleeps.
 - No unresolved confirmed High or Critical finding.
 
+## Retest on the 1.2.0 improvement-cycle candidate (`b122637`, 2026-12-14 UTC)
+
+| Finding counts | Value |
+|---|---|
+| Total findings | 3,201 (1.2.0 v1 candidate `5743ea2`: 3,449) |
+| Source-confirmed low / medium | 2 / 1 (unchanged control observations: shell strict mode in two helper scripts, a launchd KeepAlive without throttle in the VM provisioning agent) |
+| Suspected high / medium / low | 104 / 203 / 2,891 (v1 candidate: 247 / 295 / 2,904; the reduction comes from security-category-only reporting) |
+| Release decision | INSUFFICIENT EVIDENCE (static-only, expected) |
+| Evidence integrity | verified |
+
+- Every High finding was triaged by reading the code: **0 confirmed High or Critical findings**.
+- All but one class belong to the false-positive or accepted-design classes above, or to intentionally vulnerable
+  Swift test fixtures and a loopback-only DevTools WebSocket to a SAFE-owned container.
+- New class from the cycle's own rule `safe.python.path-traversal-file-response`: one finding on the console's
+  `/static/{name}` route, a false positive (exact allowlist). Recorded in known limitations; not changed after the
+  implementation freeze.
+
 ## Dependency alerts on the public repository (GitHub Dependabot: 11 open on 2026-12-04, 12 after a second `cross-spawn` advisory)
 
 | Package (scope) | Alerts | Disposition |

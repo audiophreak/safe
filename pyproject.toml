@@ -98,6 +98,9 @@ skip_covered = false
 line-length = 120
 target-version = "py313"
 src = ["src", "tests", "tools"]
+# Frozen R7 v2 held-out corpus and its independent review record: kept byte-identical to the
+# sealed, hash-recorded copies (docs/r7-v2-effectiveness-validation-plan.md); never reformatted.
+extend-exclude = ["tests/heldout_r7_v2.py", "tests/heldout_r7_v2_review"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "A", "C4", "PT", "SIM", "RUF", "PL"]

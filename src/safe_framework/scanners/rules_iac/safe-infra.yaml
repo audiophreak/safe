@@ -1,0 +1,295 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for Kubernetes manifests, Terraform and Dockerfiles (SAFE 1.2.0
+# improvement cycle). SAFE reports only security-category community rules; these rules cover security classes the
+# pinned community security rules miss or report imprecisely: a container that may run as root (respecting a
+# pod-level runAsNonRoot/runAsUser that containers inherit), an explicit root user, dangerous capabilities, sensitive
+# host paths, plaintext secrets in env values, internet-open administrative ingress, plaintext load-balancer
+# listeners, and Dockerfile supply-chain and privilege patterns. Developed against SAFE-authored development fixtures
+# (tests/r7_cycle_dev_fixtures.py), never against held-out content. A match is a configuration observation for review.
+rules:
+  # ---- Kubernetes ------------------------------------------------------------------------------------------------
+  - id: safe.kubernetes.run-as-root-user
+    languages: [yaml]
+    severity: ERROR
+    message: A securityContext sets runAsUser 0; the workload runs as root.
+    patterns:
+      - pattern-inside: |
+          apiVersion: $V
+          ...
+      - pattern: "runAsUser: 0"
+    metadata:
+      safe_rule: safe.kubernetes.run-as-root-user
+      category: security
+      cwe: ["CWE-250: Execution with Unnecessary Privileges"]
+  - id: safe.kubernetes.container-may-run-as-root
+    languages: [yaml]
+    severity: WARNING
+    message: >-
+      Container '$NAME' may run as root: neither it nor its pod sets runAsNonRoot true or a non-zero runAsUser.
+    patterns:
+      - pattern-inside: |
+          apiVersion: $V
+          ...
+      - pattern-inside: |
+          containers:
+            ...
+      - pattern: |
+          - name: $NAME
+            ...
+            image: $IMG
+            ...
+      - pattern-not: |
+          - name: $NAME
+            ...
+            securityContext:
+              ...
+              runAsNonRoot: true
+            ...
+      - pattern-not: |
+          - name: $NAME
+            ...
+            securityContext:
+              ...
+              runAsUser: $UID
+            ...
+      - pattern-not-inside: |
+          securityContext:
+            ...
+            runAsNonRoot: true
+          ...
+          containers:
+            ...
+      - pattern-not-inside: |
+          securityContext:
+            ...
+            runAsUser: $PUID
+          ...
+          containers:
+            ...
+      - pattern-not-inside: |
+          containers:
+            ...
+          ...
+          securityContext:
+            ...
+            runAsNonRoot: true
+    metadata:
+      safe_rule: safe.kubernetes.container-may-run-as-root
+      category: security
+      cwe: ["CWE-250: Execution with Unnecessary Privileges"]
+  - id: safe.kubernetes.dangerous-capability
+    languages: [yaml]
+    severity: ERROR
+    message: A container adds a broad Linux capability (ALL, SYS_ADMIN, NET_ADMIN, SYS_PTRACE, SYS_MODULE, NET_RAW).
+    patterns:
+      - pattern-inside: |
+          apiVersion: $V
+          ...
+      - pattern-inside: |
+          capabilities:
+            ...
+            add: $LIST
+      - pattern-regex: (?i)["']?\b(ALL|CAP_SYS_ADMIN|SYS_ADMIN|NET_ADMIN|SYS_PTRACE|SYS_MODULE|NET_RAW|DAC_READ_SEARCH)\b["']?
+    metadata:
+      safe_rule: safe.kubernetes.dangerous-capability
+      category: security
+      cwe: ["CWE-250: Execution with Unnecessary Privileges"]
+  - id: safe.kubernetes.sensitive-hostpath
+    languages: [yaml]
+    severity: ERROR
+    message: A pod mounts a sensitive host path (/, /etc, /root, /proc, /sys, /var/run, /var/lib/kubelet, docker or containerd sockets).
+    patterns:
+      - pattern-inside: |
+          apiVersion: $V
+          ...
+      - pattern-inside: |
+          hostPath:
+            ...
+      - pattern: "path: $P"
+      - metavariable-regex:
+          metavariable: $P
+          regex: ^["']?(/|/etc(/.*)?|/root(/.*)?|/proc(/.*)?|/sys(/.*)?|/var/run(/.*)?|/run(/.*)?|/var/lib/kubelet(/.*)?|/var/lib/docker(/.*)?|/boot(/.*)?)["']?$
+    metadata:
+      safe_rule: safe.kubernetes.sensitive-hostpath
+      category: security
+      cwe: ["CWE-250: Execution with Unnecessary Privileges"]
+  - id: safe.kubernetes.secret-in-env-value
+    languages: [yaml]
+    severity: ERROR
+    message: A container environment variable named like a credential has a literal value; use a Secret (valueFrom.secretKeyRef).
+    patterns:
+      - pattern-inside: |
+          apiVersion: $V
+          ...
+      - pattern-inside: |
+          env:
+            ...
+      - pattern: |
+          - name: $N
+            value: $VAL
+      - metavariable-regex:
+          metavariable: $N
+          regex: (?i)^["']?[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|CREDENTIALS?)["']?$
+      - metavariable-regex:
+          metavariable: $VAL
+          regex: ^["']?[^"'$\s{][^"'\s]{5,}["']?$
+    metadata:
+      safe_rule: safe.kubernetes.secret-in-env-value
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+  # ---- Terraform -------------------------------------------------------------------------------------------------
+  - id: safe.terraform.ingress-open-to-internet
+    languages: [hcl]
+    severity: ERROR
+    message: >-
+      A security-group rule allows ingress from the whole internet (0.0.0.0/0 or ::/0) to a port other than HTTP/HTTPS;
+      administrative and data ports must be restricted to known networks.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              ingress {
+                ...
+                cidr_blocks = [..., "0.0.0.0/0", ...]
+                ...
+              }
+          - pattern: |
+              ingress {
+                ...
+                ipv6_cidr_blocks = [..., "::/0", ...]
+                ...
+              }
+          - pattern: |
+              resource "aws_security_group_rule" $N {
+                ...
+                type = "ingress"
+                ...
+                cidr_blocks = [..., "0.0.0.0/0", ...]
+                ...
+              }
+          - pattern: |
+              resource "aws_vpc_security_group_ingress_rule" $N {
+                ...
+                cidr_ipv4 = "0.0.0.0/0"
+                ...
+              }
+      - pattern-not: |
+          $BLOCK {
+            ...
+            from_port = 443
+            ...
+            to_port = 443
+            ...
+          }
+      - pattern-not: |
+          $BLOCK {
+            ...
+            from_port = 80
+            ...
+            to_port = 80
+            ...
+          }
+      - pattern-not: |
+          resource $T $N {
+            ...
+            from_port = 443
+            ...
+            to_port = 443
+            ...
+          }
+      - pattern-not: |
+          resource $T $N {
+            ...
+            from_port = 80
+            ...
+            to_port = 80
+            ...
+          }
+    metadata:
+      safe_rule: safe.terraform.ingress-open-to-internet
+      category: security
+      cwe: ["CWE-284: Improper Access Control"]
+  - id: safe.terraform.lb-listener-plaintext
+    languages: [hcl]
+    severity: WARNING
+    message: >-
+      A load-balancer listener accepts plaintext HTTP and forwards it instead of redirecting to HTTPS; traffic and
+      credentials cross the network unencrypted.
+    patterns:
+      - pattern-either:
+          - pattern: |
+              resource "aws_lb_listener" $N {
+                ...
+                protocol = "HTTP"
+                ...
+              }
+          - pattern: |
+              resource "aws_alb_listener" $N {
+                ...
+                protocol = "HTTP"
+                ...
+              }
+      - pattern-not: |
+          resource $T $N {
+            ...
+            default_action {
+              ...
+              type = "redirect"
+              ...
+            }
+            ...
+          }
+    metadata:
+      safe_rule: safe.terraform.lb-listener-plaintext
+      category: security
+      cwe: ["CWE-319: Cleartext Transmission of Sensitive Information"]
+  # ---- Dockerfile ------------------------------------------------------------------------------------------------
+  - id: safe.dockerfile.remote-script-piped-to-shell
+    languages: [dockerfile]
+    severity: ERROR
+    message: A script downloaded at build time is piped into a shell without integrity verification.
+    pattern-regex: (?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b
+    paths: {include: ["*Dockerfile*", "*.dockerfile"]}
+    metadata:
+      safe_rule: safe.dockerfile.remote-script-piped-to-shell
+      category: security
+      cwe: ["CWE-494: Download of Code Without Integrity Check"]
+  - id: safe.dockerfile.add-remote-url
+    languages: [dockerfile]
+    severity: WARNING
+    message: ADD fetches a remote URL without a checksum; use a pinned, verified download (ADD --checksum or curl + sha256sum).
+    patterns:
+      - pattern-regex: (?im)^\s*ADD\s+(?!--checksum)(--\S+\s+)*https?://\S+
+    paths: {include: ["*Dockerfile*", "*.dockerfile"]}
+    metadata:
+      safe_rule: safe.dockerfile.add-remote-url
+      category: security
+      cwe: ["CWE-494: Download of Code Without Integrity Check"]
+  - id: safe.dockerfile.secret-in-env-or-arg
+    languages: [dockerfile]
+    severity: ERROR
+    message: A credential is baked into the image with ENV or ARG; it is readable from every image layer and its history.
+    pattern-regex: (?im)^\s*(ENV|ARG)\s+[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY)[A-Z0-9_]*\s*[= ]\s*["']?[^\s"'$]{6,}
+    paths: {include: ["*Dockerfile*", "*.dockerfile"]}
+    metadata:
+      safe_rule: safe.dockerfile.secret-in-env-or-arg
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+  - id: safe.dockerfile.world-writable-permissions
+    languages: [dockerfile]
+    severity: WARNING
+    message: Files are made world-writable (chmod 777/666/o+w) in the image.
+    pattern-regex: (?im)^\s*RUN\b.*\bchmod\s+(-R\s+)?(0?7[0-7]7|0?6[0-7]6|[0-7]*[2367]\b(?=\s)|a\+w|o\+w)
+    paths: {include: ["*Dockerfile*", "*.dockerfile"]}
+    metadata:
+      safe_rule: safe.dockerfile.world-writable-permissions
+      category: security
+      cwe: ["CWE-732: Incorrect Permission Assignment for Critical Resource"]
+  - id: safe.dockerfile.unpinned-base-image
+    languages: [dockerfile]
+    severity: WARNING
+    message: The base image uses the 'latest' tag or no tag; builds pull whatever is newest (unreviewed, unreproducible).
+    pattern-regex: (?im)^\s*FROM\s+(--platform=\S+\s+)?([a-z0-9./_-]+:latest|[a-z0-9._-]+/[a-z0-9./_-]+)(\s+AS\s+\S+)?\s*(#.*)?$
+    paths: {include: ["*Dockerfile*", "*.dockerfile"]}
+    metadata:
+      safe_rule: safe.dockerfile.unpinned-base-image
+      category: security
+      cwe: ["CWE-1357: Reliance on Insufficiently Trustworthy Component"]

@@ -1,0 +1,619 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for JavaScript and TypeScript (SAFE 1.2.0 improvement cycle).
+# Written from vulnerability classes after the R7 v1 measurement showed that the pinned community rules miss common
+# TypeScript idioms (SQL built in template literals, JWT decoding without verification, insecure cookie and session
+# options, weak hashes and ciphers, disabled TLS verification, request-controlled file paths and URLs, prototype
+# pollution, vm and template injection, unsafe deserialisation, insecure randomness). They were developed against
+# SAFE-authored development fixtures (tests/r7_cycle_dev_fixtures.py), never against held-out content; their
+# effectiveness is measured only on the independent R7 v2 set. A match is a scanner observation for review; no match
+# never proves absence. Request data: Express/Koa/Fastify style `req`, `request` and `ctx` objects.
+rules:
+  # ---- SQL and NoSQL injection ------------------------------------------------------------------------------------
+  - id: safe.javascript.sql-built-from-strings
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SQL text built by interpolation or concatenation is executed; use placeholders (?, $1) with a values array or
+      the query builder's bindings.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$M($SQL, ...)
+          - patterns:
+              - pattern-inside: |
+                  $V = $SQL;
+                  ...
+              - pattern: $DB.$M($V, ...)
+          - patterns:
+              - pattern-inside: |
+                  let $V = $SQL;
+                  ...
+              - pattern: $DB.$M($V, ...)
+          - patterns:
+              - pattern-inside: |
+                  const $V = $SQL;
+                  ...
+              - pattern: $DB.$M($V, ...)
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(query|execute|raw|unsafe|exec|run|all|prepare|any|one|none|many|oneOrNone|manyOrNone|result|\$queryRawUnsafe|\$executeRawUnsafe|whereRaw|orderByRaw|havingRaw|joinRaw|fromRaw|selectRaw)$
+      - metavariable-pattern:
+          metavariable: $SQL
+          pattern-either:
+            - pattern: "`...${$X}...`"
+            - pattern: '"..." + $X'
+            - pattern: '$X + "..."'
+            - pattern: "'...' + $X"
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?is).*\b(select|insert|update|delete|replace|merge|create|drop|alter|truncate|where|order\s+by|values)\b.*
+    metadata:
+      safe_rule: safe.javascript.sql-built-from-strings
+      category: security
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+  - id: safe.javascript.nosql-where-built-from-strings
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A MongoDB $where/$function expression is built from data; it runs as server-side JavaScript. Use query operators.
+    pattern-either:
+      - pattern: '{..., $where: "..." + $X, ...}'
+      - pattern: '{..., $where: $X + "...", ...}'
+      - pattern: "{..., $where: `...${$X}...`, ...}"
+      - pattern: "{..., $where: '...' + $X, ...}"
+    metadata:
+      safe_rule: safe.javascript.nosql-where-built-from-strings
+      category: security
+      cwe: ["CWE-943: Improper Neutralization of Special Elements in Data Query Logic"]
+  - id: safe.javascript.nosql-request-object-as-query
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A request object is passed whole as a MongoDB filter or update; attackers can inject query operators ($ne, $gt,
+      $where). Build the filter from validated scalar fields.
+    patterns:
+      - pattern: $C.$M($Q, ...)
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|countDocuments|replaceOne|where)$
+      - metavariable-pattern:
+          metavariable: $Q
+          pattern-either:
+            - pattern: $R.body
+            - pattern: $R.query
+            - pattern: $R.params
+            - pattern: $R.request.body
+      - metavariable-regex:
+          metavariable: $R
+          regex: ^(req|request|ctx)$
+    metadata:
+      safe_rule: safe.javascript.nosql-request-object-as-query
+      category: security
+      cwe: ["CWE-943: Improper Neutralization of Special Elements in Data Query Logic"]
+  # ---- Tokens ----------------------------------------------------------------------------------------------------
+  - id: safe.javascript.jwt-decoded-without-verification
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A JWT is decoded without verifying its signature (jsonwebtoken decode / jose decodeJwt); every claim is
+      attacker-controlled. Use jwt.verify / jwtVerify with a pinned algorithm.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import $J from "jsonwebtoken";
+                      ...
+                  - pattern-inside: |
+                      import * as $J from "jsonwebtoken";
+                      ...
+                  - pattern-inside: |
+                      $J = require("jsonwebtoken");
+                      ...
+                  - pattern-inside: |
+                      const $J = require("jsonwebtoken");
+                      ...
+              - pattern: $J.decode(...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import { ..., decode, ... } from "jsonwebtoken";
+                      ...
+                  - pattern-inside: |
+                      const { ..., decode, ... } = require("jsonwebtoken");
+                      ...
+              - pattern: decode(...)
+          - patterns:
+              - pattern-inside: |
+                  import { ..., decodeJwt, ... } from "jose";
+                  ...
+              - pattern: decodeJwt(...)
+          - pattern: $JOSE.decodeJwt(...)
+      - pattern-not-inside: |
+          function $F(...) { ... $J.verify(...); ... }
+      - pattern-not-inside: |
+          function $F(...) { ... jwtVerify(...); ... }
+    metadata:
+      safe_rule: safe.javascript.jwt-decoded-without-verification
+      category: security
+      cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]
+  - id: safe.javascript.jwt-none-algorithm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The JWT "none" algorithm is allowed or used; an unsigned token is accepted as valid.
+    pattern-either:
+      - pattern: '$J.verify($T, $K, {..., algorithms: [..., "none", ...], ...}, ...)'
+      - pattern: '$J.sign($P, $K, {..., algorithm: "none", ...}, ...)'
+      - pattern: '$J.verify($T, null, ...)'
+      - pattern: '$J.verify($T, undefined, ...)'
+    metadata:
+      safe_rule: safe.javascript.jwt-none-algorithm
+      category: security
+      cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]
+  # ---- Cookies ---------------------------------------------------------------------------------------------------
+  - id: safe.javascript.cookie-httponly-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A cookie is set with httpOnly disabled; scripts (and injected scripts) can read it.
+    pattern-either:
+      - pattern: '$RES.cookie($N, $V, {..., httpOnly: false, ...})'
+      - pattern: '$CTX.cookies.set($N, $V, {..., httpOnly: false, ...})'
+      - pattern: '$RES.setCookie($N, $V, {..., httpOnly: false, ...})'
+    metadata:
+      safe_rule: safe.javascript.cookie-httponly-disabled
+      category: security
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+  - id: safe.javascript.session-cookie-httponly-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A session middleware cookie is configured with httpOnly disabled; scripts can read the session cookie.
+    pattern-either:
+      - pattern: '$SESSION({..., cookie: {..., httpOnly: false, ...}, ...})'
+      - pattern: '$COOKIESESSION({..., httpOnly: false, ...})'
+    metadata:
+      safe_rule: safe.javascript.session-cookie-httponly-disabled
+      category: security
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+  - id: safe.javascript.cookie-secure-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A cookie is set with the Secure attribute disabled; it is sent over plaintext connections.
+    pattern-either:
+      - pattern: '$RES.cookie($N, $V, {..., secure: false, ...})'
+      - pattern: '$CTX.cookies.set($N, $V, {..., secure: false, ...})'
+      - pattern: '$RES.setCookie($N, $V, {..., secure: false, ...})'
+    metadata:
+      safe_rule: safe.javascript.cookie-secure-disabled
+      category: security
+      cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"]
+  - id: safe.javascript.session-cookie-secure-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A session middleware cookie is configured without the Secure attribute; it is sent over plaintext connections.
+    pattern-either:
+      - pattern: '$SESSION({..., cookie: {..., secure: false, ...}, ...})'
+      - pattern: '$COOKIESESSION({..., secure: false, ..., keys: $K, ...})'
+      - pattern: '$COOKIESESSION({..., keys: $K, ..., secure: false, ...})'
+    metadata:
+      safe_rule: safe.javascript.session-cookie-secure-disabled
+      category: security
+      cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"]
+  # ---- Cryptography ----------------------------------------------------------------------------------------------
+  - id: safe.javascript.weak-hash-algorithm
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5/SHA-1/MD4 is used; these hash functions are broken for security purposes (use SHA-256+, or a password KDF).
+    patterns:
+      - pattern-either:
+          - pattern: $CRYPTO.createHash($ALG, ...)
+          - pattern: createHash($ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^["'](md5|md4|sha1|sha-1|ripemd160|rmd160)["']$
+    metadata:
+      safe_rule: safe.javascript.weak-hash-algorithm
+      category: security
+      cwe: ["CWE-328: Use of Weak Hash"]
+  - id: safe.javascript.webcrypto-weak-hash-digest
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Web Crypto digest with SHA-1; use SHA-256 or stronger.
+    patterns:
+      - pattern-either:
+          - pattern: $SUBTLE.digest($ALG, ...)
+          - pattern: '$SUBTLE.digest({..., name: $ALG, ...}, ...)'
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^["']sha-?1["']$
+    metadata:
+      safe_rule: safe.javascript.webcrypto-weak-hash-digest
+      category: security
+      cwe: ["CWE-328: Use of Weak Hash"]
+  - id: safe.javascript.weak-cipher-algorithm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A broken or weak cipher (DES, 3DES, RC2, RC4, Blowfish) is used; use AES-GCM or ChaCha20-Poly1305.
+    patterns:
+      - pattern-either:
+          - pattern: $CRYPTO.createCipheriv($ALG, ...)
+          - pattern: $CRYPTO.createDecipheriv($ALG, ...)
+          - pattern: createCipheriv($ALG, ...)
+          - pattern: createDecipheriv($ALG, ...)
+          - pattern: $CRYPTO.createCipher($ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^["'](des|des-[a-z0-9-]+|des3|des-ede3?(-cbc)?|rc2[a-z0-9-]*|rc4[a-z0-9-]*|bf|bf-[a-z0-9]+|blowfish|cast5?[a-z0-9-]*)["']$
+    metadata:
+      safe_rule: safe.javascript.weak-cipher-algorithm
+      category: security
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+  - id: safe.javascript.ecb-mode
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A block cipher in ECB mode is used; identical blocks leak structure. Use an authenticated mode (GCM).
+    patterns:
+      - pattern-either:
+          - pattern: $CRYPTO.createCipheriv($ALG, ...)
+          - pattern: $CRYPTO.createDecipheriv($ALG, ...)
+          - pattern: createCipheriv($ALG, ...)
+          - pattern: createDecipheriv($ALG, ...)
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^["'][a-z0-9-]*-ecb["']$
+    metadata:
+      safe_rule: safe.javascript.ecb-mode
+      category: security
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+  - id: safe.javascript.insecure-random-secret
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Math.random() produces a security-sensitive value (token, secret, password, nonce); use crypto.randomBytes / randomUUID.
+    patterns:
+      - pattern-either:
+          - pattern: const $NAME = <... Math.random() ...>;
+          - pattern: let $NAME = <... Math.random() ...>;
+          - pattern: $OBJ.$NAME = <... Math.random() ...>;
+          - pattern: '{..., $NAME: <... Math.random() ...>, ...}'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|passw|session|nonce|otp|salt|api_?key|reset|csrf|verif).*
+    metadata:
+      safe_rule: safe.javascript.insecure-random-secret
+      category: security
+      cwe: ["CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"]
+  # ---- TLS -------------------------------------------------------------------------------------------------------
+  - id: safe.javascript.tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate verification is disabled (rejectUnauthorized false); connections can be intercepted.
+    pattern: '{..., rejectUnauthorized: false, ...}'
+    metadata:
+      safe_rule: safe.javascript.tls-verification-disabled
+      category: security
+      cwe: ["CWE-295: Improper Certificate Validation"]
+  - id: safe.javascript.tls-verification-disabled-env
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: NODE_TLS_REJECT_UNAUTHORIZED is set to 0; certificate verification is disabled for the whole process.
+    pattern-either:
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+    metadata:
+      safe_rule: safe.javascript.tls-verification-disabled-env
+      category: security
+      cwe: ["CWE-295: Improper Certificate Validation"]
+  # ---- Request data reaching dangerous sinks (intra-procedural taint) ---------------------------------------------
+  - id: safe.javascript.path-traversal-request
+    languages: [javascript, typescript]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A file path built from request data reaches a file-system or download call; "../" segments escape the intended
+      directory. Resolve the path and check it stays inside the base directory, or use path.basename.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.params
+              - pattern: $R.query
+              - pattern: $R.body
+              - pattern: $R.headers
+              - pattern: $R.cookies
+              - pattern: $R.request.body
+              - pattern: $R.request.query
+          - metavariable-regex: {metavariable: $R, regex: ^(req|request|ctx)$}
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+      - pattern: basename(...)
+      - pattern: sanitizeFilename(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $RE.test($P)
+              - pattern: $P.startsWith(...)
+              - pattern: $P.match(...)
+          - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.$FN($P, ...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(readFile|readFileSync|createReadStream|writeFile|writeFileSync|createWriteStream|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|readdir|readdirSync|open|openSync|stat|statSync|copyFile|copyFileSync|rename|renameSync)$
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.download($P, ...)
+              - pattern: $RES.sendFile($P, ...)
+              - pattern: $RES.attachment($P)
+          - pattern-not: '$RES.download($P, $N, {..., root: $R, ...}, ...)'
+          - pattern-not: '$RES.sendFile($P, {..., root: $R, ...}, ...)'
+          - focus-metavariable: $P
+    metadata:
+      safe_rule: safe.javascript.path-traversal-request
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+  - id: safe.javascript.ssrf-request-url
+    languages: [javascript, typescript]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A URL from request data is fetched by the server (SSRF); attackers can reach internal services and cloud metadata.
+      Allow only known hosts after parsing the URL.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.params
+              - pattern: $R.query
+              - pattern: $R.body
+              - pattern: $R.headers
+              - pattern: $R.request.body
+              - pattern: $R.request.query
+          - metavariable-regex: {metavariable: $R, regex: ^(req|request|ctx)$}
+    pattern-sanitizers:
+      - pattern: new URL(...)
+      - pattern: encodeURIComponent(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $ALLOW.has($U.hostname)
+              - pattern: $ALLOW.includes($U.hostname)
+              - pattern: $ALLOW.has($U.host)
+              - pattern: $ALLOW.includes($U.host)
+              - pattern: $ALLOW.has($U)
+              - pattern: $ALLOW.includes($U)
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($U, ...)
+              - pattern: axios($U, ...)
+              - pattern: axios.$M($U, ...)
+              - pattern: got($U, ...)
+              - pattern: got.$M($U, ...)
+              - pattern: http.get($U, ...)
+              - pattern: https.get($U, ...)
+              - pattern: http.request($U, ...)
+              - pattern: https.request($U, ...)
+              - pattern: needle($M, $U, ...)
+              - pattern: superagent.$M($U, ...)
+              - pattern: '$CLIENT.request({..., url: $U, ...})'
+          - focus-metavariable: $U
+    metadata:
+      safe_rule: safe.javascript.ssrf-request-url
+      category: security
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+  - id: safe.javascript.prototype-pollution-merge
+    languages: [javascript, typescript]
+    severity: ERROR
+    mode: taint
+    message: >-
+      Request data is deep-merged or written through a request-controlled property path; "__proto__" / "constructor"
+      keys pollute Object.prototype. Validate keys, use Object.create(null) or a Map.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.body
+              - pattern: $R.query
+              - pattern: $R.params
+              - pattern: $R.request.body
+          - metavariable-regex: {metavariable: $R, regex: ^(req|request|ctx)$}
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $L.merge($T, ..., $S, ...)
+              - pattern: $L.mergeWith($T, ..., $S, ...)
+              - pattern: $L.defaultsDeep($T, ..., $S, ...)
+              - pattern: $L.set($T, $S, ...)
+              - pattern: $L.setWith($T, $S, ...)
+              - pattern: deepmerge($T, $S, ...)
+              - pattern: merge($T, ..., $S, ...)
+              - pattern: $JQ.extend(true, $T, ..., $S, ...)
+          - focus-metavariable: $S
+    metadata:
+      safe_rule: safe.javascript.prototype-pollution-merge
+      category: security
+      cwe: ["CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"]
+  - id: safe.javascript.prototype-pollution-assignment
+    languages: [javascript, typescript]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A nested property is written with request-controlled keys ($obj[a][b] = v); "__proto__" keys pollute
+      Object.prototype. Validate keys or use a Map.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.body
+              - pattern: $R.query
+              - pattern: $R.params
+              - pattern: $R.request.body
+          - metavariable-regex: {metavariable: $R, regex: ^(req|request|ctx)$}
+    pattern-sinks:
+      - patterns:
+          - pattern: $O[$A][$B] = $V
+          - focus-metavariable: [$A, $B]
+    metadata:
+      safe_rule: safe.javascript.prototype-pollution-assignment
+      category: security
+      cwe: ["CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"]
+  - id: safe.javascript.vm-code-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Code built from data is run with the Node.js vm module, which is not a security sandbox; this is code injection.
+    patterns:
+      - pattern-either:
+          - pattern: $VM.runInNewContext($CODE, ...)
+          - pattern: $VM.runInContext($CODE, ...)
+          - pattern: $VM.runInThisContext($CODE, ...)
+          - pattern: new $VM.Script($CODE, ...)
+          - pattern: $VM.compileFunction($CODE, ...)
+      - metavariable-regex: {metavariable: $VM, regex: ^(vm|nodeVm)$}
+      - pattern-not: $VM.$FN("...", ...)
+      - pattern-not: new $VM.Script("...", ...)
+    metadata:
+      safe_rule: safe.javascript.vm-code-injection
+      category: security
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+  - id: safe.javascript.template-injection-ejs-pug-nunjucks
+    languages: [javascript, typescript]
+    severity: ERROR
+    mode: taint
+    message: A template is compiled from request data (server-side template injection); templates can run code.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.body
+              - pattern: $R.query
+              - pattern: $R.params
+              - pattern: $R.request.body
+          - metavariable-regex: {metavariable: $R, regex: ^(req|request|ctx)$}
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: ejs.render($T, ...)
+              - pattern: ejs.compile($T, ...)
+              - pattern: pug.render($T, ...)
+              - pattern: pug.compile($T, ...)
+              - pattern: nunjucks.renderString($T, ...)
+              - pattern: $ENV.renderString($T, ...)
+          - focus-metavariable: $T
+    metadata:
+      safe_rule: safe.javascript.template-injection-ejs-pug-nunjucks
+      category: security
+      cwe: ["CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"]
+  - id: safe.javascript.template-injection-handlebars-lodash
+    languages: [javascript, typescript]
+    severity: ERROR
+    mode: taint
+    message: A template is compiled from request data (server-side template injection); templates can run code.
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.body
+              - pattern: $R.query
+              - pattern: $R.params
+              - pattern: $R.request.body
+          - metavariable-regex: {metavariable: $R, regex: ^(req|request|ctx)$}
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Handlebars.compile($T, ...)
+              - pattern: handlebars.compile($T, ...)
+              - pattern: Handlebars.precompile($T, ...)
+              - pattern: Mustache.render($T, ...)
+              - pattern: mustache.render($T, ...)
+              - pattern: _.template($T, ...)
+              - pattern: dot.template($T, ...)
+          - focus-metavariable: $T
+    metadata:
+      safe_rule: safe.javascript.template-injection-handlebars-lodash
+      category: security
+      cwe: ["CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"]
+  # ---- Deserialisation -------------------------------------------------------------------------------------------
+  - id: safe.javascript.yaml-unsafe-schema
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: js-yaml is loaded with a schema that can construct JavaScript functions; use the default (safe) schema.
+    pattern-either:
+      - pattern: '$Y.load($S, {..., schema: $Y.DEFAULT_FULL_SCHEMA, ...})'
+      - pattern: '$Y.loadAll($S, $CB, {..., schema: $Y.DEFAULT_FULL_SCHEMA, ...})'
+      - pattern: '$Y.load($S, {..., schema: $Y.JS_SCHEMA, ...})'
+      - pattern: $Y.unsafeLoad($S, ...)
+    metadata:
+      safe_rule: safe.javascript.yaml-unsafe-schema
+      category: security
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+  - id: safe.javascript.unsafe-unserialize
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: node-serialize / funcster unserialisation can execute functions embedded in the data.
+    pattern-either:
+      - pattern: $S.unserialize($X)
+      - pattern: unserialize($X)
+      - pattern: $F.deepDeserialize($X)
+    metadata:
+      safe_rule: safe.javascript.unsafe-unserialize
+      category: security
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+  # ---- Secrets, CORS, key derivation, IVs (1.2.0 improvement cycle, second batch) --------------------------------
+  - id: safe.javascript.jwt-hardcoded-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A JWT is signed or verified with a hard-coded secret; anyone with the source can forge tokens. Load it from a secret store.
+    pattern-either:
+      - pattern: $J.sign($P, "...", ...)
+      - pattern: $J.verify($T, "...", ...)
+    metadata:
+      safe_rule: safe.javascript.jwt-hardcoded-secret
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+  - id: safe.javascript.cors-any-origin-with-credentials
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: CORS allows any origin together with credentials; any site can make authenticated requests and read the responses.
+    pattern-either:
+      - pattern: '$CORS({..., origin: "*", ..., credentials: true, ...})'
+      - pattern: '$CORS({..., credentials: true, ..., origin: "*", ...})'
+      - pattern: '$CORS({..., origin: true, ..., credentials: true, ...})'
+      - pattern: '$CORS({..., credentials: true, ..., origin: true, ...})'
+    metadata:
+      safe_rule: safe.javascript.cors-any-origin-with-credentials
+      category: security
+      cwe: ["CWE-942: Permissive Cross-domain Policy with Untrusted Domains"]
+  - id: safe.javascript.pbkdf2-low-iterations
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: PBKDF2 runs with fewer than 100000 iterations; passwords hashed this way are cheap to brute-force.
+    patterns:
+      - pattern-either:
+          - pattern: $C.pbkdf2Sync($P, $S, $N, ...)
+          - pattern: $C.pbkdf2($P, $S, $N, ...)
+          - pattern: pbkdf2Sync($P, $S, $N, ...)
+          - pattern: pbkdf2($P, $S, $N, ...)
+      - metavariable-comparison:
+          metavariable: $N
+          comparison: $N < 100000
+    metadata:
+      safe_rule: safe.javascript.pbkdf2-low-iterations
+      category: security
+      cwe: ["CWE-916: Use of Password Hash With Insufficient Computational Effort"]
+  - id: safe.javascript.static-iv
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: A cipher uses a constant initialisation vector; identical plaintexts produce identical ciphertexts. Use a random IV per message.
+    patterns:
+      - pattern-either:
+          - pattern: $C.createCipheriv($ALG, $K, Buffer.from("...", ...))
+          - pattern: $C.createCipheriv($ALG, $K, Buffer.alloc(...))
+          - patterns:
+              - pattern-inside: |
+                  const $IV = Buffer.from("...", ...);
+                  ...
+              - pattern: $C.createCipheriv($ALG, $K, $IV)
+          - patterns:
+              - pattern-inside: |
+                  const $IV = Buffer.alloc(...);
+                  ...
+              - pattern: $C.createCipheriv($ALG, $K, $IV)
+    metadata:
+      safe_rule: safe.javascript.static-iv
+      category: security
+      cwe: ["CWE-329: Generation of Predictable IV with CBC Mode"]

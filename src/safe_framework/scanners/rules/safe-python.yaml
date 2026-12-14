@@ -1,0 +1,295 @@
+# SAFE-authored Semgrep rules (Apache-2.0) for Python (SAFE 1.2.0 improvement cycle). Written from vulnerability
+# classes the pinned community rules miss in common idioms (lxml and SAX parsers that resolve external entities,
+# server-side requests and file responses built from request data in Flask, Django and FastAPI, cookie and session
+# flags, framework debug switches), developed against SAFE-authored development fixtures, never against held-out
+# content; effectiveness is measured only on the independent R7 v2 set. A match is a scanner observation for review.
+rules:
+  - id: safe.python.lxml-external-entities
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An lxml XML parser is configured to resolve entities, load DTDs or use the network; untrusted XML can read
+      local files or reach internal hosts (XXE). Use resolve_entities=False, no_network=True, or defusedxml.
+    pattern-either:
+      - pattern: $ET.XMLParser(..., resolve_entities=True, ...)
+      - pattern: $ET.XMLParser(..., load_dtd=True, ...)
+      - pattern: $ET.XMLParser(..., no_network=False, ...)
+      - pattern: $ET.XMLParser(..., dtd_validation=True, ...)
+      - pattern: XMLParser(..., resolve_entities=True, ...)
+      - pattern: XMLParser(..., load_dtd=True, ...)
+      - pattern: XMLParser(..., no_network=False, ...)
+    metadata:
+      safe_rule: safe.python.lxml-external-entities
+      category: security
+      cwe: ["CWE-611: Improper Restriction of XML External Entity Reference"]
+  - id: safe.python.xml-sax-external-entities
+    languages: [python]
+    severity: ERROR
+    message: A SAX parser is told to process external entities; untrusted XML can read local files (XXE).
+    patterns:
+      - pattern: $P.setFeature($F, True)
+      - metavariable-regex:
+          metavariable: $F
+          regex: (feature_external_(ges|pes)|external-(general|parameter)-entities)
+    metadata:
+      safe_rule: safe.python.xml-sax-external-entities
+      category: security
+      cwe: ["CWE-611: Improper Restriction of XML External Entity Reference"]
+  - id: safe.python.ssrf-request-url
+    languages: [python]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A URL from request data is fetched by the server (SSRF); attackers can reach internal services and cloud
+      metadata. Allow only known hosts after parsing the URL.
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$A
+          - pattern: request.args
+          - pattern: request.form
+          - pattern: request.values
+          - pattern: request.json
+          - pattern: request.get_json(...)
+          - pattern: request.GET
+          - pattern: request.POST
+          - pattern: request.query_params
+      - patterns:
+          - pattern-inside: |
+              @$APP.$METHOD(...)
+              def $FUNC(..., $PARAM: str, ...):
+                ...
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(get|post|put|patch|delete|api_route)$}
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$METHOD(...)
+              async def $FUNC(..., $PARAM: str, ...):
+                ...
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(get|post|put|patch|delete|api_route)$}
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $U.hostname in $ALLOW
+              - pattern: $U.netloc in $ALLOW
+              - pattern: $U.hostname not in $ALLOW
+              - pattern: $U.netloc not in $ALLOW
+          - focus-metavariable: $U
+      - pattern: urllib.parse.urlparse(...)
+      - pattern: urlparse(...)
+      - pattern: urllib.parse.quote(...)
+      - pattern: quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: httpx.$M($U, ...)
+              - pattern: urllib.request.urlopen($U, ...)
+              - pattern: urlopen($U, ...)
+              - pattern: requests.$M($U, ...)
+          - focus-metavariable: $U
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  with $LIB.$CLS(...) as $C:
+                    ...
+              - pattern-inside: |
+                  async with $LIB.$CLS(...) as $C:
+                    ...
+              - pattern-inside: |
+                  $C = $LIB.$CLS(...)
+                  ...
+          - metavariable-regex: {metavariable: $CLS, regex: ^(Client|AsyncClient|Session|ClientSession)$}
+          - metavariable-regex: {metavariable: $LIB, regex: ^(httpx|requests|aiohttp)$}
+          - pattern-either:
+              - pattern: $C.$M($U, ...)
+              - pattern: $C.request($METHOD, $U, ...)
+              - pattern: $C.stream($METHOD, $U, ...)
+          - metavariable-regex: {metavariable: $M, regex: ^(get|post|put|patch|delete|head|options)$}
+          - focus-metavariable: $U
+    metadata:
+      safe_rule: safe.python.ssrf-request-url
+      category: security
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+  - id: safe.python.path-traversal-file-response
+    languages: [python]
+    severity: ERROR
+    mode: taint
+    message: >-
+      A file path built from request data is opened or sent as a response; "../" segments escape the intended
+      directory. Use werkzeug.utils.safe_join / send_from_directory, or check the resolved path.
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args
+          - pattern: request.form
+          - pattern: request.values
+          - pattern: request.json
+          - pattern: request.get_json(...)
+          - pattern: request.view_args
+          - pattern: request.GET
+          - pattern: request.POST
+          - pattern: request.query_params
+      - patterns:
+          - pattern-inside: |
+              @$APP.$METHOD(...)
+              def $FUNC(..., $PARAM: str, ...):
+                ...
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(get|post|put|patch|delete|api_route)$}
+          - focus-metavariable: $PARAM
+      - patterns:
+          - pattern-inside: |
+              @$APP.$METHOD(...)
+              async def $FUNC(..., $PARAM: str, ...):
+                ...
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(get|post|put|patch|delete|api_route)$}
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: $P.is_relative_to(...)
+              - pattern: str($P).startswith(...)
+              - pattern: $P.startswith(...)
+              - pattern: os.path.commonpath([..., $P, ...])
+          - focus-metavariable: $P
+      - pattern: os.path.basename(...)
+      - pattern: secure_filename(...)
+      - pattern: safe_join(...)
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: Path(...).name
+      - pattern: pathlib.Path(...).name
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: send_file($P, ...)
+              - pattern: flask.send_file($P, ...)
+              - pattern: FileResponse($P, ...)
+              - pattern: open($P, ...)
+              - pattern: Path($P)
+              - pattern: pathlib.Path($P)
+              - pattern: shutil.copyfile($P, ...)
+              - pattern: os.remove($P)
+              - pattern: os.unlink($P)
+          - focus-metavariable: $P
+    metadata:
+      safe_rule: safe.python.path-traversal-file-response
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+  - id: safe.python.cookie-httponly-disabled
+    languages: [python]
+    severity: WARNING
+    message: A cookie is set with HttpOnly disabled; scripts (and injected scripts) can read it.
+    pattern-either:
+      - pattern: $R.set_cookie(..., httponly=False, ...)
+      - pattern: $APP.config["SESSION_COOKIE_HTTPONLY"] = False
+      - pattern: SESSION_COOKIE_HTTPONLY = False
+    metadata:
+      safe_rule: safe.python.cookie-httponly-disabled
+      category: security
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+  - id: safe.python.session-cookie-insecure
+    languages: [python]
+    severity: WARNING
+    message: The session or CSRF cookie is configured without the Secure attribute; it is sent over plaintext connections.
+    pattern-either:
+      - pattern: $APP.config["SESSION_COOKIE_SECURE"] = False
+      - pattern: $APP.config["REMEMBER_COOKIE_SECURE"] = False
+      - pattern: SESSION_COOKIE_SECURE = False
+      - pattern: CSRF_COOKIE_SECURE = False
+      - pattern: $APP.config.update(..., SESSION_COOKIE_SECURE=False, ...)
+    metadata:
+      safe_rule: safe.python.session-cookie-insecure
+      category: security
+      cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"]
+  - id: safe.python.framework-debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Framework debug mode is enabled (Django DEBUG, FastAPI/Starlette debug); detailed errors and debug tooling are
+      exposed. Disable it outside development.
+    pattern-either:
+      - patterns:
+          - pattern: DEBUG = True
+          - pattern-inside: |
+              ALLOWED_HOSTS = ...
+              ...
+      - patterns:
+          - pattern: DEBUG = True
+          - pattern-inside: |
+              INSTALLED_APPS = ...
+              ...
+      - patterns:
+          - pattern: DEBUG = True
+          - pattern-inside: |
+              ...
+              ALLOWED_HOSTS = ...
+      - pattern: FastAPI(..., debug=True, ...)
+      - pattern: Starlette(..., debug=True, ...)
+    metadata:
+      safe_rule: safe.python.framework-debug-enabled
+      category: security
+      cwe: ["CWE-489: Active Debug Code"]
+  - id: safe.python.open-redirect
+    languages: [python]
+    severity: WARNING
+    mode: taint
+    message: A redirect target comes from request data (open redirect); allow only relative paths or known hosts.
+    pattern-sources:
+      - pattern-either:
+          - pattern: request.args
+          - pattern: request.form
+          - pattern: request.values
+          - pattern: request.GET
+          - pattern: request.POST
+          - pattern: request.query_params
+      - patterns:
+          - pattern-inside: |
+              @$APP.$METHOD(...)
+              def $FUNC(..., $PARAM: str, ...):
+                ...
+          - metavariable-regex: {metavariable: $METHOD, regex: ^(get|post|put|patch|delete|api_route)$}
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern: url_for(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: url_has_allowed_host_and_scheme($U, ...)
+              - pattern: $U.startswith("/")
+              - pattern: urlparse($U).netloc
+          - focus-metavariable: $U
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: redirect($U, ...)
+              - pattern: flask.redirect($U, ...)
+              - pattern: RedirectResponse($U, ...)
+              - pattern: HttpResponseRedirect($U, ...)
+          - focus-metavariable: $U
+    metadata:
+      safe_rule: safe.python.open-redirect
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+  - id: safe.python.tar-extract-without-filter
+    languages: [python]
+    severity: ERROR
+    message: >-
+      tarfile extractall/extract without filter="data" follows "../" names, absolute paths and links in the archive
+      (path traversal, CVE-2007-4559). Pass filter="data" (Python 3.12+) or validate every member.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              with tarfile.open(...) as $T:
+                ...
+          - pattern-inside: |
+              $T = tarfile.open(...)
+              ...
+      - pattern-either:
+          - pattern: $T.extractall(...)
+          - pattern: $T.extract(...)
+      - pattern-not: $T.extractall(..., filter=$F, ...)
+      - pattern-not: $T.extract(..., filter=$F, ...)
+    metadata:
+      safe_rule: safe.python.tar-extract-without-filter
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]

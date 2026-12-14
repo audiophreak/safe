@@ -54,6 +54,10 @@ def fingerprint(f: RawFinding, validated_cwe: tuple[str, ...]) -> str:
         parts = ["secrets", f.path or "", str(f.start_line or ""), f.rule]
     elif f.discipline == "configuration":
         parts = ["configuration", f.path or "", f.rule]
+    elif f.discipline == "iac_config" and f.detail.get("resource"):
+        # 1.2.0 improvement cycle: IaC findings are identified by file, resource and rule, not by line, so a finding
+        # keeps its identity when lines above it change (remediation verification, history, baselines).
+        parts = ["iac", f.path or "", str(f.detail["resource"]), f"{f.tool}:{f.rule}"]
     else:
         cls = validated_cwe[0] if validated_cwe else f"{f.tool}:{f.rule}"
         parts = ["sast", f.path or "", str(f.start_line or ""), cls]

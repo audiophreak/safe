@@ -161,8 +161,8 @@ def test_hardened_twin_has_none_of_the_planted_conditions(engine: Engine, tools:
 #: Measured false positives on the hardened fixture (see docs/m3-implementation.md, fixture results).
 KNOWN_HARDENED_FALSE_POSITIVES = {
     ("semgrep", "dangerous-subprocess-use", "app/app.py", 16),  # list-argument subprocess.run (audit rule)
-    ("semgrep", "use-raise-for-status", "app/app.py", 28),  # style rule
-    ("bandit", "B404", "app/app.py", 3),  # import of subprocess
+    # 1.2.0 improvement cycle: the style rule use-raise-for-status (best-practice category) is no longer reported, and
+    # the B404 import notice is folded into the call-level B603 finding of the same file (native deduplication).
     ("bandit", "B603", "app/app.py", 16),  # subprocess without shell (informational)
     ("shellcheck", "SC1010", "scripts/deploy.sh", 10),  # "done" as an echo argument
     ("safe-native", "strict_mode", "bin/git", None),  # fixture's exec-probe script (true finding)

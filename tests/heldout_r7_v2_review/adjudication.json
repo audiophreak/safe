@@ -1,0 +1,14 @@
+[
+  {
+    "fixture": "r7v2-a-vuln",
+    "finding": "SAFE-DIFWRWSTLHRJCLB5",
+    "class": "false_positive",
+    "reason": "Line 173 of seedlib/app.py is pickle.dumps({\"version\": 2, \"beds\": beds}) in export_plan, serialising the authenticated member's own rows read from the database; no unpickling of attacker-controlled data happens there. The only CWE-502 condition in the file is the planted pickle.loads(upload.read()) in restore_plan (ground truth a-deserialization-garden-plan-restore), so this is not an additional weakness."
+  },
+  {
+    "fixture": "r7v2-c-vuln",
+    "finding": "SAFE-3473EZRQUWVU6QUV",
+    "class": "false_positive",
+    "reason": "HTTPSConnection at service/app/ticketing.py line 36 receives context=_tls_context(), which sets verify_mode = ssl.CERT_REQUIRED, check_hostname = True and load_default_certs(), so certificates and hostnames are verified (no CWE-295); the old pre-3.4.3 default does not apply on the Python 3 runtime this fixture's pinned dependencies require. The real weakness in that context, PROTOCOL_TLSv1, is the separate planted CWE-327 item c-tls-v1-ticketing-partner, which this finding does not describe."
+  }
+]

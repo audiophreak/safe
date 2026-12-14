@@ -65,8 +65,8 @@ correlation; automated remediation; PDF reports; enterprise multi-user functiona
 | R4 Standards verification | Requirement-level ASVS 5.0.0 verification from deterministic evidence; SAFE-authored, versioned method inventory, independently reviewed (2 passes, all findings resolved) | Completed |
 | R5 Governed model-directed assessment | Formally deferred (AC-M11-18 stays NOT DELIVERED) | Deferred |
 | R6 Toolchain coverage and provenance | Pinned, hash-verified tools and data; application-database freshness; unmatched ecosystems; stale-interpreter detection and repair; clear unsupported results | Completed |
-| R7 Independent effectiveness validation | Pre-registered plan, isolated author, frozen held-out set, single run | Executed once; **6 of 11 thresholds met, T1, T2, T3, T6, T7 NOT MET** (results preserved; report §6) |
-| R8 Formal readiness evaluation | Candidate, consolidated validation, hosted CI, release rehearsal, GO/NO-GO | Completed: **NO-GO** recommended on the registered criteria; owner decision pending (report §1, §13) |
+| R7 Independent effectiveness validation | Pre-registered plan, isolated author, frozen held-out set, single run | v2 after the owner-authorised improvement cycle: **9 of 11 met; T1 and T7 NOT MET** (report §6.2). v1 executed once; **6 of 11 thresholds met, T1, T2, T3, T6, T7 NOT MET** (results preserved; report §6) |
+| R8 Formal readiness evaluation | Candidate, consolidated validation, hosted CI, release rehearsal, GO/NO-GO | Completed twice. Candidate `b122637` (after the improvement cycle): formal result **NO-GO** on the registered criteria (R7 v2 T1, T7); acceptance of the two shortfalls as documented limitations recommended; owner decision pending (report §1, §13). Candidate `5743ea2`: NO-GO, accepted by the owner 2026-12-13 |
 | R9 First operational assessment | Not executed | Suspended until owner readiness acceptance and a separate target authorization |
 
 ## 4. Classification of requirements (requirements-traceability.md families)
@@ -91,11 +91,11 @@ disposition.
 | TOOL-01…05, DEP-01/02 | CV | RPM/unknown distributions, Windows images, registry images: unsupported (reported, never clean) |
 | EVD-01…09, GATE-01…03 | CV | |
 | RES-01…03 | CV | memory-pressure pausing optional (DF) |
-| VAL-01…03 | CV with qualifications (M8); **RR for R7** | R7 detection-effectiveness thresholds T1, T2, T3, T6, T7 NOT MET on the frozen held-out set; owner disposition required (report §12) |
+| VAL-01…03 | CV with qualifications (M8); **RR for R7** | R7 v2: T1 (overall recall 87.8 %) and T7 (89.2 %, no false fixed) NOT MET; v1: T1, T2, T3, T6, T7 NOT MET (preserved); owner disposition required (report §12) |
 
 No requirement of the supported profile is left unimplemented. Its independent effectiveness validation (R7) did not
-meet five of eleven registered thresholds; that result is a residual risk requiring the owner's disposition, not a
-pass.
+meet five of eleven registered thresholds on the first set and two of eleven on the second, after the improvement
+cycle; that result is a residual risk requiring the owner's disposition, not a pass.
 
 ## 5. Milestones, acceptance criteria and issues
 
