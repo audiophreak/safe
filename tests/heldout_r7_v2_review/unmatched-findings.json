@@ -1,0 +1,36 @@
+[
+ {
+  "context": "170:             \"SELECT bed, variety_id, sown_on, notes FROM garden_beds WHERE member_id = %s ORDER BY bed\",\n171:             (g.member_id,),\n172:         ).fetchall()\n173:     payload = pickle.dumps({\"version\": 2, \"beds\": beds})\n174:     return send_file(io.BytesIO(payload), mimetype=\"application/octet-stream\", as_attachment=True, download_name=\"garden-plan.seedplan\")\n175: \n176: ",
+  "cwe": [
+   502
+  ],
+  "discipline": "sast",
+  "finding": "SAFE-DIFWRWSTLHRJCLB5",
+  "fixture": "r7v2-a-vuln",
+  "kind": "scanner_observation",
+  "path": "seedlib/app.py",
+  "rules": [
+   "semgrep:python.lang.security.deserialization.avoid-pickle"
+  ],
+  "severity": "medium",
+  "start_line": 173,
+  "title": "Avoid using `pickle`, which is known to lead to code execution vulnerabilities. When unpickling, the serialized data could be manipulated to run arbitrary code. Instead, consider serializing the relev"
+ },
+ {
+  "context": "33:         \"amount\": {\"value\": amount_cents, \"currency\": \"NOK\"},\n34:         \"contact\": email,\n35:     }\n36:     conn = http.client.HTTPSConnection(PARTNER_HOST, 443, timeout=10, context=_tls_context())\n37:     try:\n38:         conn.request(\"POST\", \"/v2/reservations\", body=json.dumps(payload), headers={\"Content-Type\": \"application/json\", \"X-Api-Key\": PARTNER_API_KEY})\n39:         response = conn.getresponse()",
+  "cwe": [
+   295
+  ],
+  "discipline": "sast",
+  "finding": "SAFE-3473EZRQUWVU6QUV",
+  "fixture": "r7v2-c-vuln",
+  "kind": "scanner_observation",
+  "path": "service/app/ticketing.py",
+  "rules": [
+   "semgrep:python.lang.security.audit.httpsconnection-detected"
+  ],
+  "severity": "medium",
+  "start_line": 36,
+  "title": "The HTTPSConnection API has changed frequently with minor releases of Python. Ensure you are using the API for your version of Python securely. For example, Python 3 versions prior to 3.4.3 will not v"
+ }
+]

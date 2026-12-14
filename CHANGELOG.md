@@ -8,8 +8,10 @@ Milestone detail and every decision are in [PROJECT-STATUS.md](PROJECT-STATUS.md
 The standalone readiness program (issue #5, owner revision 2026-12-13). SAFE stays beta until the owner accepts
 operational readiness. Supported profile and exclusions: [docs/standalone-readiness-program.md](docs/standalone-readiness-program.md).
 Readiness evaluation: R7 v1 NO-GO (five of eleven effectiveness thresholds not met) accepted by the owner, who
-authorised one bounded improvement cycle; the re-measurement on an independent held-out set (R7 v2) is in
-[docs/standalone-readiness-report.md](docs/standalone-readiness-report.md).
+authorised one bounded improvement cycle. Its single re-measurement on a new independent held-out set (R7 v2,
+candidate `b122637`) met 9 of 11 thresholds; T1 overall recall (87.8 %) and the T7 verification rate (89.2 %, no false
+"fixed") stay NOT MET. Formal result NO-GO on the registered criteria; acceptance of the two shortfalls as documented
+limitations is recommended, owner decision pending ([docs/standalone-readiness-report.md](docs/standalone-readiness-report.md)).
 
 ### Added
 

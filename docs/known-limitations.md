@@ -436,4 +436,20 @@ there) are not implemented and are never reported as passed.
   improvement cycle (2026-12-13); its independent re-measurement on a new held-out set (R7 v2, pre-registered in
   [r7-v2-effectiveness-validation-plan.md](r7-v2-effectiveness-validation-plan.md), same thresholds) is reported in
   the readiness report.
+- **Effectiveness evidence (R7 v2, after the improvement cycle): two of eleven registered thresholds NOT MET** on a
+  new, independently authored, reviewed and frozen held-out set (one run on the frozen implementation, 2026-12-14 UTC;
+  nothing changed afterwards). Deterministic recall 43/49 (87.8 %, threshold 90 %; every category at or above 80 %):
+  missed were a Python refresh-token cookie with `secure=False`, TypeScript SSRF through a feed-import URL and command
+  injection through an `ffmpeg` title, a browser DOM open redirect through `returnTo`, a cleartext HTTP upload from a
+  JavaScript back end, and a Terraform bucket without a public-access block. Remediation: no false `fixed_verified`,
+  but 116/130 truly fixed claims verified (89.2 %, threshold 90 %). Met: hardened twins (0 suspected), strict precision
+  0.987 (adjudicated 0.987), severity 40/43, reproducibility, ASVS agreement 130/138, release decisions, integrity,
+  privacy, honest untested scope. Details: [standalone-readiness-report.md](standalone-readiness-report.md) §6.2.
+- **A clean dependency scan reports no parsed packages.** SAFE runs osv-scanner without `--all-packages`, so manifests
+  without a vulnerable package are absent from its report. Consequences (both conservative): remediation of a fixed
+  dependency in a repository that also holds an unsupported-ecosystem lockfile ends *inconclusive* (11 of the 14 R7 v2
+  T7 shortfalls), and ASVS 15.2.1 is NOT TESTED rather than PARTIALLY VERIFIED on a clean manifest. Found on the
+  held-out set and therefore not corrected in this candidate.
+- **`safe.python.path-traversal-file-response`** does not recognise allowlist membership checks as guards (one false
+  positive in SAFE's own console code, self-assessment of the candidate).
 
