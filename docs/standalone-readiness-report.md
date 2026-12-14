@@ -415,5 +415,22 @@ application assessments (R9 needs a separate target and scope authorization), fu
 effectiveness evaluations. SAFE moves to maintenance after publication. [Issue #5](https://github.com/audiophreak/safe/issues/5)
 is closed with this decision.
 
-Publication of v1.2.0 was authorized in the same decision and follows the established procedure (§13); its record is
-in §15 once complete.
+Publication of v1.2.0 was authorized in the same decision and followed the established procedure (§15).
+
+## 15. Publication record (2026-12-14)
+
+SAFE **v1.2.0 published and verified** on 2026-12-14: https://github.com/audiophreak/safe/releases/tag/v1.2.0
+(latest; not a draft or pre-release).
+
+| Item | Value |
+|---|---|
+| Procedure | `safe-r8-publish` run `safe-r8-publish-20261214T133330Z-0ba3dc`, outcome `COMPLETE SAFE v1.2.0 published and verified` (exit 0). Derived from the M11 publication script with its checks unchanged; additions: the R7 v2 review record counts as a release record, the wheel must equal the validated dry-run wheel, and the draft's notes come from `main` (the tagged tree predates the acceptance records; assets untouched). Run by the agent under the owner's explicit publication authorization of 2026-12-14 |
+| Tag | annotated `v1.2.0` → `b12263760d388299f3a9fef68fef1006609726c5` (the accepted candidate) |
+| Tagged CI | [49298308891](https://github.com/audiophreak/safe/actions/runs/49298308891): success, 6/6 jobs |
+| Tagged release workflow | [49298308759](https://github.com/audiophreak/safe/actions/runs/49298308759): success; signed build-provenance and SBOM attestations created and verified |
+| Files | wheel, source distribution, CycloneDX SBOM, unsigned local build record, `SHA256SUMS` (5 files) |
+| Wheel | sha256 `887b1ec5e0e0aa4fe7199f6536fd6c47eafe449015b546e642fa0912a1553444`, byte-identical to the validated local dry run and the rehearsal |
+| Verification | `SHA256SUMS` verifies; build provenance verifies for the wheel and the source distribution (signer `release.yml`); SBOM attestation verifies; public download equals the verified draft file; clean-home install of the published wheel PASS (0 failures). Re-verified independently after publication |
+| Unchanged | tags `v1.0.0` (`1659913`) and `v1.1.0` (`a9ec49b`), their releases and attestations |
+
+SAFE is now in **maintenance only** (§14).

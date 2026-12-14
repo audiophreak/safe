@@ -20,7 +20,7 @@ flowchart LR
     M6 --> M8
     M8 --> M9[M9 Docs & v1.0.0]
     M9 --> M11["M11 Framework completion<br/>(v1.1.0, closed)"]
-    M11 --> SRP["Standalone readiness program<br/>(issue #5, 1.2.0 candidate)"]
+    M11 --> SRP["Standalone readiness program<br/>(issue #5; v1.2.0, closed)"]
     M9 -.-> M10["M10 Claude Status<br/>(suspended)"]
     M9 -.-> M12["M12 Target B<br/>(deferred)"]
 ```
@@ -204,7 +204,10 @@ authorized; M10 stays suspended and M12 deferred indefinitely.
   authorizes a target.
 - **Definition and results:** [standalone-readiness-program.md](standalone-readiness-program.md),
   [standalone-readiness-report.md](standalone-readiness-report.md).
-- **Candidate:** 1.2.0 (beta until the owner's acceptance; no publication without separate authorization).
+- **Result (2026-12-14):** readiness of 1.2.0 at `b122637` accepted by the owner (option A, explicit risk acceptance of
+  the R7 v2 T1 and T7 shortfalls; formal NO-GO on the registered criteria preserved). **SAFE v1.2.0 published and
+  verified** (tag `v1.2.0` on `b122637`). Program closed; **maintenance only**. Maintenance issues #8 and #9; dependency
+  issues #2–#4. R9 needs a separate target and scope authorization; M10 suspended, M12 deferred indefinitely.
 
 ## M12 — Target B operational assessment (deferred)
 
