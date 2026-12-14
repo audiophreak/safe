@@ -321,3 +321,15 @@ def test_generic_ci_account_is_not_a_personal_identifier(prc: ModuleType, monkey
     assert prc.local_identifiers().get("username") == "jdoe42"
     # a real home path of the generic account is still reported by the path check
     assert kinds(prc.scan_text("x.md", "see " + "/Users/" + "runnerx/app\n", [])) == {"home-directory-path"}
+
+
+def test_commit_identities_allow_only_exact_service_addresses(prc: ModuleType) -> None:
+    at = "@"  # addresses are assembled so this file's own content stays free of them
+    service = f"noreply{at}github.com"
+    assert prc.public_commit_email(service)  # GitHub's committer on web/API merges
+    assert prc.public_commit_email("12345+someone@users.noreply.github.com")
+    assert prc.public_commit_email("dev@example.com")
+    assert not prc.public_commit_email(f"someone{at}github.com")  # only the exact service address, not the domain
+    assert not prc.public_commit_email(f"person{at}mail.provider-of-mail.net")
+    # File content is unchanged: the service address is still an e-mail finding there.
+    assert "email-address" in kinds(prc.scan_text("notes.md", f"contact {service}\n", []))
